@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10211a">
+    <title>Glorious High-Tech School Management</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <section id="contact-view" class="login-view">
+      <div class="login-card">
+        <div class="brand">
+          <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
+          <span><strong>Glorious</strong><small>High-Tech School</small></span>
+        </div>
+        <div class="login-intro">
+          <div class="login-security-icon" aria-hidden="true">
+            <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle class="security-icon-ring" cx="48" cy="48" r="37"></circle>
+              <path d="M37 42v-9a11 11 0 0 1 22 0v9"></path>
+              <rect x="31" y="41" width="34" height="29" rx="5"></rect>
+              <circle cx="48" cy="52" r="3"></circle>
+              <path d="M48 55v7"></path>
+              <circle cx="25" cy="70" r="5"></circle>
+              <path d="m29 66 8-8 5 5-5 5m1-10 4 4"></path>
+            </svg>
+          </div>
+          <div class="login-intro-copy">
+            <h1>Login your app</h1>
+            <p class="muted">Select your role and enter your 10-digit mobile number as the password.</p>
+          </div>
+        </div>
+        <form id="login-form" class="form-stack">
+          <label for="login-role">Username</label>
+          <select id="login-role" name="role" autocomplete="organization-title" required>
+            <option value="owner">Owner</option>
+            <option value="teacher">Teacher</option>
+            <option value="student">Student</option>
+            <option value="driver">Driver</option>
+          </select>
+          <label id="login-id-label" for="login-id">Owner ID</label>
+          <input id="login-id" name="username" autocomplete="username" placeholder="admin" maxlength="30" required>
+          <label for="login-password">Password (10-digit mobile number)</label>
+          <input id="login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="Enter your 10-digit mobile number" title="Enter your registered 10-digit mobile number" required>
+          <div class="security-code-title">
+            <label for="security-code-answer">Security Code</label>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="11" rx="2"></rect>
+              <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+              <circle cx="12" cy="15.5" r="1"></circle>
+            </svg>
+          </div>
+          <div class="security-code-row">
+            <div class="security-challenge">
+              <span id="security-code-question" aria-live="polite">Loading security code...</span>
+              <button id="refresh-security-code" class="security-code-refresh" type="button" aria-label="Get a new security code">Refresh</button>
+            </div>
+            <input id="security-code-answer" name="securityCode" inputmode="numeric" autocomplete="off" placeholder="Answer" aria-label="Answer the security code question" required>
+          </div>
+          <input id="security-code-challenge-id" name="challengeId" type="hidden">
+          <button class="button button-primary" type="submit">Login</button>
+          <p id="login-error" class="form-error" role="alert"></p>
+        </form>
+      </div>
+    </section>
+
+    <div id="app-view" class="app-shell hidden">
+      <aside id="main-sidebar" class="sidebar">
+        <a class="brand" href="/" aria-label="Glorious High-Tech School">
+          <img src="/assets/ghsc-logo-transparent.png" alt="">
+          <span><strong>Glorious</strong><small>High-Tech School</small></span>
+        </a>
+        <nav id="main-navigation" class="navigation" aria-label="Main navigation">
+          <button class="nav-link active" type="button" data-page="dashboard">Dashboard</button>
+          <button class="nav-link" type="button" data-page="teachers">Teachers</button>
+          <div id="teacher-attendance-nav" class="nav-group">
+            <button class="nav-link" type="button" data-page="teacher-attendance" aria-controls="teacher-attendance-subnav" aria-expanded="false">Teacher Attendance</button>
+            <div id="teacher-attendance-subnav" class="sub-navigation hidden" aria-label="Teacher attendance sections">
+              <button class="sub-nav-link active" type="button" data-attendance-tab="login" aria-current="page">Teacher Login</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="my-attendance">My Attendance</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="my-leave-balance">My Leave Balance</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="leave-request">Leave Request</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="referral">Referral</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="resignation">Resign App</button>
+            </div>
+          </div>
+          <button class="nav-link" type="button" data-page="report">Teacher Attendance Report</button>
+          <div id="mentor-nav" class="nav-group">
+            <button class="nav-link" type="button" data-page="teacher-mentors" aria-controls="mentor-subnav" aria-expanded="false">Mentor</button>
+            <div id="mentor-subnav" class="sub-navigation hidden" aria-label="Mentor sections">
+              <button class="sub-nav-link" type="button" data-mentor-tab="teacher-mentors">Teacher Mentors</button>
+            </div>
+          </div>
+          <button class="nav-link" type="button" data-page="student-attendance">Students Attendance</button>
+          <button class="nav-link" type="button" data-page="drivers">Drivers</button>
+          <button class="nav-link" type="button" data-page="notices">Notices</button>
+        </nav>
+      </aside>
+      <button id="navigation-backdrop" class="navigation-backdrop hidden" type="button" aria-label="Close navigation menu"></button>
+
+      <main class="main-content">
+        <header class="app-topbar">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="main-navigation" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
+          <span id="mobile-admin-name">School Administrator</span>
+          <div class="profile-menu-container">
+            <button id="profile-menu-toggle" class="profile-picture-button" type="button" aria-label="Open profile menu" aria-controls="admin-profile-menu" aria-expanded="false">
+              <img id="profile-picture" class="profile-picture hidden" alt="">
+              <span id="profile-picture-placeholder" class="profile-picture-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+              </span>
+            </button>
+            <div id="admin-profile-menu" class="profile-menu hidden" role="menu" aria-label="Administrator profile">
+              <button id="profile-menu-profile" class="profile-menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+                <span>My Profile</span>
+              </button>
+              <button id="logout-button" class="profile-menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 17l5-5-5-5"></path>
+                  <path d="M15 12H3"></path>
+                  <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"></path>
+                </svg>
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        </header>
+        <section id="dashboard-page" class="page-section">
+          <div class="page-heading">
+            <div class="school-dashboard-title">
+              <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
+              <div><h1>Glorious High-Tech School</h1><p>Dashboard</p></div>
+            </div>
+          </div>
+          <div class="stats-grid">
+            <article class="stat-card"><strong id="teacher-count">0</strong><span>Teachers</span></article>
+            <article class="stat-card"><strong id="present-count">0/0</strong><span>Teachers aaj present</span></article>
+            <article class="stat-card"><strong id="absent-count">0</strong><span>Teachers aaj absent</span></article>
+          </div>
+          <section class="content-card latest-notices">
+            <h2>Latest notices</h2>
+            <div id="dashboard-notices" class="notice-list"></div>
+          </section>
+        </section>
+
+        <section id="teachers-page" class="page-section hidden">
+          <div class="page-heading page-heading-row">
+            <h1>Teachers</h1>
+            <button id="add-teacher-button" class="button button-primary" type="button">Add teacher</button>
+          </div>
+          <div id="teacher-table" class="table-card"></div>
+        </section>
+
+        <section id="teacher-attendance-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Attendance</h1>
+            <p>Teacher login aur personal attendance.</p>
+          </div>
+          <section id="teacher-login-tab" class="attendance-tab-panel">
+            <section class="content-card login-form-card">
+              <form id="teacher-login-form" class="form-stack">
+                <label for="attendance-teacher-id">School ID</label>
+                <input id="attendance-teacher-id" name="teacherId" autocomplete="username" required>
+                <label for="attendance-teacher-password">Password (10-digit mobile number)</label>
+                <input id="attendance-teacher-password" name="password" type="password" autocomplete="current-password" required>
+                <p id="teacher-login-error" class="form-error" role="alert"></p>
+                <button class="button button-primary" type="submit">Login</button>
+              </form>
+              <div id="teacher-login-success" class="success-message hidden" role="status"></div>
+            </section>
+            <section class="active-attendance">
+              <h2>Teachers currently logged in</h2>
+              <div id="active-attendance-table" class="table-card"></div>
+            </section>
+          </section>
+          <section id="my-attendance-tab" class="attendance-tab-panel hidden">
+            <section class="content-card my-attendance-card">
+              <h2 id="my-attendance-title">My Attendance</h2>
+              <p id="my-attendance-description" class="muted">Teacher Login se sign in karne ke baad apna record dekhein.</p>
+              <form id="my-attendance-filter" class="report-filter">
+                <label for="my-attendance-month">Month</label>
+                <input id="my-attendance-month" type="month" required>
+                <button class="button button-primary" type="submit">Show attendance</button>
+              </form>
+            </section>
+            <div id="my-attendance-table" class="table-card">
+              <div class="table-empty">Teacher Login se sign in karke yahan attendance dekhein.</div>
+            </div>
+          </section>
+        </section>
+
+        <section id="my-leave-balance-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>My Leave Balance</h1>
+            <p id="leave-balance-context">Teacher Login se sign in karne ke baad apna leave record dekhein.</p>
+          </div>
+          <div class="stats-grid leave-balance-grid">
+            <article class="stat-card"><strong>Not set</strong><span>Earned Leave</span></article>
+            <article class="stat-card"><strong>Not set</strong><span>Casual Leave</span></article>
+            <article class="stat-card"><strong>Not set</strong><span>Sick Leave</span></article>
+            <article class="stat-card"><strong>Not set</strong><span>Unpaid Leave</span></article>
+          </div>
+          <p class="portal-note">School ne abhi leave entitlements configure nahi kiye hain. Neeche aapke requests aur status dikhte hain.</p>
+          <div class="stats-grid leave-request-stats">
+            <article class="stat-card"><strong id="leave-approved-count">0</strong><span>Approved requests</span></article>
+            <article class="stat-card"><strong id="leave-pending-count">0</strong><span>Pending requests</span></article>
+            <article class="stat-card"><strong id="leave-rejected-count">0</strong><span>Rejected requests</span></article>
+          </div>
+          <section class="portal-history">
+            <h2>My leave requests</h2>
+            <div id="leave-balance-history" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="leave-request-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Leave Request</h1>
+            <p id="leave-request-context">Teacher Login se sign in karke leave request bhejein.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <form id="leave-request-form" class="form-stack">
+              <label for="leave-request-teacher-id">Teacher ID</label>
+              <input id="leave-request-teacher-id" name="teacherId" data-teacher-id readonly required>
+              <label for="leave-from-date">From date</label>
+              <input id="leave-from-date" name="fromDate" type="date" required>
+              <label for="leave-to-date">To date</label>
+              <input id="leave-to-date" name="toDate" type="date" required>
+              <label for="leave-reason">Reason</label>
+              <textarea id="leave-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+              <p id="leave-request-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Submit leave request</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>My leave requests</h2>
+            <div id="leave-request-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="referral-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Referral</h1>
+            <p id="referral-context">Teacher Login se sign in karke referral bhejein.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <form id="referral-form" class="form-stack">
+              <label for="referral-teacher-id">Teacher ID</label>
+              <input id="referral-teacher-id" name="teacherId" data-teacher-id readonly required>
+              <label for="referral-name">Referred person's name</label>
+              <input id="referral-name" name="name" maxlength="100" required>
+              <label for="referral-mobile">Mobile number</label>
+              <input id="referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+              <label for="referral-position">Position</label>
+              <input id="referral-position" name="position" maxlength="100" required>
+              <label for="referral-notes">Details</label>
+              <textarea id="referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
+              <p id="referral-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Submit referral</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>My referrals</h2>
+            <div id="referral-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="resignation-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Resign App</h1>
+            <p id="resignation-context">Minimum 30 days ka notice period required hai.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <form id="resignation-form" class="form-stack">
+              <label for="resignation-teacher-id">Teacher ID</label>
+              <input id="resignation-teacher-id" name="teacherId" data-teacher-id readonly required>
+              <label for="resignation-notice-date">Notice date</label>
+              <input id="resignation-notice-date" name="noticeDate" type="date" readonly required>
+              <label for="resignation-last-date">Last working date (minimum 30 days notice)</label>
+              <input id="resignation-last-date" name="lastWorkingDate" type="date" required>
+              <label for="resignation-reason">Reason</label>
+              <textarea id="resignation-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+              <p id="resignation-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Submit resignation</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>My resignation requests</h2>
+            <div id="resignation-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="report-page" class="page-section hidden">
+          <div class="page-heading"><h1>Teacher Attendance Report</h1></div>
+          <form id="report-filter" class="report-filter content-card">
+            <label for="report-month">Month</label>
+            <input id="report-month" type="month" required>
+            <label for="report-teacher">Teacher</label>
+            <select id="report-teacher">
+              <option value="all">Sab teachers</option>
+            </select>
+            <button class="button button-primary" type="submit">Show report</button>
+          </form>
+          <div class="stats-grid report-stats">
+            <article class="stat-card"><strong id="report-present">0</strong><span>Total Present</span></article>
+            <article class="stat-card"><strong id="report-absent">0</strong><span>Total Absent</span></article>
+            <article class="stat-card"><strong id="report-average">0%</strong><span>Average attendance</span></article>
+          </div>
+          <section class="content-card report-section">
+            <h2 id="teacher-summary-title">Teacher wise summary</h2>
+            <div id="teacher-summary-table" class="table-card-inner"></div>
+          </section>
+          <section class="content-card report-section">
+            <h2>Daily report</h2>
+            <div id="daily-report-table" class="table-card-inner"></div>
+          </section>
+        </section>
+
+        <section id="teacher-mentors-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Mentors</h1>
+            <p>Teacher ID aur class select karte hi mentor assign hoga, students dikhenge aur student form khulega.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <div class="form-stack">
+              <label for="mentor-teacher-id">Teacher ID</label>
+              <select id="mentor-teacher-id" name="teacherId" required>
+                <option value="">Select teacher</option>
+              </select>
+              <label for="mentor-class-number">Class</label>
+              <select id="mentor-class-number" name="classNumber" required>
+                <option value="">Select class</option>
+                <option value="1">Class 1</option><option value="2">Class 2</option>
+                <option value="3">Class 3</option><option value="4">Class 4</option>
+                <option value="5">Class 5</option><option value="6">Class 6</option>
+                <option value="7">Class 7</option><option value="8">Class 8</option>
+                <option value="9">Class 9</option><option value="10">Class 10</option>
+              </select>
+              <p id="mentor-assignment-error" class="form-error" role="alert"></p>
+            </div>
+          </section>
+          <section id="assigned-class-students" class="content-card portal-section hidden">
+            <div class="page-heading">
+              <h2 id="assigned-class-title">Class students</h2>
+              <p id="assigned-class-mentor" class="muted"></p>
+            </div>
+            <div id="assigned-student-list" class="table-card"></div>
+            <form id="assigned-student-form" class="form-stack assigned-student-form">
+              <h3>Add student</h3>
+              <label for="assigned-student-name">Student name</label>
+              <input id="assigned-student-name" name="firstName" maxlength="100" required>
+              <label for="assigned-student-id">Student ID (automatic)</label>
+              <input id="assigned-student-id" name="studentId" readonly>
+              <label for="assigned-student-roll">Roll number (automatic)</label>
+              <input id="assigned-student-roll" name="rollNumber" readonly>
+              <label for="assigned-student-mobile">Student mobile number (password)</label>
+              <input id="assigned-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+              <p id="assigned-student-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Add student</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <div class="page-heading-row">
+              <h2>Class mentor assignments</h2>
+              <a class="button button-secondary portal-link-button" href="/mentor" target="_blank" rel="noopener">Open mentor portal</a>
+            </div>
+            <div id="teacher-mentor-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="drivers-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Driver Accounts</h1>
+            <p>Driver ID, name aur mobile number add karein. Mobile number hi password hoga.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <form id="driver-form" class="form-stack">
+              <label for="driver-name">Driver name</label>
+              <input id="driver-name" name="fullName" maxlength="100" required>
+              <label for="driver-id">Driver ID</label>
+              <input id="driver-id" name="driverId" maxlength="30" placeholder="D001" required>
+              <label for="driver-mobile">Mobile number</label>
+              <input id="driver-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+              <p id="driver-form-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Add driver account</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>Driver accounts</h2>
+            <div id="driver-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="notices-page" class="page-section hidden">
+          <div class="page-heading page-heading-row">
+            <h1>Notices</h1>
+            <button id="add-notice-button" class="button button-primary" type="button">New notice</button>
+          </div>
+          <div id="notice-list" class="notice-list"></div>
+        </section>
+
+        <section id="role-workspace-page" class="page-section hidden">
+          <div class="page-heading school-dashboard-title">
+            <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
+            <h1>School Administrator Dashboard</h1>
+          </div>
+          <iframe id="role-workspace-frame" class="role-workspace-frame" title="Role dashboard content"></iframe>
+        </section>
+      </main>
+    </div>
+
+    <div id="teacher-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-modal-title">
+        <h2 id="teacher-modal-title">Naya teacher</h2>
+        <form id="teacher-form" class="form-stack">
+          <label for="teacher-name">Naam</label>
+          <input id="teacher-name" name="fullName" maxlength="100" required>
+          <label for="teacher-id">School ID (jaise T003)</label>
+          <input id="teacher-id" name="username" maxlength="30" required>
+          <label for="teacher-subject">Subject</label>
+          <input id="teacher-subject" name="subject" maxlength="100" required>
+          <label for="teacher-class">Class teacher of</label>
+          <select id="teacher-class" name="classTeacher" required>
+            <option value="">Select class</option>
+            <option>6-A</option><option>7-A</option><option>8-A</option>
+            <option>9-A</option><option>10-A</option><option>11-A</option><option>12-A</option>
+          </select>
+          <label for="teacher-phone">Phone</label>
+          <input id="teacher-phone" name="phone" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="teacher-salary">Salary (₹)</label>
+          <input id="teacher-salary" name="salary" type="number" min="0" step="1" required>
+          <p id="teacher-form-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-teacher-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="notice-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="notice-modal-title">
+        <h2 id="notice-modal-title">Notice</h2>
+        <form id="notice-form" class="form-stack">
+          <label for="notice-title">Title</label>
+          <input id="notice-title" name="title" maxlength="100" required>
+          <label for="notice-message">Message</label>
+          <textarea id="notice-message" name="message" rows="4" maxlength="1000" required></textarea>
+          <p id="notice-form-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-notice-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="profile-modal" class="modal-backdrop hidden">
+      <section class="modal-card profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+        <h2 id="profile-modal-title">My Profile</h2>
+        <div class="profile-row">
+          <button id="profile-picture-button" class="profile-picture-button profile-modal-picture-button" type="button" aria-label="Upload profile picture" title="Tap icon to add photo">
+            <img id="profile-modal-picture" class="profile-picture hidden" alt="">
+            <span id="profile-modal-picture-placeholder" class="profile-picture-placeholder" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3.5"></circle>
+                <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+              </svg>
+            </span>
+          </button>
+          <div class="profile-details">
+            <span id="admin-name">School Administrator</span>
+            <span class="profile-photo-help">Tap icon to add photo</span>
+          </div>
+          <input id="profile-picture-input" class="hidden" type="file" accept="image/png,image/jpeg,image/webp">
+        </div>
+        <form id="admin-mobile-form" class="form-stack profile-mobile-form">
+          <label for="admin-mobile">Owner mobile number</label>
+          <input id="admin-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="admin-mobile-password">Current 10-digit mobile password</label>
+          <input id="admin-mobile-password" name="password" type="password" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="current-password" required>
+          <p id="admin-mobile-error" class="form-error" role="alert"></p>
+          <button class="button button-primary" type="submit">Save mobile number</button>
+        </form>
+        <div class="modal-actions">
+          <button id="close-profile-modal-button" class="button button-secondary" type="button">Close</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script src="/ui.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

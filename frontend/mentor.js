@@ -1,0 +1,530 @@
+const mentorLoginPanel = document.querySelector("#mentor-login");
+const mentorDashboard = document.querySelector("#mentor-dashboard");
+const mentorClassSelect = document.querySelector("#mentor-class-select");
+const mentorStudentTable = document.querySelector("#mentor-students-table");
+const mentorStudentForm = document.querySelector("#mentor-student-form");
+const mentorStudentError = document.querySelector("#mentor-student-error");
+const mentorAttendanceError = document.querySelector("#mentor-attendance-error");
+const mentorMessage = document.querySelector("#mentor-message");
+const teacherAttendanceError = document.querySelector("#teacher-attendance-error");
+const teacherAttendanceStatus = document.querySelector("#teacher-attendance-status");
+let parentSelectedTeacherPage = null;
+
+async function request(url, options = {}) {
+  const response = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...options
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error || "Request could not be completed.");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
+}
+
+function showLogin() {
+  mentorDashboard.classList.add("hidden");
+  mentorLoginPanel.classList.remove("hidden");
+}
+
+function formatAttendanceTime(value) {
+  return value
+    ? new Date(value).toLocaleTimeString("en-IN", {
+        hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata"
+      })
+    : "—";
+}
+
+function formatAttendanceDuration(checkIn, checkOut) {
+  if (!checkIn || !checkOut) return "";
+  const totalMinutes = Math.max(0, Math.floor((Date.parse(checkOut) - Date.parse(checkIn)) / 60000));
+  return `${Math.floor(totalMinutes / 60)} hr ${totalMinutes % 60} min`;
+}
+
+async function loadTeacherAttendance() {
+  teacherAttendanceError.textContent = "";
+  const [{ todayRecord, today }, { teacher }] = await Promise.all([
+    request("/api/mentor/attendance/my"),
+    request("/api/mentor/me")
+  ]);
+  const checkInButton = document.querySelector("#teacher-check-in");
+  const checkOutButton = document.querySelector("#teacher-check-out");
+  const dayAndDate = new Date(`${today}T00:00:00Z`).toLocaleDateString("en-IN", {
+    weekday: "long", day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
+  });
+  const weekday = dayAndDate.split(",")[0];
+  const dateLabel = dayAndDate.slice(dayAndDate.indexOf(",") + 1).trim();
+  document.querySelector("#teacher-attendance-details").innerHTML = `
+    <table>
+      <thead><tr><th>Teacher Name</th><th>Teacher ID</th><th>Day</th><th>Date</th><th>Login Time</th><th>Logout Time</th><th>Total Time</th></tr></thead>
+      <tbody><tr>
+        <td>${escapeHtml(teacher.fullName)}</td>
+        <td>${escapeHtml(teacher.teacherId)}</td>
+        <td>${escapeHtml(weekday)}</td>
+        <td>${escapeHtml(dateLabel)}</td>
+        <td>${formatAttendanceTime(todayRecord?.checkIn)}</td>
+        <td>${formatAttendanceTime(todayRecord?.checkOut)}</td>
+        <td>${formatAttendanceDuration(todayRecord?.checkIn, todayRecord?.checkOut) || "In progress"}</td>
+      </tr></tbody>
+    </table>`;
+  if (!todayRecord) {
+    teacherAttendanceStatus.textContent = "Check-in abhi record nahi hua hai.";
+  } else if (todayRecord.checkOut) {
+    teacherAttendanceStatus.textContent = "Aaj ki attendance complete ho gayi hai.";
+  } else {
+    teacherAttendanceStatus.textContent = "Login par aaj ka check-in automatically record ho gaya hai.";
+  }
+  document.querySelector("#teacher-attendance-duration").textContent = todayRecord?.checkOut
+    ? `Total working time: ${formatAttendanceDuration(todayRecord.checkIn, todayRecord.checkOut)}`
+    : todayRecord ? "Check-out karne ke baad total working time yahan dikhega." : "";
+  checkInButton.disabled = Boolean(todayRecord);
+  checkOutButton.disabled = !todayRecord || Boolean(todayRecord.checkOut);
+  checkInButton.textContent = todayRecord ? "Checked in" : "Check in";
+  checkOutButton.textContent = todayRecord?.checkOut ? "Checked out" : "Check out";
+}
+
+async function loadMyAttendance() {
+  const monthInput = document.querySelector("#teacher-attendance-month");
+  if (!monthInput.value) {
+    const now = new Date();
+    monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  }
+  const { records } = await request(
+    `/api/mentor/attendance/my?month=${encodeURIComponent(monthInput.value)}`
+  );
+  document.querySelector("#teacher-attendance-history").innerHTML = records.length
+    ? `<table>
+        <thead><tr><th>Date</th><th>Status</th><th>Check-in</th><th>Check-out</th></tr></thead>
+        <tbody>${records.map((record) => `
+          <tr>
+            <td>${escapeHtml(record.date)}</td>
+            <td>${escapeHtml(record.status)}</td>
+            <td>${escapeHtml(formatAttendanceTime(record.checkIn))}</td>
+            <td>${escapeHtml(formatAttendanceTime(record.checkOut))}</td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : '<div class="table-empty">Is month ka attendance record nahi hai.</div>';
+}
+
+function formatRequestStatus(status) {
+  const labels = {
+    pending_md: "Pending with Managing Director",
+    pending_principal: "Pending with Principal",
+    approved: "Approved",
+    rejected: "Rejected"
+  };
+  return labels[status] || status || "Pending";
+}
+
+function formatApprovalStep(status) {
+  if (status === "approved") return "Approved";
+  if (status === "rejected") return "Rejected";
+  return "Pending";
+}
+
+function renderLeaveRequests(requests) {
+  return requests.length
+    ? `<table>
+        <thead><tr><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th></tr></thead>
+        <tbody>${requests.map((item) => `
+          <tr>
+            <td>${escapeHtml(item.fromDate)}</td>
+            <td>${escapeHtml(item.toDate)}</td>
+            <td>${escapeHtml(item.reason)}</td>
+            <td>${escapeHtml(formatRequestStatus(item.status))}</td>
+            <td>${escapeHtml(formatApprovalStep(item.mdStatus))}</td>
+            <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : '<div class="table-empty">Abhi koi leave request nahi hai.</div>';
+}
+
+function renderReferrals(referrals) {
+  return referrals.length
+    ? `<table>
+        <thead><tr><th>Name</th><th>Mobile</th><th>Position</th><th>Details</th><th>Date</th></tr></thead>
+        <tbody>${referrals.map((item) => `
+          <tr>
+            <td>${escapeHtml(item.name)}</td>
+            <td>${escapeHtml(item.mobileNumber)}</td>
+            <td>${escapeHtml(item.position)}</td>
+            <td>${escapeHtml(item.notes || "—")}</td>
+            <td>${escapeHtml(item.createdAt.slice(0, 10))}</td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : '<div class="table-empty">Abhi koi referral submit nahi kiya gaya hai.</div>';
+}
+
+function renderResignations(resignations) {
+  return resignations.length
+    ? `<table>
+        <thead><tr><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th></tr></thead>
+        <tbody>${resignations.map((item) => `
+          <tr>
+            <td>${escapeHtml(item.noticeDate)}</td>
+            <td>${escapeHtml(item.lastWorkingDate)}</td>
+            <td>${item.noticePeriodDays}</td>
+            <td>${escapeHtml(item.reason)}</td>
+            <td>${escapeHtml(formatRequestStatus(item.status))}</td>
+            <td>${escapeHtml(formatApprovalStep(item.mdStatus))}</td>
+            <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : '<div class="table-empty">Abhi koi resignation request nahi hai.</div>';
+}
+
+async function loadLeaveData() {
+  const { requests, summary } = await request("/api/mentor/leave-requests");
+  document.querySelector("#teacher-leave-approved").textContent = summary.approved;
+  document.querySelector("#teacher-leave-pending").textContent = summary.pending;
+  document.querySelector("#teacher-leave-rejected").textContent = summary.rejected;
+  const table = renderLeaveRequests(requests);
+  document.querySelector("#teacher-leave-balance-history").innerHTML = table;
+  document.querySelector("#teacher-leave-request-list").innerHTML = table;
+}
+
+async function loadReferrals() {
+  const { referrals } = await request("/api/mentor/referrals");
+  document.querySelector("#teacher-referral-list").innerHTML = renderReferrals(referrals);
+}
+
+function addDaysToDate(dateValue, numberOfDays) {
+  const date = new Date(`${dateValue}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + numberOfDays);
+  return date.toISOString().slice(0, 10);
+}
+
+async function loadResignations() {
+  const { resignations, today } = await request("/api/mentor/resignations");
+  const minimumDate = addDaysToDate(today, 30);
+  document.querySelector("#teacher-resignation-notice").textContent =
+    `Notice date: ${today}. Last working date minimum 30 days baad honi chahiye.`;
+  const lastWorkingDate = document.querySelector("#teacher-resignation-last-date");
+  lastWorkingDate.min = minimumDate;
+  if (!lastWorkingDate.value || lastWorkingDate.value < minimumDate) {
+    lastWorkingDate.value = minimumDate;
+  }
+  document.querySelector("#teacher-resignation-list").innerHTML = renderResignations(resignations);
+}
+
+function setTeacherPage(pageName) {
+  const allowedPages = new Set([
+    "teacher-attendance", "my-attendance", "my-leave-balance",
+    "leave-request", "referral", "resignation", "mentor"
+  ]);
+  if (!allowedPages.has(pageName)) return;
+  const pageId = `${pageName}-page`;
+  document.querySelectorAll(".teacher-page").forEach((page) => {
+    page.classList.toggle("hidden", page.id !== pageId);
+  });
+  document.querySelectorAll("[data-teacher-page]").forEach((button) => {
+    const active = button.dataset.teacherPage === pageName;
+    button.classList.toggle("active", active);
+  });
+  const attendancePage = pageName !== "mentor";
+  const attendanceGroup = document.querySelector("#teacher-attendance-group-toggle");
+  const attendanceSubnav = document.querySelector("#teacher-attendance-subnav");
+  attendanceGroup.classList.toggle("active", attendancePage);
+  if (attendancePage) {
+    attendanceSubnav.classList.remove("hidden");
+    attendanceGroup.setAttribute("aria-expanded", "true");
+  } else {
+    attendanceSubnav.classList.add("hidden");
+    attendanceGroup.setAttribute("aria-expanded", "false");
+  }
+  const loaders = {
+    "teacher-attendance": loadTeacherAttendance,
+    "my-attendance": loadMyAttendance,
+    "my-leave-balance": loadLeaveData,
+    "leave-request": loadLeaveData,
+    referral: loadReferrals,
+    resignation: loadResignations,
+    mentor: loadStudents
+  };
+  const errors = {
+    "teacher-attendance": teacherAttendanceError,
+    "my-attendance": document.querySelector("#my-attendance-error"),
+    "my-leave-balance": document.querySelector("#teacher-leave-balance-error"),
+    "leave-request": document.querySelector("#teacher-leave-error"),
+    referral: document.querySelector("#teacher-referral-error"),
+    resignation: document.querySelector("#teacher-resignation-error"),
+    mentor: mentorAttendanceError
+  };
+  errors[pageName].textContent = "";
+  loaders[pageName]().catch((error) => {
+    errors[pageName].textContent = error.message;
+  });
+}
+
+async function submitTeacherAttendance(action, button) {
+  teacherAttendanceError.textContent = "";
+  button.disabled = true;
+  try {
+    const result = await request(`/api/mentor/attendance/${action}`, { method: "POST" });
+    teacherAttendanceStatus.textContent = result.message;
+    await loadTeacherAttendance();
+  } catch (error) {
+    teacherAttendanceError.textContent = error.message;
+    await loadTeacherAttendance().catch(() => {});
+  }
+}
+
+async function submitTeacherForm(event, endpoint, errorSelector, messageSelector, refresh) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const errorElement = document.querySelector(errorSelector);
+  const messageElement = document.querySelector(messageSelector);
+  errorElement.textContent = "";
+  messageElement.textContent = "";
+  try {
+    const result = await request(endpoint, {
+      method: "POST",
+      body: JSON.stringify(Object.fromEntries(new FormData(form)))
+    });
+    form.reset();
+    await refresh();
+    messageElement.textContent = result.message;
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+}
+
+async function loadStudents() {
+  mentorAttendanceError.textContent = "";
+  mentorMessage.textContent = "";
+  const classNumber = mentorClassSelect.value;
+  if (!classNumber) {
+    mentorStudentTable.innerHTML = '<div class="table-empty">Is teacher ke liye class assign nahi hai.</div>';
+    return;
+  }
+
+  const { students, today } = await request(
+    `/api/mentor/classes/${encodeURIComponent(classNumber)}/students`
+  );
+  document.querySelector("#mentor-attendance-date").textContent = `Date: ${today}`;
+  document.querySelector("#mentor-students-table").innerHTML = students.length
+    ? `<table>
+        <thead><tr><th>First name</th><th>Student ID</th><th>Roll number</th><th>Mobile</th><th>Attendance</th></tr></thead>
+        <tbody>${students.map((student) => `
+          <tr>
+            <td>${escapeHtml(student.firstName)}</td>
+            <td>${escapeHtml(student.studentId)}</td>
+            <td>${escapeHtml(student.rollNumber)}</td>
+            <td>
+              <input data-student-mobile="${student.userId}" type="tel" inputmode="numeric"
+                pattern="[6-9][0-9]{9}" maxlength="10" value="${escapeHtml(student.mobile || "")}"
+                aria-label="Mobile number for ${escapeHtml(student.firstName)}">
+              <button class="delete-button" type="button" data-save-student-mobile="${student.userId}">Save mobile</button>
+            </td>
+            <td>
+              <select data-student-attendance="${student.userId}" aria-label="Attendance for ${escapeHtml(student.firstName)}">
+                <option value="">Choose</option>
+                <option value="Present" ${student.attendanceStatus === "Present" ? "selected" : ""}>Present</option>
+                <option value="Absent" ${student.attendanceStatus === "Absent" ? "selected" : ""}>Absent</option>
+              </select>
+            </td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : '<div class="table-empty">Abhi is class mein koi student add nahi hai.</div>';
+}
+
+async function loadMentor() {
+  const [{ teacher }, { classes, today }] = await Promise.all([
+    request("/api/mentor/me"),
+    request("/api/mentor/classes")
+  ]);
+  document.querySelector("#mentor-profile").textContent =
+    `${teacher.fullName} · Teacher ID: ${teacher.teacherId}`;
+  document.querySelector("#mentor-attendance-date").textContent = `Date: ${today}`;
+  mentorClassSelect.innerHTML = classes.length
+    ? classes.map((item) =>
+        `<option value="${item.classNumber}">Class ${item.classNumber} · ${item.studentCount} students</option>`
+      ).join("")
+    : '<option value="">No class assigned</option>';
+  mentorClassSelect.disabled = classes.length === 0;
+  mentorStudentForm.querySelectorAll("input, button").forEach((input) => {
+    input.disabled = classes.length === 0;
+  });
+  document.querySelector("#save-student-attendance").disabled = classes.length === 0;
+  mentorLoginPanel.classList.add("hidden");
+  mentorDashboard.classList.remove("hidden");
+  const embedded = new URLSearchParams(window.location.search).get("embed") === "1";
+  if (embedded) document.body.classList.add("embedded-role-portal");
+  const requestedPage = new URLSearchParams(window.location.search).get("page");
+  const initialPage = parentSelectedTeacherPage || requestedPage;
+  setTeacherPage(["teacher-attendance", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation", "mentor"].includes(initialPage)
+    ? initialPage
+    : "teacher-attendance");
+}
+
+mentorClassSelect.addEventListener("change", () => {
+  loadStudents().catch((error) => {
+    mentorAttendanceError.textContent = error.message;
+  });
+});
+
+mentorStudentTable.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-save-student-mobile]");
+  if (!button) return;
+  const studentUserId = button.dataset.saveStudentMobile;
+  const input = mentorStudentTable.querySelector(`[data-student-mobile="${studentUserId}"]`);
+  mentorStudentError.textContent = "";
+  mentorMessage.textContent = "";
+  try {
+    const result = await request(`/api/mentor/students/${encodeURIComponent(studentUserId)}/mobile`, {
+      method: "PATCH",
+      body: JSON.stringify({ mobile: input.value })
+    });
+    await loadStudents();
+    mentorMessage.textContent = result.message;
+  } catch (error) {
+    mentorStudentError.textContent = error.message;
+  }
+});
+
+mentorStudentForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  mentorStudentError.textContent = "";
+  const formData = new FormData(mentorStudentForm);
+  try {
+    const result = await request("/api/mentor/students", {
+      method: "POST",
+      body: JSON.stringify({
+        firstName: formData.get("firstName"),
+        studentId: formData.get("studentId"),
+        rollNumber: formData.get("rollNumber"),
+        mobile: formData.get("mobile"),
+        classNumber: mentorClassSelect.value
+      })
+    });
+    mentorStudentForm.reset();
+    await loadStudents();
+    mentorMessage.textContent = result.message;
+  } catch (error) {
+    mentorStudentError.textContent = error.message;
+  }
+});
+
+document.querySelector("#save-student-attendance").addEventListener("click", async () => {
+  mentorAttendanceError.textContent = "";
+  mentorMessage.textContent = "";
+  const attendanceInputs = [...mentorStudentTable.querySelectorAll("[data-student-attendance]")];
+  if (!attendanceInputs.length || attendanceInputs.some((input) => !input.value)) {
+    mentorAttendanceError.textContent = "Har student ke liye Present ya Absent select karein.";
+    return;
+  }
+
+  try {
+    const result = await request("/api/mentor/attendance", {
+      method: "POST",
+      body: JSON.stringify({
+        classNumber: mentorClassSelect.value,
+        records: attendanceInputs.map((input) => ({
+          studentUserId: Number(input.dataset.studentAttendance),
+          status: input.value
+        }))
+      })
+    });
+    await loadStudents();
+    mentorMessage.textContent = result.message;
+  } catch (error) {
+    mentorAttendanceError.textContent = error.message;
+  }
+});
+
+document.querySelectorAll("[data-teacher-page]").forEach((button) => {
+  button.addEventListener("click", () => setTeacherPage(button.dataset.teacherPage));
+});
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin || event.data?.type !== "teacher-page") return;
+  parentSelectedTeacherPage = event.data.page;
+  setTeacherPage(parentSelectedTeacherPage);
+});
+
+document.querySelector("#teacher-attendance-group-toggle").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  const subnav = document.querySelector("#teacher-attendance-subnav");
+  const isExpanded = button.getAttribute("aria-expanded") === "true";
+  button.setAttribute("aria-expanded", String(!isExpanded));
+  subnav.classList.toggle("hidden", isExpanded);
+});
+
+document.querySelector("#teacher-attendance-filter").addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadMyAttendance().catch((error) => {
+    document.querySelector("#my-attendance-error").textContent = error.message;
+  });
+});
+
+document.querySelector("#teacher-check-in").addEventListener("click", (event) => {
+  submitTeacherAttendance("check-in", event.currentTarget);
+});
+
+document.querySelector("#teacher-check-out").addEventListener("click", (event) => {
+  submitTeacherAttendance("check-out", event.currentTarget);
+});
+
+document.querySelector("#teacher-leave-form").addEventListener("submit", (event) => {
+  submitTeacherForm(
+    event,
+    "/api/mentor/leave-requests",
+    "#teacher-leave-error",
+    "#teacher-leave-message",
+    loadLeaveData
+  );
+});
+
+document.querySelector("#teacher-referral-form").addEventListener("submit", (event) => {
+  submitTeacherForm(
+    event,
+    "/api/mentor/referrals",
+    "#teacher-referral-error",
+    "#teacher-referral-message",
+    loadReferrals
+  );
+});
+
+document.querySelector("#teacher-resignation-form").addEventListener("submit", (event) => {
+  submitTeacherForm(
+    event,
+    "/api/mentor/resignations",
+    "#teacher-resignation-error",
+    "#teacher-resignation-message",
+    loadResignations
+  );
+});
+
+document.querySelector("#mentor-logout").addEventListener("click", async () => {
+  const errorElement = document.querySelector("#teacher-dashboard-error");
+  errorElement.textContent = "";
+  try {
+    await request("/api/mentor/logout", { method: "POST" });
+    window.location.assign("/?role=teacher");
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
+request("/api/mentor/me")
+  .then(loadMentor)
+  .catch((error) => {
+    if (error.status === 401) {
+      window.location.replace("/?role=teacher");
+    } else {
+      document.querySelector("#mentor-page-error").textContent = error.message;
+      showLogin();
+    }
+  });

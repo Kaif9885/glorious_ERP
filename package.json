@@ -1,0 +1,20 @@
+{
+  "name": "school-attendance-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Beginner-friendly school attendance and notices app",
+  "main": "backend/server.js",
+  "scripts": {
+    "dev": "node backend/server.js",
+    "start": "node backend/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^12.2.0",
+    "express": "^5.1.0",
+    "express-session": "^1.18.2"
+  }
+}

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10211a">
+    <title>Teacher Mentor | Glorious High-Tech School</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="portal-page teacher-portal-page">
+      <section id="mentor-login" class="login-card portal-login-card">
+        <h1>Teacher Mentor Login</h1>
+        <p class="muted">Main login page par Teacher select karke Teacher ID aur apna 10-digit mobile number Password mein enter karein.</p>
+        <a class="button button-primary" href="/?role=teacher">Go to Teacher Login</a>
+        <p id="mentor-page-error" class="form-error" role="alert"></p>
+      </section>
+
+      <section id="mentor-dashboard" class="portal-dashboard teacher-dashboard role-dashboard hidden">
+        <aside class="sidebar role-sidebar">
+          <a class="brand" href="/" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
+          <nav class="navigation teacher-navigation" aria-label="School administrator sections">
+            <button class="nav-link" type="button" disabled>Dashboard</button>
+            <button class="nav-link" type="button" disabled>Teachers</button>
+            <div class="nav-group">
+              <button id="teacher-attendance-group-toggle" class="teacher-nav-parent active" type="button" aria-controls="teacher-attendance-subnav" aria-expanded="true">Teacher Attendance</button>
+              <div id="teacher-attendance-subnav" class="teacher-sub-navigation">
+                <button class="teacher-sub-nav-link active" type="button" data-teacher-page="teacher-attendance">Teacher Check-in</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="my-attendance">My Attendance</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="my-leave-balance">My Leave Balance</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="leave-request">Leave Request</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="referral">Referral</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="resignation">Resign App</button>
+              </div>
+            </div>
+            <button class="nav-link" type="button" disabled>Teacher Attendance Report</button>
+            <button class="teacher-nav-link" type="button" data-teacher-page="mentor">Mentor</button>
+            <button class="teacher-nav-link" type="button" data-teacher-page="mentor">Students Attendance</button>
+            <button class="nav-link" type="button" disabled>Drivers</button>
+            <button class="nav-link" type="button" disabled>Notices</button>
+          </nav>
+        </aside>
+        <div class="role-dashboard-main">
+        <header class="portal-dashboard-header">
+          <div>
+            <h1>School Administrator Dashboard</h1>
+            <p id="mentor-profile"></p>
+          </div>
+          <button id="mentor-logout" class="button button-secondary" type="button">Log Out</button>
+        </header>
+        <p id="teacher-dashboard-error" class="portal-error" role="alert"></p>
+
+        <div class="teacher-workspace">
+          <div class="teacher-content">
+            <section id="teacher-attendance-page" class="teacher-page">
+              <div class="page-heading">
+                <h2>Teacher Attendance</h2>
+                <p>Apni daily attendance check-in aur check-out karein.</p>
+              </div>
+              <section class="content-card portal-section">
+                <h2>Today's attendance</h2>
+                <p id="teacher-attendance-status" class="portal-message teacher-attendance-status" role="status">Attendance check ho rahi hai...</p>
+                <p id="teacher-attendance-error" class="portal-error" role="alert"></p>
+                <div id="teacher-attendance-details" class="teacher-attendance-details"></div>
+                <p id="teacher-attendance-duration" class="teacher-attendance-duration"></p>
+                <div class="teacher-attendance-actions">
+                  <button id="teacher-check-in" class="button button-primary" type="button">Check in</button>
+                  <button id="teacher-check-out" class="button button-secondary" type="button">Check out</button>
+                </div>
+              </section>
+            </section>
+
+            <section id="my-attendance-page" class="teacher-page hidden">
+              <div class="page-heading">
+                <h2>My Attendance</h2>
+                <p>Apna check-in aur check-out record dekhein.</p>
+              </div>
+              <form id="teacher-attendance-filter" class="report-filter content-card">
+                <label for="teacher-attendance-month">Month</label>
+                <input id="teacher-attendance-month" type="month" required>
+                <button class="button button-primary" type="submit">Show attendance</button>
+              </form>
+              <p id="my-attendance-error" class="portal-error" role="alert"></p>
+              <div id="teacher-attendance-history" class="table-card portal-table"></div>
+            </section>
+
+            <section id="my-leave-balance-page" class="teacher-page hidden">
+              <div class="page-heading">
+                <h2>My Leave Balance</h2>
+                <p>School leave entitlement configure nahi hui hai; neeche request status dekhein.</p>
+              </div>
+              <div class="stats-grid leave-balance-grid">
+                <article class="stat-card"><strong>Not set</strong><span>Earned Leave</span></article>
+                <article class="stat-card"><strong>Not set</strong><span>Casual Leave</span></article>
+                <article class="stat-card"><strong>Not set</strong><span>Sick Leave</span></article>
+                <article class="stat-card"><strong>Not set</strong><span>Unpaid Leave</span></article>
+              </div>
+              <div class="stats-grid leave-request-stats">
+                <article class="stat-card"><strong id="teacher-leave-approved">0</strong><span>Approved</span></article>
+                <article class="stat-card"><strong id="teacher-leave-pending">0</strong><span>Pending</span></article>
+                <article class="stat-card"><strong id="teacher-leave-rejected">0</strong><span>Rejected</span></article>
+              </div>
+              <div id="teacher-leave-balance-history" class="table-card"></div>
+              <p id="teacher-leave-balance-error" class="portal-error" role="alert"></p>
+            </section>
+
+            <section id="leave-request-page" class="teacher-page hidden">
+              <div class="page-heading">
+                <h2>Leave Request</h2>
+                <p>Leave ke liye dates aur reason submit karein.</p>
+              </div>
+              <section class="content-card portal-form-card">
+                <form id="teacher-leave-form" class="form-stack">
+                  <label for="teacher-leave-from">From date</label>
+                  <input id="teacher-leave-from" name="fromDate" type="date" required>
+                  <label for="teacher-leave-to">To date</label>
+                  <input id="teacher-leave-to" name="toDate" type="date" required>
+                  <label for="teacher-leave-reason">Reason</label>
+                  <textarea id="teacher-leave-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+                  <p id="teacher-leave-error" class="portal-error" role="alert"></p>
+                  <p id="teacher-leave-message" class="portal-message" role="status"></p>
+                  <button class="button button-primary" type="submit">Submit leave request</button>
+                </form>
+              </section>
+              <div id="teacher-leave-request-list" class="table-card"></div>
+            </section>
+
+            <section id="referral-page" class="teacher-page hidden">
+              <div class="page-heading">
+                <h2>Referral</h2>
+                <p>Referral details submit karein aur apna record dekhein.</p>
+              </div>
+              <section class="content-card portal-form-card">
+                <form id="teacher-referral-form" class="form-stack">
+                  <label for="teacher-referral-name">Referred person's name</label>
+                  <input id="teacher-referral-name" name="name" maxlength="100" required>
+                  <label for="teacher-referral-mobile">Mobile number</label>
+                  <input id="teacher-referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+                  <label for="teacher-referral-position">Position</label>
+                  <input id="teacher-referral-position" name="position" maxlength="100" required>
+                  <label for="teacher-referral-notes">Details</label>
+                  <textarea id="teacher-referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
+                  <p id="teacher-referral-error" class="portal-error" role="alert"></p>
+                  <p id="teacher-referral-message" class="portal-message" role="status"></p>
+                  <button class="button button-primary" type="submit">Submit referral</button>
+                </form>
+              </section>
+              <div id="teacher-referral-list" class="table-card"></div>
+            </section>
+
+            <section id="resignation-page" class="teacher-page hidden">
+              <div class="page-heading">
+                <h2>Resign App</h2>
+                <p id="teacher-resignation-notice">Minimum 30 din ka notice period required hai.</p>
+              </div>
+              <section class="content-card portal-form-card">
+                <form id="teacher-resignation-form" class="form-stack">
+                  <label for="teacher-resignation-last-date">Last working date (minimum 30 days notice)</label>
+                  <input id="teacher-resignation-last-date" name="lastWorkingDate" type="date" required>
+                  <label for="teacher-resignation-reason">Reason</label>
+                  <textarea id="teacher-resignation-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+                  <p id="teacher-resignation-error" class="portal-error" role="alert"></p>
+                  <p id="teacher-resignation-message" class="portal-message" role="status"></p>
+                  <button class="button button-primary" type="submit">Submit resignation</button>
+                </form>
+              </section>
+              <div id="teacher-resignation-list" class="table-card"></div>
+            </section>
+
+            <section id="mentor-page" class="teacher-page hidden">
+              <section class="content-card portal-class-controls">
+                <label for="mentor-class-select">Assigned class</label>
+                <select id="mentor-class-select" required></select>
+                <span id="mentor-attendance-date" class="muted"></span>
+              </section>
+              <section class="content-card portal-section">
+                <h2>Add student to this class</h2>
+                <form id="mentor-student-form" class="form-stack">
+                  <label for="mentor-student-name">First name</label>
+                  <input id="mentor-student-name" name="firstName" maxlength="100" required>
+                  <label for="mentor-student-id">Student ID</label>
+                  <input id="mentor-student-id" name="studentId" maxlength="30" required>
+                  <label for="mentor-student-roll">Roll number</label>
+                  <input id="mentor-student-roll" name="rollNumber" maxlength="20" required>
+                  <label for="mentor-student-mobile">Student mobile number</label>
+                  <input id="mentor-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+                  <p id="mentor-student-error" class="portal-error" role="alert"></p>
+                  <button class="button button-primary" type="submit">Add student</button>
+                </form>
+              </section>
+              <section class="content-card portal-section">
+                <div class="page-heading-row">
+                  <div>
+                    <h2>Today's student attendance</h2>
+                    <p class="muted">Har student ke liye Present ya Absent chunein, phir save karein.</p>
+                  </div>
+                  <button id="save-student-attendance" class="button button-primary" type="button">Save attendance</button>
+                </div>
+                <p id="mentor-attendance-error" class="portal-error" role="alert"></p>
+                <p id="mentor-message" class="portal-message" role="status"></p>
+                <div id="mentor-students-table" class="table-card portal-table"></div>
+              </section>
+            </section>
+          </div>
+        </div>
+        </div>
+      </section>
+    </main>
+    <script src="/ui.js"></script>
+    <script src="/mentor.js"></script>
+  </body>
+</html>

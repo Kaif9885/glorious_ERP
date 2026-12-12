@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10211a">
+    <title>Student Attendance | Glorious High-Tech School</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="portal-page role-student-page">
+      <section id="student-login" class="login-card portal-login-card">
+        <h1>Students Attendance</h1>
+        <p class="muted">Main login page par Student select karke Student ID aur apna 10-digit mobile number Password mein enter karein.</p>
+        <a class="button button-primary" href="/?role=student">Go to Student Login</a>
+        <p id="student-login-error" class="form-error" role="alert"></p>
+      </section>
+
+      <section id="student-dashboard" class="portal-dashboard role-dashboard hidden">
+        <aside class="sidebar role-sidebar">
+          <a class="brand" href="/" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
+          <nav class="navigation" aria-label="School administrator sections">
+            <button class="nav-link" type="button" disabled>Dashboard</button>
+            <button class="nav-link" type="button" disabled>Teachers</button>
+            <button class="nav-link" type="button" disabled>Teacher Attendance</button>
+            <button class="nav-link" type="button" disabled>Teacher Attendance Report</button>
+            <button class="nav-link" type="button" disabled>Mentor</button>
+            <button class="nav-link active" type="button">Students Attendance</button>
+            <button class="nav-link" type="button" disabled>Drivers</button>
+            <button class="nav-link" type="button" disabled>Notices</button>
+          </nav>
+        </aside>
+        <div class="role-dashboard-main">
+        <header class="portal-dashboard-header">
+          <div>
+            <h1>School Administrator Dashboard</h1>
+            <p id="student-profile"></p>
+          </div>
+          <button id="student-logout" class="button button-secondary" type="button">Log Out</button>
+        </header>
+        <div class="stats-grid portal-summary">
+          <article class="stat-card"><strong id="student-present-count">0</strong><span>Present</span></article>
+          <article class="stat-card"><strong id="student-absent-count">0</strong><span>Absent</span></article>
+          <article class="stat-card"><strong id="student-marked-count">0</strong><span>Days marked</span></article>
+        </div>
+        <form id="student-attendance-filter" class="portal-class-controls content-card">
+          <label for="student-attendance-month">Month</label>
+          <input id="student-attendance-month" type="month" required>
+          <button class="button button-primary" type="submit">Show attendance</button>
+        </form>
+        <div id="student-attendance-table" class="table-card portal-table"></div>
+        <p id="student-page-error" class="portal-error" role="alert"></p>
+        </div>
+      </section>
+    </main>
+    <script src="/ui.js"></script>
+    <script src="/student.js"></script>
+  </body>
+</html>

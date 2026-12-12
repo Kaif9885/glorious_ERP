@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10211a">
+    <title>Driver | Glorious High-Tech School</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="portal-page role-driver-page">
+      <section class="portal-dashboard role-dashboard hidden">
+        <aside class="sidebar role-sidebar">
+          <a class="brand" href="/" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
+          <nav class="navigation" aria-label="School administrator sections">
+            <button class="nav-link" type="button" disabled>Dashboard</button>
+            <button class="nav-link" type="button" disabled>Teachers</button>
+            <button class="nav-link" type="button" disabled>Teacher Attendance</button>
+            <button class="nav-link" type="button" disabled>Teacher Attendance Report</button>
+            <button class="nav-link" type="button" disabled>Mentor</button>
+            <button class="nav-link" type="button" disabled>Students Attendance</button>
+            <button class="nav-link active" type="button">Drivers</button>
+            <button class="nav-link" type="button" disabled>Notices</button>
+          </nav>
+        </aside>
+        <div class="role-dashboard-main">
+        <header class="portal-dashboard-header">
+          <div>
+            <h1>School Administrator Dashboard</h1>
+            <p id="driver-profile"></p>
+          </div>
+          <button id="driver-logout" class="button button-secondary" type="button">Log Out</button>
+        </header>
+        <p id="driver-error" class="portal-error" role="alert"></p>
+        <section class="content-card portal-section">
+          <h2>School Notices</h2>
+          <div id="driver-notices" class="notice-list"></div>
+        </section>
+        </div>
+      </section>
+    </main>
+    <script src="/ui.js"></script>
+    <script src="/driver.js"></script>
+  </body>
+</html>
