@@ -1,5 +1,6 @@
 const path = require("node:path");
 const crypto = require("node:crypto");
+require("dotenv").config();
 const express = require("express");
 const session = require("express-session");
 const bcrypt = require("bcryptjs");
@@ -84,11 +85,11 @@ function requireAuthenticated(req, res, next) {
   next();
 }
 
-function requireMentor(req, res, next) {
+async function requireMentor(req, res, next) {
   if (req.session.user?.role !== "teacher" || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in as a teacher." });
   }
-  const activeTeacher = db.prepare(
+  const activeTeacher = await db.prepare(
     `SELECT id FROM users
      WHERE id = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(req.session.user.id, schoolCode);
@@ -99,11 +100,11 @@ function requireMentor(req, res, next) {
   next();
 }
 
-function requireStudent(req, res, next) {
+async function requireStudent(req, res, next) {
   if (req.session.user?.role !== "student" || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in with your mobile number and password." });
   }
-  const activeStudent = db.prepare(
+  const activeStudent = await db.prepare(
     `SELECT users.id FROM users
      JOIN students ON students.user_id = users.id
      WHERE users.id = ? AND users.role = 'student'
@@ -116,11 +117,11 @@ function requireStudent(req, res, next) {
   next();
 }
 
-function requireDriver(req, res, next) {
+async function requireDriver(req, res, next) {
   if (req.session.user?.role !== "driver" || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in as a driver." });
   }
-  const activeDriver = db.prepare(
+  const activeDriver = await db.prepare(
     `SELECT id FROM users
      WHERE id = ? AND role = 'driver' AND school_code = ? AND is_active = 1`
   ).get(req.session.user.id, schoolCode);
@@ -161,11 +162,11 @@ function verifySecurityChallenge(challengeId, answer) {
   );
 }
 
-function getAttendanceTeacher(req) {
+async function getAttendanceTeacher(req) {
   const teacherId = req.session.attendanceTeacherId;
   if (!teacherId) return null;
 
-  return db.prepare(
+  return await db.prepare(
     `SELECT id, username, full_name AS fullName
      FROM users WHERE id = ? AND role = 'teacher' AND school_code = ?`
   ).get(teacherId, schoolCode) || null;
@@ -177,9 +178,9 @@ function isValidDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function endPortalSession(req, res, next, cookieName) {
+async function endPortalSession(req, res, next, cookieName) {
   if (req.session.loginSessionId) {
-    db.prepare(
+    await db.prepare(
       "UPDATE login_sessions SET logged_out_at = ? WHERE id = ? AND logged_out_at IS NULL"
     ).run(new Date().toISOString(), req.session.loginSessionId);
   }
@@ -192,36 +193,38 @@ function endPortalSession(req, res, next, cookieName) {
 }
 
 function beginPortalSession(req, res, next, user, responseKey) {
-  req.session.regenerate((sessionError) => {
+  req.session.regenerate(async (sessionError) => {
     if (sessionError) return next(sessionError);
 
-    const loggedInAt = new Date().toISOString();
-    const result = db.prepare(
-      `INSERT INTO login_sessions (user_id, school_code, role, logged_in_at)
-       VALUES (?, ?, ?, ?)`
-    ).run(user.id, user.school_code, user.role, loggedInAt);
-    const sessionUser = {
-      id: user.id,
-      username: user.username,
-      fullName: user.full_name,
-      role: user.role,
-      schoolCode: user.school_code,
-      phone: user.phone
-    };
-    req.session.user = sessionUser;
-    req.session.loginSessionId = Number(result.lastInsertRowid);
+    try {
+      const loggedInAt = new Date().toISOString();
+      const result = await db.prepare(
+        `INSERT INTO login_sessions (user_id, school_code, role, logged_in_at)
+         VALUES (?, ?, ?, ?)`
+      ).run(user.id, user.school_code, user.role, loggedInAt);
+      const sessionUser = {
+        id: user.id,
+        username: user.username,
+        fullName: user.full_name,
+        role: user.role,
+        schoolCode: user.school_code,
+        phone: user.phone
+      };
+      req.session.user = sessionUser;
+      req.session.loginSessionId = Number(result.lastInsertRowid);
 
-    req.session.save((saveError) => {
-      if (saveError) {
-        db.prepare("UPDATE login_sessions SET logged_out_at = ? WHERE id = ?").run(
-          new Date().toISOString(),
-          req.session.loginSessionId
-        );
-        return next(saveError);
-      }
-
-      res.json({ [responseKey]: sessionUser });
-    });
+      req.session.save(async (saveError) => {
+        if (saveError) {
+          await db.prepare("UPDATE login_sessions SET logged_out_at = ? WHERE id = ?").run(
+            new Date().toISOString(), req.session.loginSessionId
+          );
+          return next(saveError);
+        }
+        res.json({ [responseKey]: sessionUser });
+      });
+    } catch (error) {
+      next(error);
+    }
   });
 }
 
@@ -244,11 +247,11 @@ function getMonthDates(month) {
   return dates;
 }
 
-app.post("/api/security-code", (req, res) => {
+app.post("/api/security-code", async (req, res) => {
   res.json(createSecurityChallenge());
 });
 
-app.post("/api/login", (req, res, next) => {
+app.post("/api/login", async (req, res, next) => {
   const { role, username, password, challengeId, securityCode } = req.body || {};
   const normalizedUsername = typeof username === "string" ? username.trim() : "";
   const normalizedMobile = typeof password === "string" ? password.trim() : "";
@@ -267,7 +270,7 @@ app.post("/api/login", (req, res, next) => {
 
   let user;
   if (role === "owner") {
-    user = db.prepare(
+    user = await db.prepare(
       `SELECT * FROM users
        WHERE username = ? AND role = 'admin' AND school_code = ? AND is_active = 1`
     ).get(normalizedUsername, schoolCode);
@@ -278,7 +281,7 @@ app.post("/api/login", (req, res, next) => {
       if (!bcrypt.compareSync(normalizedMobile, user.password_hash)) {
         return res.status(401).json({ error: "Owner account is not set up for mobile-number login." });
       }
-      db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ? AND phone = ''")
+      await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ? AND phone = ''")
         .run(normalizedMobile, bcrypt.hashSync(normalizedMobile, 10), user.id);
       user.phone = normalizedMobile;
     }
@@ -292,8 +295,8 @@ app.post("/api/login", (req, res, next) => {
       : `SELECT * FROM users
          WHERE phone = ? AND role = ? AND username = ? AND school_code = ? AND is_active = 1`;
     const matches = role === "student"
-      ? db.prepare(userQuery).all(normalizedMobile, normalizedUsername, schoolCode)
-      : db.prepare(userQuery).all(normalizedMobile, role, normalizedUsername, schoolCode);
+      ? await db.prepare(userQuery).all(normalizedMobile, normalizedUsername, schoolCode)
+      : await db.prepare(userQuery).all(normalizedMobile, role, normalizedUsername, schoolCode);
     if (matches.length !== 1) {
       return res.status(401).json({ error: "Mobile number or password is incorrect." });
     }
@@ -301,7 +304,7 @@ app.post("/api/login", (req, res, next) => {
   }
 
   if (role === "teacher") {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO attendance (user_id, attendance_date, check_in, status)
        VALUES (?, ?, ?, 'Present')
        ON CONFLICT (user_id, attendance_date) DO NOTHING`
@@ -311,11 +314,11 @@ app.post("/api/login", (req, res, next) => {
   beginPortalSession(req, res, next, user, "user");
 });
 
-app.get("/api/me", requireAuthenticated, (req, res) => {
+app.get("/api/me", requireAuthenticated, async (req, res) => {
   res.json({ user: req.session.user });
 });
 
-app.put("/api/profile/mobile", requireAdmin, (req, res) => {
+app.put("/api/profile/mobile", requireAdmin, async (req, res) => {
   const { mobile, password } = req.body || {};
   const normalizedMobile = typeof mobile === "string" ? mobile.trim() : "";
   if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
@@ -324,7 +327,7 @@ app.put("/api/profile/mobile", requireAdmin, (req, res) => {
   if (typeof password !== "string" || !/^[6-9]\d{9}$/.test(password.trim())) {
     return res.status(400).json({ error: "Enter your current 10-digit mobile password." });
   }
-  const owner = db.prepare(
+  const owner = await db.prepare(
     "SELECT id, phone, password_hash FROM users WHERE id = ? AND role = 'admin' AND school_code = ?"
   ).get(req.session.user.id, schoolCode);
   if (
@@ -333,15 +336,15 @@ app.put("/api/profile/mobile", requireAdmin, (req, res) => {
   ) {
     return res.status(401).json({ error: "Current password is incorrect." });
   }
-  db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?")
+  await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?")
     .run(normalizedMobile, bcrypt.hashSync(normalizedMobile, 10), owner.id);
   req.session.user.phone = normalizedMobile;
   res.json({ message: "Owner mobile number saved.", phone: normalizedMobile });
 });
 
-app.post("/api/logout", requireAdmin, (req, res, next) => {
+app.post("/api/logout", requireAdmin, async (req, res, next) => {
   if (req.session.loginSessionId) {
-    db.prepare(
+    await db.prepare(
       "UPDATE login_sessions SET logged_out_at = ? WHERE id = ? AND logged_out_at IS NULL"
     ).run(new Date().toISOString(), req.session.loginSessionId);
   }
@@ -353,12 +356,12 @@ app.post("/api/logout", requireAdmin, (req, res, next) => {
   });
 });
 
-app.get("/api/dashboard", requireAdmin, (req, res) => {
-  const teacherCount = db.prepare(
+app.get("/api/dashboard", requireAdmin, async (req, res) => {
+  const teacherCount = await db.prepare(
     "SELECT COUNT(*) AS count FROM users WHERE role = 'teacher' AND school_code = ? AND is_active = 1"
   ).get(schoolCode).count;
   const today = getSchoolDate();
-  const presentCount = db.prepare(
+  const presentCount = await db.prepare(
     `SELECT COUNT(DISTINCT attendance.user_id) AS count
      FROM attendance
      JOIN users ON users.id = attendance.user_id
@@ -375,8 +378,8 @@ app.get("/api/dashboard", requireAdmin, (req, res) => {
   });
 });
 
-app.get("/api/teachers", requireAdmin, (req, res) => {
-  const teachers = db.prepare(
+app.get("/api/teachers", requireAdmin, async (req, res) => {
+  const teachers = await db.prepare(
     `SELECT id, username, full_name AS fullName, subject,
             class_teacher AS classTeacher, phone, salary
      FROM users
@@ -387,7 +390,7 @@ app.get("/api/teachers", requireAdmin, (req, res) => {
   res.json({ teachers });
 });
 
-app.post("/api/teachers", requireAdmin, (req, res) => {
+app.post("/api/teachers", requireAdmin, async (req, res) => {
   const {
     fullName,
     username,
@@ -415,7 +418,7 @@ app.post("/api/teachers", requireAdmin, (req, res) => {
   if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
     return res.status(400).json({ error: "Enter a valid 10-digit phone number." });
   }
-  const phoneInUse = db.prepare(
+  const phoneInUse = await db.prepare(
     `SELECT id FROM users
      WHERE phone = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(normalizedPhone, schoolCode);
@@ -426,7 +429,7 @@ app.post("/api/teachers", requireAdmin, (req, res) => {
     return res.status(400).json({ error: "Enter a valid non-negative salary." });
   }
 
-  const existingTeacher = db.prepare(
+  const existingTeacher = await db.prepare(
     "SELECT id FROM users WHERE username = ? AND school_code = ? AND is_active = 1"
   ).get(normalizedId, schoolCode);
   if (existingTeacher) {
@@ -434,7 +437,7 @@ app.post("/api/teachers", requireAdmin, (req, res) => {
   }
 
   const passwordHash = bcrypt.hashSync(normalizedPhone, 10);
-  db.prepare(
+  await db.prepare(
     `INSERT INTO users
      (username, password_hash, full_name, role, school_code, subject, class_teacher, phone, salary)
      VALUES (?, ?, ?, 'teacher', ?, ?, ?, ?, ?)`
@@ -452,13 +455,13 @@ app.post("/api/teachers", requireAdmin, (req, res) => {
   res.status(201).json({ message: "Teacher added." });
 });
 
-app.delete("/api/teachers/:id", requireAdmin, (req, res) => {
+app.delete("/api/teachers/:id", requireAdmin, async (req, res) => {
   const teacherId = Number(req.params.id);
   if (!Number.isSafeInteger(teacherId) || teacherId < 1) {
     return res.status(400).json({ error: "Choose a valid teacher." });
   }
 
-  const teacher = db.prepare(
+  const teacher = await db.prepare(
     `SELECT id FROM users
      WHERE id = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(teacherId, schoolCode);
@@ -466,12 +469,12 @@ app.delete("/api/teachers/:id", requireAdmin, (req, res) => {
     return res.status(404).json({ error: "Teacher was not found." });
   }
 
-  db.prepare("UPDATE users SET is_active = 0 WHERE id = ?").run(teacherId);
+  await db.prepare("UPDATE users SET is_active = 0 WHERE id = ?").run(teacherId);
   res.json({ message: "Teacher removed from the active list." });
 });
 
-app.get("/api/drivers", requireAdmin, (req, res) => {
-  const drivers = db.prepare(
+app.get("/api/drivers", requireAdmin, async (req, res) => {
+  const drivers = await db.prepare(
     `SELECT id, username AS driverId, full_name AS fullName, phone
      FROM users
      WHERE role = 'driver' AND school_code = ? AND is_active = 1
@@ -480,7 +483,7 @@ app.get("/api/drivers", requireAdmin, (req, res) => {
   res.json({ drivers });
 });
 
-app.post("/api/drivers", requireAdmin, (req, res) => {
+app.post("/api/drivers", requireAdmin, async (req, res) => {
   const { driverId, fullName, mobile } = req.body || {};
   const normalizedDriverId = typeof driverId === "string" ? driverId.trim() : "";
   const normalizedName = typeof fullName === "string" ? fullName.trim() : "";
@@ -494,14 +497,14 @@ app.post("/api/drivers", requireAdmin, (req, res) => {
   if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
     return res.status(400).json({ error: "Enter a valid 10-digit mobile number." });
   }
-  const existingDriver = db.prepare(
+  const existingDriver = await db.prepare(
     "SELECT id, is_active FROM users WHERE phone = ? AND role = 'driver' AND school_code = ?"
   ).get(normalizedMobile, schoolCode);
   if (existingDriver?.is_active) {
     return res.status(409).json({ error: "A driver account already uses this mobile number." });
   }
 
-  const usernameOwner = db.prepare(
+  const usernameOwner = await db.prepare(
     "SELECT id FROM users WHERE username = ? AND school_code = ?"
   ).get(normalizedDriverId, schoolCode);
   if (usernameOwner && usernameOwner.id !== existingDriver?.id) {
@@ -509,13 +512,13 @@ app.post("/api/drivers", requireAdmin, (req, res) => {
   }
   const passwordHash = bcrypt.hashSync(normalizedMobile, 10);
   if (existingDriver) {
-    db.prepare(
+    await db.prepare(
       `UPDATE users
        SET username = ?, full_name = ?, password_hash = ?, is_active = 1
        WHERE id = ?`
     ).run(normalizedDriverId, normalizedName, passwordHash, existingDriver.id);
   } else {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO users (username, password_hash, full_name, role, school_code, phone)
        VALUES (?, ?, ?, 'driver', ?, ?)`
     ).run(normalizedDriverId, passwordHash, normalizedName, schoolCode, normalizedMobile);
@@ -523,31 +526,31 @@ app.post("/api/drivers", requireAdmin, (req, res) => {
   res.status(201).json({ message: "Driver account added." });
 });
 
-app.delete("/api/drivers/:id", requireAdmin, (req, res) => {
+app.delete("/api/drivers/:id", requireAdmin, async (req, res) => {
   const driverId = Number(req.params.id);
   if (!Number.isSafeInteger(driverId) || driverId < 1) {
     return res.status(400).json({ error: "Choose a valid driver." });
   }
-  const result = db.prepare(
+  const result = await db.prepare(
     `UPDATE users SET is_active = 0
      WHERE id = ? AND role = 'driver' AND school_code = ? AND is_active = 1`
   ).run(driverId, schoolCode);
   if (!result.changes) {
     return res.status(404).json({ error: "Active driver was not found." });
   }
-  db.prepare(
+  await db.prepare(
     `UPDATE login_sessions SET logged_out_at = ?
      WHERE user_id = ? AND logged_out_at IS NULL`
   ).run(new Date().toISOString(), driverId);
   res.json({ message: "Driver account deactivated." });
 });
 
-function getNextStudentIdentifiers(classNumber) {
-  const usedStudentIds = new Set(db.prepare(
+async function getNextStudentIdentifiers(classNumber) {
+  const usedStudentIds = new Set((await db.prepare(
     `SELECT student_id AS identifier FROM students WHERE school_code = ?
      UNION
      SELECT username AS identifier FROM users WHERE school_code = ?`
-  ).all(schoolCode, schoolCode).map((row) => row.identifier));
+  ).all(schoolCode, schoolCode)).map((row) => row.identifier));
   let studentSequence = 1;
   let studentId;
   do {
@@ -555,10 +558,10 @@ function getNextStudentIdentifiers(classNumber) {
     studentSequence += 1;
   } while (usedStudentIds.has(studentId));
 
-  const usedRollNumbers = new Set(db.prepare(
+  const usedRollNumbers = new Set((await db.prepare(
     `SELECT roll_number FROM students
      WHERE class_number = ? AND school_code = ?`
-  ).all(classNumber, schoolCode)
+  ).all(classNumber, schoolCode))
     .map((row) => Number(row.roll_number))
     .filter((rollNumber) => Number.isSafeInteger(rollNumber) && rollNumber > 0));
   let rollNumber = 1;
@@ -567,21 +570,21 @@ function getNextStudentIdentifiers(classNumber) {
   return { studentId, rollNumber: String(rollNumber) };
 }
 
-function createStudentAccount({ studentId, rollNumber, firstName, mobile, classNumber }) {
+async function createStudentAccount({ studentId, rollNumber, firstName, mobile, classNumber }) {
   const passwordHash = bcrypt.hashSync(mobile, 10);
-  const user = db.prepare(
+  const user = await db.prepare(
     `INSERT INTO users (username, password_hash, full_name, role, school_code, phone)
      VALUES (?, ?, ?, 'student', ?, ?)`
   ).run(studentId, passwordHash, firstName, schoolCode, mobile);
-  db.prepare(
+  await db.prepare(
     `INSERT INTO students (user_id, student_id, roll_number, class_number, school_code)
      VALUES (?, ?, ?, ?, ?)`
   ).run(Number(user.lastInsertRowid), studentId, rollNumber, classNumber, schoolCode);
   return Number(user.lastInsertRowid);
 }
 
-app.get("/api/mentors", requireAdmin, (req, res) => {
-  const mentors = db.prepare(
+app.get("/api/mentors", requireAdmin, async (req, res) => {
+  const mentors = await db.prepare(
     `SELECT teacher_mentors.id, teacher_mentors.class_number AS classNumber,
             users.username AS teacherId, users.full_name AS teacherName,
             COUNT(students.user_id) AS studentCount
@@ -591,19 +594,20 @@ app.get("/api/mentors", requireAdmin, (req, res) => {
        ON students.class_number = teacher_mentors.class_number
        AND students.school_code = teacher_mentors.school_code
      WHERE teacher_mentors.school_code = ? AND users.is_active = 1
-     GROUP BY teacher_mentors.id
+     GROUP BY teacher_mentors.id, teacher_mentors.class_number,
+              users.username, users.full_name
      ORDER BY teacher_mentors.class_number`
   ).all(schoolCode);
 
   res.json({ mentors });
 });
 
-app.get("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
+app.get("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => {
   const classNumber = Number(req.params.classNumber);
   if (!Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10) {
     return res.status(400).json({ error: "Choose a class from Class 1 to Class 10." });
   }
-  const mentor = db.prepare(
+  const mentor = await db.prepare(
     `SELECT users.username AS teacherId, users.full_name AS teacherName
      FROM teacher_mentors
      JOIN users ON users.id = teacher_mentors.teacher_user_id
@@ -613,7 +617,7 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
   if (!mentor) {
     return res.status(404).json({ error: "Assign an active teacher to this class first." });
   }
-  const students = db.prepare(
+  const students = await db.prepare(
     `SELECT users.full_name AS firstName, students.student_id AS studentId,
             students.roll_number AS rollNumber
      FROM students
@@ -626,11 +630,11 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
     classNumber,
     mentor,
     students,
-    ...getNextStudentIdentifiers(classNumber)
+    ...await getNextStudentIdentifiers(classNumber)
   });
 });
 
-app.post("/api/mentors", requireAdmin, (req, res) => {
+app.post("/api/mentors", requireAdmin, async (req, res) => {
   const { teacherId, classNumber } = req.body || {};
   const normalizedTeacherId = typeof teacherId === "string" ? teacherId.trim() : "";
   const normalizedClassNumber = Number(classNumber);
@@ -642,7 +646,7 @@ app.post("/api/mentors", requireAdmin, (req, res) => {
     return res.status(400).json({ error: "Select a class from Class 1 to Class 10." });
   }
 
-  const teacher = db.prepare(
+  const teacher = await db.prepare(
     `SELECT id FROM users
      WHERE username = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(normalizedTeacherId, schoolCode);
@@ -650,10 +654,10 @@ app.post("/api/mentors", requireAdmin, (req, res) => {
     return res.status(404).json({ error: "Active teacher was not found." });
   }
 
-  const existingAssignment = db.prepare(
+  const existingAssignment = await db.prepare(
     "SELECT id FROM teacher_mentors WHERE school_code = ? AND class_number = ?"
   ).get(schoolCode, normalizedClassNumber);
-  db.prepare(
+  await db.prepare(
     `INSERT INTO teacher_mentors (teacher_user_id, class_number, school_code)
      VALUES (?, ?, ?)
      ON CONFLICT (school_code, class_number) DO UPDATE SET
@@ -668,7 +672,7 @@ app.post("/api/mentors", requireAdmin, (req, res) => {
   });
 });
 
-app.post("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
+app.post("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => {
   const classNumber = Number(req.params.classNumber);
   const firstName = typeof req.body?.firstName === "string" ? req.body.firstName.trim() : "";
   const mobile = typeof req.body?.mobile === "string" ? req.body.mobile.trim() : "";
@@ -681,14 +685,14 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
   if (!/^[6-9]\d{9}$/.test(mobile)) {
     return res.status(400).json({ error: "Enter the student's valid 10-digit mobile number." });
   }
-  const mentor = db.prepare(
+  const mentor = await db.prepare(
     `SELECT id FROM teacher_mentors
      WHERE class_number = ? AND school_code = ?`
   ).get(classNumber, schoolCode);
   if (!mentor) {
     return res.status(404).json({ error: "Assign a teacher to this class first." });
   }
-  const duplicateMobile = db.prepare(
+  const duplicateMobile = await db.prepare(
     `SELECT id FROM users
      WHERE phone = ? AND role = 'student' AND school_code = ? AND is_active = 1`
   ).get(mobile, schoolCode);
@@ -698,9 +702,9 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
 
   let student;
   try {
-    student = db.transaction(() => {
-      const identifiers = getNextStudentIdentifiers(classNumber);
-      const userId = createStudentAccount({
+    student = await db.transaction(async () => {
+      const identifiers = await getNextStudentIdentifiers(classNumber);
+      const userId = await createStudentAccount({
         ...identifiers,
         firstName,
         mobile,
@@ -709,7 +713,7 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
       return { ...identifiers, firstName, userId };
     })();
   } catch (error) {
-    if (error.code?.startsWith("SQLITE_CONSTRAINT")) {
+    if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
       return res.status(409).json({ error: "The generated Student ID or roll number is already in use. Try again." });
     }
     throw error;
@@ -717,23 +721,23 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, (req, res) => {
   res.status(201).json({
     message: `Student added to Class ${classNumber}.`,
     student,
-    ...getNextStudentIdentifiers(classNumber)
+    ...await getNextStudentIdentifiers(classNumber)
   });
 });
 
-app.post("/api/mentor/login", (req, res) => {
+app.post("/api/mentor/login", async (req, res) => {
   res.status(410).json({ error: "Use the role login page to sign in." });
 });
 
-app.get("/api/mentor/me", requireMentor, (req, res) => {
-  const teacher = db.prepare(
+app.get("/api/mentor/me", requireMentor, async (req, res) => {
+  const teacher = await db.prepare(
     `SELECT username AS teacherId, full_name AS fullName
      FROM users WHERE id = ? AND school_code = ? AND role = 'teacher'`
   ).get(req.session.user.id, schoolCode);
   res.json({ teacher, today: getSchoolDate() });
 });
 
-app.get("/api/mentor/attendance/my", requireMentor, (req, res) => {
+app.get("/api/mentor/attendance/my", requireMentor, async (req, res) => {
   const month = req.query.month === undefined
     ? getSchoolDate().slice(0, 7)
     : req.query.month;
@@ -745,7 +749,7 @@ app.get("/api/mentor/attendance/my", requireMentor, (req, res) => {
   const dates = getMonthDates(month);
   const lastDate = dates.at(-1) || `${month}-00`;
   const records = dates.length
-    ? db.prepare(
+    ? await db.prepare(
         `SELECT attendance_date AS date, check_in AS checkIn,
                 check_out AS checkOut, status
          FROM attendance
@@ -753,7 +757,7 @@ app.get("/api/mentor/attendance/my", requireMentor, (req, res) => {
          ORDER BY attendance_date DESC`
       ).all(req.session.user.id, `${month}-01`, lastDate)
     : [];
-  const todayRecord = db.prepare(
+  const todayRecord = await db.prepare(
     `SELECT attendance_date AS date, check_in AS checkIn,
             check_out AS checkOut, status
      FROM attendance
@@ -763,9 +767,9 @@ app.get("/api/mentor/attendance/my", requireMentor, (req, res) => {
   res.json({ today, todayRecord, records });
 });
 
-app.post("/api/mentor/attendance/check-in", requireMentor, (req, res) => {
+app.post("/api/mentor/attendance/check-in", requireMentor, async (req, res) => {
   const today = getSchoolDate();
-  const existing = db.prepare(
+  const existing = await db.prepare(
     `SELECT check_out AS checkOut FROM attendance
      WHERE user_id = ? AND attendance_date = ?`
   ).get(req.session.user.id, today);
@@ -778,16 +782,16 @@ app.post("/api/mentor/attendance/check-in", requireMentor, (req, res) => {
   }
 
   const checkIn = new Date().toISOString();
-  db.prepare(
+  await db.prepare(
     `INSERT INTO attendance (user_id, attendance_date, check_in, status)
      VALUES (?, ?, ?, 'Present')`
   ).run(req.session.user.id, today, checkIn);
   res.status(201).json({ message: "Check-in recorded.", checkIn });
 });
 
-app.post("/api/mentor/attendance/check-out", requireMentor, (req, res) => {
+app.post("/api/mentor/attendance/check-out", requireMentor, async (req, res) => {
   const today = getSchoolDate();
-  const existing = db.prepare(
+  const existing = await db.prepare(
     `SELECT check_out AS checkOut FROM attendance
      WHERE user_id = ? AND attendance_date = ?`
   ).get(req.session.user.id, today);
@@ -799,15 +803,15 @@ app.post("/api/mentor/attendance/check-out", requireMentor, (req, res) => {
   }
 
   const checkOut = new Date().toISOString();
-  db.prepare(
+  await db.prepare(
     `UPDATE attendance SET check_out = ?
      WHERE user_id = ? AND attendance_date = ? AND check_out IS NULL`
   ).run(checkOut, req.session.user.id, today);
   res.json({ message: "Check-out recorded.", checkOut });
 });
 
-app.get("/api/mentor/leave-requests", requireMentor, (req, res) => {
-  const requests = db.prepare(
+app.get("/api/mentor/leave-requests", requireMentor, async (req, res) => {
+  const requests = await db.prepare(
     `SELECT id, from_date AS fromDate, to_date AS toDate, reason, status,
             md_status AS mdStatus, principal_status AS principalStatus,
             created_at AS createdAt
@@ -823,7 +827,7 @@ app.get("/api/mentor/leave-requests", requireMentor, (req, res) => {
   res.json({ requests, summary });
 });
 
-app.post("/api/mentor/leave-requests", requireMentor, (req, res) => {
+app.post("/api/mentor/leave-requests", requireMentor, async (req, res) => {
   const { fromDate, toDate, reason } = req.body || {};
   if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate) {
     return res.status(400).json({ error: "Leave ki valid from aur to date choose karein." });
@@ -831,7 +835,7 @@ app.post("/api/mentor/leave-requests", requireMentor, (req, res) => {
   if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 1000) {
     return res.status(400).json({ error: "Leave ka reason likhein (1000 characters tak)." });
   }
-  const result = db.prepare(
+  const result = await db.prepare(
     `INSERT INTO leave_requests (user_id, school_code, from_date, to_date, reason, status)
      VALUES (?, ?, ?, ?, ?, 'pending_md')`
   ).run(req.session.user.id, schoolCode, fromDate, toDate, reason.trim());
@@ -842,8 +846,8 @@ app.post("/api/mentor/leave-requests", requireMentor, (req, res) => {
   });
 });
 
-app.get("/api/mentor/referrals", requireMentor, (req, res) => {
-  const referrals = db.prepare(
+app.get("/api/mentor/referrals", requireMentor, async (req, res) => {
+  const referrals = await db.prepare(
     `SELECT id, referred_name AS name, mobile_number AS mobileNumber,
             position, notes, created_at AS createdAt
      FROM referrals
@@ -853,7 +857,7 @@ app.get("/api/mentor/referrals", requireMentor, (req, res) => {
   res.json({ referrals });
 });
 
-app.post("/api/mentor/referrals", requireMentor, (req, res) => {
+app.post("/api/mentor/referrals", requireMentor, async (req, res) => {
   const { name, mobileNumber, position, notes = "" } = req.body || {};
   if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
     return res.status(400).json({ error: "Referred person's name is required." });
@@ -867,7 +871,7 @@ app.post("/api/mentor/referrals", requireMentor, (req, res) => {
   if (typeof notes !== "string" || notes.length > 1000) {
     return res.status(400).json({ error: "Referral details must be 1000 characters or fewer." });
   }
-  const result = db.prepare(
+  const result = await db.prepare(
     `INSERT INTO referrals
        (created_by, school_code, referred_name, mobile_number, position, notes)
      VALUES (?, ?, ?, ?, ?, ?)`
@@ -875,8 +879,8 @@ app.post("/api/mentor/referrals", requireMentor, (req, res) => {
   res.status(201).json({ message: "Referral submitted.", id: Number(result.lastInsertRowid) });
 });
 
-app.get("/api/mentor/resignations", requireMentor, (req, res) => {
-  const resignations = db.prepare(
+app.get("/api/mentor/resignations", requireMentor, async (req, res) => {
+  const resignations = await db.prepare(
     `SELECT id, notice_date AS noticeDate, last_working_date AS lastWorkingDate,
             reason, notice_period_days AS noticePeriodDays, status,
             md_status AS mdStatus, principal_status AS principalStatus,
@@ -888,7 +892,7 @@ app.get("/api/mentor/resignations", requireMentor, (req, res) => {
   res.json({ resignations, today: getSchoolDate() });
 });
 
-app.post("/api/mentor/resignations", requireMentor, (req, res) => {
+app.post("/api/mentor/resignations", requireMentor, async (req, res) => {
   const { lastWorkingDate, reason } = req.body || {};
   if (!isValidDate(lastWorkingDate)) {
     return res.status(400).json({ error: "Choose a valid last working date." });
@@ -904,7 +908,7 @@ app.post("/api/mentor/resignations", requireMentor, (req, res) => {
   if (noticePeriodDays < 30) {
     return res.status(400).json({ error: "Resignation requires at least 30 days' notice." });
   }
-  const result = db.prepare(
+  const result = await db.prepare(
     `INSERT INTO resignation_requests
        (user_id, school_code, notice_date, last_working_date, reason,
         notice_period_days, status)
@@ -924,12 +928,12 @@ app.post("/api/mentor/resignations", requireMentor, (req, res) => {
   });
 });
 
-app.post("/api/mentor/logout", requireMentor, (req, res, next) => {
-  endPortalSession(req, res, next, "connect.sid");
+app.post("/api/mentor/logout", requireMentor, async (req, res, next) => {
+  await endPortalSession(req, res, next, "connect.sid");
 });
 
-app.get("/api/mentor/classes", requireMentor, (req, res) => {
-  const classes = db.prepare(
+app.get("/api/mentor/classes", requireMentor, async (req, res) => {
+  const classes = await db.prepare(
     `SELECT teacher_mentors.class_number AS classNumber,
             COUNT(students.user_id) AS studentCount
      FROM teacher_mentors
@@ -944,7 +948,7 @@ app.get("/api/mentor/classes", requireMentor, (req, res) => {
   res.json({ classes, today: getSchoolDate() });
 });
 
-app.post("/api/mentor/students", requireMentor, (req, res) => {
+app.post("/api/mentor/students", requireMentor, async (req, res) => {
   const { firstName, studentId, rollNumber, mobile, classNumber } = req.body || {};
   const normalizedName = typeof firstName === "string" ? firstName.trim() : "";
   const normalizedStudentId = typeof studentId === "string" ? studentId.trim() : "";
@@ -968,7 +972,7 @@ app.post("/api/mentor/students", requireMentor, (req, res) => {
     return res.status(400).json({ error: "Select a class from Class 1 to Class 10." });
   }
 
-  const assignment = db.prepare(
+  const assignment = await db.prepare(
     `SELECT id FROM teacher_mentors
      WHERE teacher_user_id = ? AND class_number = ? AND school_code = ?`
   ).get(req.session.user.id, normalizedClassNumber, schoolCode);
@@ -976,31 +980,31 @@ app.post("/api/mentor/students", requireMentor, (req, res) => {
     return res.status(403).json({ error: "You can only add students to your assigned class." });
   }
 
-  const duplicateStudentId = db.prepare(
+  const duplicateStudentId = await db.prepare(
     "SELECT user_id FROM students WHERE student_id = ? AND school_code = ?"
   ).get(normalizedStudentId, schoolCode);
-  const duplicateUserId = db.prepare(
+  const duplicateUserId = await db.prepare(
     "SELECT id FROM users WHERE username = ? AND school_code = ?"
   ).get(normalizedStudentId, schoolCode);
   if (duplicateStudentId || duplicateUserId) {
     return res.status(409).json({ error: "This Student ID is already in use." });
   }
-  const duplicateRollNumber = db.prepare(
+  const duplicateRollNumber = await db.prepare(
     `SELECT user_id FROM students
      WHERE roll_number = ? AND class_number = ? AND school_code = ?`
   ).get(normalizedRollNumber, normalizedClassNumber, schoolCode);
   if (duplicateRollNumber) {
     return res.status(409).json({ error: "This roll number is already in use in this class." });
   }
-  const duplicateMobile = db.prepare(
+  const duplicateMobile = await db.prepare(
     "SELECT id FROM users WHERE phone = ? AND role = 'student' AND school_code = ? AND is_active = 1"
   ).get(normalizedMobile, schoolCode);
   if (duplicateMobile) {
     return res.status(409).json({ error: "This mobile number is already used by another student account." });
   }
 
-  const addStudent = db.transaction(() => {
-    createStudentAccount({
+  const addStudent = db.transaction(async () => {
+    await createStudentAccount({
       studentId: normalizedStudentId,
       rollNumber: normalizedRollNumber,
       firstName: normalizedName,
@@ -1010,9 +1014,9 @@ app.post("/api/mentor/students", requireMentor, (req, res) => {
   });
 
   try {
-    addStudent();
+    await addStudent();
   } catch (error) {
-    if (error.code?.startsWith("SQLITE_CONSTRAINT")) {
+    if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
       return res.status(409).json({ error: "Student ID or roll number is already in use." });
     }
     throw error;
@@ -1021,13 +1025,13 @@ app.post("/api/mentor/students", requireMentor, (req, res) => {
   res.status(201).json({ message: `Student added to Class ${normalizedClassNumber}.` });
 });
 
-app.get("/api/mentor/classes/:classNumber/students", requireMentor, (req, res) => {
+app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, res) => {
   const classNumber = Number(req.params.classNumber);
   if (!Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10) {
     return res.status(400).json({ error: "Choose a class from Class 1 to Class 10." });
   }
 
-  const assignment = db.prepare(
+  const assignment = await db.prepare(
     `SELECT id FROM teacher_mentors
      WHERE teacher_user_id = ? AND class_number = ? AND school_code = ?`
   ).get(req.session.user.id, classNumber, schoolCode);
@@ -1036,7 +1040,7 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, (req, res) =
   }
 
   const today = getSchoolDate();
-  const students = db.prepare(
+  const students = await db.prepare(
     `SELECT users.id AS userId, users.full_name AS firstName, users.phone AS mobile,
             students.student_id AS studentId, students.roll_number AS rollNumber,
             student_attendance.status AS attendanceStatus
@@ -1053,7 +1057,7 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, (req, res) =
   res.json({ classNumber, today, students });
 });
 
-app.patch("/api/mentor/students/:studentId/mobile", requireMentor, (req, res) => {
+app.patch("/api/mentor/students/:studentId/mobile", requireMentor, async (req, res) => {
   const studentUserId = Number(req.params.studentId);
   const mobile = typeof req.body?.mobile === "string" ? req.body.mobile.trim() : "";
   if (!Number.isSafeInteger(studentUserId) || studentUserId < 1) {
@@ -1062,7 +1066,7 @@ app.patch("/api/mentor/students/:studentId/mobile", requireMentor, (req, res) =>
   if (!/^[6-9]\d{9}$/.test(mobile)) {
     return res.status(400).json({ error: "Enter a valid 10-digit student mobile number." });
   }
-  const student = db.prepare(
+  const student = await db.prepare(
     `SELECT students.user_id
      FROM students
      JOIN teacher_mentors
@@ -1074,7 +1078,7 @@ app.patch("/api/mentor/students/:studentId/mobile", requireMentor, (req, res) =>
   if (!student) {
     return res.status(404).json({ error: "Student was not found in your assigned classes." });
   }
-  const phoneInUse = db.prepare(
+  const phoneInUse = await db.prepare(
     `SELECT id FROM users
      WHERE phone = ? AND role = 'student' AND school_code = ?
        AND is_active = 1 AND id != ?`
@@ -1082,12 +1086,12 @@ app.patch("/api/mentor/students/:studentId/mobile", requireMentor, (req, res) =>
   if (phoneInUse) {
     return res.status(409).json({ error: "This mobile number is already used by another student." });
   }
-  db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?")
+  await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?")
     .run(mobile, bcrypt.hashSync(mobile, 10), studentUserId);
   res.json({ message: "Student mobile number saved." });
 });
 
-app.post("/api/mentor/attendance", requireMentor, (req, res) => {
+app.post("/api/mentor/attendance", requireMentor, async (req, res) => {
   const { classNumber, records } = req.body || {};
   const normalizedClassNumber = Number(classNumber);
   if (!Number.isSafeInteger(normalizedClassNumber) || normalizedClassNumber < 1 || normalizedClassNumber > 10) {
@@ -1114,7 +1118,7 @@ app.post("/api/mentor/attendance", requireMentor, (req, res) => {
     return res.status(400).json({ error: "A student was included more than once." });
   }
 
-  const assignment = db.prepare(
+  const assignment = await db.prepare(
     `SELECT id FROM teacher_mentors
      WHERE teacher_user_id = ? AND class_number = ? AND school_code = ?`
   ).get(req.session.user.id, normalizedClassNumber, schoolCode);
@@ -1123,7 +1127,7 @@ app.post("/api/mentor/attendance", requireMentor, (req, res) => {
   }
 
   const placeholders = normalizedRecords.map(() => "?").join(",");
-  const assignedStudents = db.prepare(
+  const assignedStudents = await db.prepare(
     `SELECT user_id FROM students
      WHERE class_number = ? AND school_code = ? AND user_id IN (${placeholders})`
   ).all(normalizedClassNumber, schoolCode, ...normalizedRecords.map((record) => record.studentUserId));
@@ -1132,8 +1136,8 @@ app.post("/api/mentor/attendance", requireMentor, (req, res) => {
   }
 
   const today = getSchoolDate();
-  const saveAttendance = db.transaction(() => {
-    const saveRecord = db.prepare(
+  const saveAttendance = db.transaction(async () => {
+    const saveRecord = await db.prepare(
       `INSERT INTO student_attendance
          (student_user_id, attendance_date, status, marked_by)
        VALUES (?, ?, ?, ?)
@@ -1142,20 +1146,20 @@ app.post("/api/mentor/attendance", requireMentor, (req, res) => {
          marked_by = excluded.marked_by`
     );
     for (const record of normalizedRecords) {
-      saveRecord.run(record.studentUserId, today, record.status, req.session.user.id);
+      await saveRecord.run(record.studentUserId, today, record.status, req.session.user.id);
     }
   });
-  saveAttendance();
+  await saveAttendance();
 
   res.json({ message: `Class ${normalizedClassNumber} attendance saved for ${today}.`, today });
 });
 
-app.post("/api/student/login", (req, res) => {
+app.post("/api/student/login", async (req, res) => {
   res.status(410).json({ error: "Use the role login page to sign in." });
 });
 
-app.get("/api/student/me", requireStudent, (req, res) => {
-  const student = db.prepare(
+app.get("/api/student/me", requireStudent, async (req, res) => {
+  const student = await db.prepare(
     `SELECT users.full_name AS firstName, students.student_id AS studentId,
             students.roll_number AS rollNumber, students.class_number AS classNumber
      FROM students
@@ -1169,11 +1173,11 @@ app.get("/api/student/me", requireStudent, (req, res) => {
   res.json({ student, today: getSchoolDate() });
 });
 
-app.post("/api/student/logout", requireStudent, (req, res, next) => {
-  endPortalSession(req, res, next, "connect.sid");
+app.post("/api/student/logout", requireStudent, async (req, res, next) => {
+  await endPortalSession(req, res, next, "connect.sid");
 });
 
-app.get("/api/student/attendance", requireStudent, (req, res) => {
+app.get("/api/student/attendance", requireStudent, async (req, res) => {
   const month = req.query.month === undefined
     ? getSchoolDate().slice(0, 7)
     : req.query.month;
@@ -1185,7 +1189,7 @@ app.get("/api/student/attendance", requireStudent, (req, res) => {
   const lastDate = `${month}-31`;
   const records = month > getSchoolDate().slice(0, 7)
     ? []
-    : db.prepare(
+    : await db.prepare(
         `SELECT attendance_date AS date, status
          FROM student_attendance
          WHERE student_user_id = ? AND attendance_date BETWEEN ? AND ?
@@ -1202,12 +1206,12 @@ app.get("/api/student/attendance", requireStudent, (req, res) => {
   });
 });
 
-app.get("/api/driver/me", requireDriver, (req, res) => {
+app.get("/api/driver/me", requireDriver, async (req, res) => {
   res.json({ driver: req.session.user });
 });
 
-app.get("/api/driver/notices", requireDriver, (req, res) => {
-  const notices = db.prepare(
+app.get("/api/driver/notices", requireDriver, async (req, res) => {
+  const notices = await db.prepare(
     `SELECT id, title, message, created_at AS createdAt
      FROM notices
      WHERE school_code = ? AND audience = 'all'
@@ -1216,12 +1220,12 @@ app.get("/api/driver/notices", requireDriver, (req, res) => {
   res.json({ notices });
 });
 
-app.post("/api/driver/logout", requireDriver, (req, res, next) => {
-  endPortalSession(req, res, next, "connect.sid");
+app.post("/api/driver/logout", requireDriver, async (req, res, next) => {
+  await endPortalSession(req, res, next, "connect.sid");
 });
 
-app.get("/api/teacher-attendance/active", requireAdmin, (req, res) => {
-  const sessions = db.prepare(
+app.get("/api/teacher-attendance/active", requireAdmin, async (req, res) => {
+  const sessions = await db.prepare(
     `SELECT attendance.id, users.username AS teacherId,
             users.full_name AS teacherName, attendance.check_in AS checkIn
      FROM attendance
@@ -1234,13 +1238,13 @@ app.get("/api/teacher-attendance/active", requireAdmin, (req, res) => {
   res.json({ sessions });
 });
 
-app.post("/api/teacher-attendance/login", requireAdmin, (req, res) => {
+app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
   const { teacherId, password } = req.body || {};
   if (typeof teacherId !== "string" || typeof password !== "string" || !teacherId || !password) {
     return res.status(400).json({ error: "School ID aur password enter karein." });
   }
 
-  const teacher = db.prepare(
+  const teacher = await db.prepare(
     `SELECT * FROM users
      WHERE username = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(teacherId.trim(), schoolCode);
@@ -1249,7 +1253,7 @@ app.post("/api/teacher-attendance/login", requireAdmin, (req, res) => {
   }
 
   const today = getSchoolDate();
-  const existingAttendance = db.prepare(
+  const existingAttendance = await db.prepare(
     "SELECT id, check_out AS checkOut FROM attendance WHERE user_id = ? AND attendance_date = ?"
   ).get(teacher.id, today);
   if (existingAttendance) {
@@ -1261,7 +1265,7 @@ app.post("/api/teacher-attendance/login", requireAdmin, (req, res) => {
   }
 
   const checkIn = new Date().toISOString();
-  const result = db.prepare(
+  const result = await db.prepare(
     `INSERT INTO attendance (user_id, attendance_date, check_in, status)
      VALUES (?, ?, ?, 'Present')`
   ).run(teacher.id, today, checkIn);
@@ -1279,7 +1283,7 @@ app.post("/api/teacher-attendance/login", requireAdmin, (req, res) => {
   });
 });
 
-app.get("/api/teacher-attendance/my", requireAdmin, (req, res) => {
+app.get("/api/teacher-attendance/my", requireAdmin, async (req, res) => {
   const month = req.query.month === undefined
     ? getSchoolDate().slice(0, 7)
     : req.query.month;
@@ -1292,7 +1296,7 @@ app.get("/api/teacher-attendance/my", requireAdmin, (req, res) => {
     return res.json({ teacher: null, records: [] });
   }
 
-  const teacher = db.prepare(
+  const teacher = await db.prepare(
     `SELECT id, username, full_name AS fullName
      FROM users WHERE id = ? AND role = 'teacher' AND school_code = ?`
   ).get(teacherId, schoolCode);
@@ -1304,7 +1308,7 @@ app.get("/api/teacher-attendance/my", requireAdmin, (req, res) => {
   const firstDate = `${month}-01`;
   const lastDate = dates.at(-1) || `${month}-00`;
   const attendance = dates.length
-    ? db.prepare(
+    ? await db.prepare(
         `SELECT attendance_date AS date, check_in AS loginTime,
                 check_out AS logoutTime
          FROM attendance
@@ -1339,15 +1343,15 @@ app.get("/api/teacher-attendance/my", requireAdmin, (req, res) => {
   });
 });
 
-app.get("/api/teacher-portal/profile", requireAdmin, (req, res) => {
+app.get("/api/teacher-portal/profile", requireAdmin, async (req, res) => {
   res.json({
-    teacher: getAttendanceTeacher(req),
+    teacher: await getAttendanceTeacher(req),
     today: getSchoolDate()
   });
 });
 
-app.get("/api/teacher-portal/leave-requests", requireAdmin, (req, res) => {
-  const teacher = getAttendanceTeacher(req);
+app.get("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) => {
+  const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
     return res.json({
       teacher: null,
@@ -1356,7 +1360,7 @@ app.get("/api/teacher-portal/leave-requests", requireAdmin, (req, res) => {
     });
   }
 
-  const requests = db.prepare(
+  const requests = await db.prepare(
     `SELECT id, from_date AS fromDate, to_date AS toDate, reason, status,
             md_status AS mdStatus, principal_status AS principalStatus,
             created_at AS createdAt
@@ -1373,8 +1377,8 @@ app.get("/api/teacher-portal/leave-requests", requireAdmin, (req, res) => {
   res.json({ teacher, requests, summary });
 });
 
-app.post("/api/teacher-portal/leave-requests", requireAdmin, (req, res) => {
-  const teacher = getAttendanceTeacher(req);
+app.post("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) => {
+  const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
     return res.status(409).json({ error: "Pehle Teacher Login mein sign in karein." });
   }
@@ -1387,7 +1391,7 @@ app.post("/api/teacher-portal/leave-requests", requireAdmin, (req, res) => {
     return res.status(400).json({ error: "Leave ka reason likhein (1000 characters tak)." });
   }
 
-  const result = db.prepare(
+  const result = await db.prepare(
     `INSERT INTO leave_requests (user_id, school_code, from_date, to_date, reason, status)
      VALUES (?, ?, ?, ?, ?, 'pending_md')`
   ).run(teacher.id, schoolCode, fromDate, toDate, reason.trim());
@@ -1399,11 +1403,11 @@ app.post("/api/teacher-portal/leave-requests", requireAdmin, (req, res) => {
   });
 });
 
-app.get("/api/teacher-portal/referrals", requireAdmin, (req, res) => {
-  const teacher = getAttendanceTeacher(req);
+app.get("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
+  const teacher = await getAttendanceTeacher(req);
   if (!teacher) return res.json({ teacher: null, referrals: [] });
 
-  const referrals = db.prepare(
+  const referrals = await db.prepare(
     `SELECT id, referred_name AS name, mobile_number AS mobileNumber,
             position, notes, created_at AS createdAt
      FROM referrals
@@ -1414,8 +1418,8 @@ app.get("/api/teacher-portal/referrals", requireAdmin, (req, res) => {
   res.json({ teacher, referrals });
 });
 
-app.post("/api/teacher-portal/referrals", requireAdmin, (req, res) => {
-  const teacher = getAttendanceTeacher(req);
+app.post("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
+  const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
     return res.status(409).json({ error: "Pehle Teacher Login mein sign in karein." });
   }
@@ -1434,7 +1438,7 @@ app.post("/api/teacher-portal/referrals", requireAdmin, (req, res) => {
     return res.status(400).json({ error: "Referral details 1000 characters se kam honi chahiye." });
   }
 
-  const result = db.prepare(
+  const result = await db.prepare(
     `INSERT INTO referrals
        (created_by, school_code, referred_name, mobile_number, position, notes)
      VALUES (?, ?, ?, ?, ?, ?)`
@@ -1446,13 +1450,13 @@ app.post("/api/teacher-portal/referrals", requireAdmin, (req, res) => {
   });
 });
 
-app.get("/api/teacher-portal/resignations", requireAdmin, (req, res) => {
-  const teacher = getAttendanceTeacher(req);
+app.get("/api/teacher-portal/resignations", requireAdmin, async (req, res) => {
+  const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
     return res.json({ teacher: null, resignations: [], today: getSchoolDate() });
   }
 
-  const resignations = db.prepare(
+  const resignations = await db.prepare(
     `SELECT id, notice_date AS noticeDate, last_working_date AS lastWorkingDate,
             reason, notice_period_days AS noticePeriodDays, status,
             md_status AS mdStatus, principal_status AS principalStatus,
@@ -1465,8 +1469,8 @@ app.get("/api/teacher-portal/resignations", requireAdmin, (req, res) => {
   res.json({ teacher, resignations, today: getSchoolDate() });
 });
 
-app.post("/api/teacher-portal/resignations", requireAdmin, (req, res) => {
-  const teacher = getAttendanceTeacher(req);
+app.post("/api/teacher-portal/resignations", requireAdmin, async (req, res) => {
+  const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
     return res.status(409).json({ error: "Pehle Teacher Login mein sign in karein." });
   }
@@ -1488,7 +1492,7 @@ app.post("/api/teacher-portal/resignations", requireAdmin, (req, res) => {
     return res.status(400).json({ error: "Resignation ke liye kam se kam 30 din ka notice period zaroori hai." });
   }
 
-  const result = db.prepare(
+  const result = await db.prepare(
     `INSERT INTO resignation_requests
        (user_id, school_code, notice_date, last_working_date, reason,
         notice_period_days, status)
@@ -1509,13 +1513,13 @@ app.post("/api/teacher-portal/resignations", requireAdmin, (req, res) => {
   });
 });
 
-app.post("/api/teacher-attendance/:id/logout", requireAdmin, (req, res) => {
+app.post("/api/teacher-attendance/:id/logout", requireAdmin, async (req, res) => {
   const attendanceId = Number(req.params.id);
   if (!Number.isSafeInteger(attendanceId) || attendanceId < 1) {
     return res.status(400).json({ error: "Choose a valid attendance record." });
   }
 
-  const record = db.prepare(
+  const record = await db.prepare(
     `SELECT attendance.id, attendance.check_out AS checkOut
      FROM attendance
      JOIN users ON users.id = attendance.user_id
@@ -1529,14 +1533,14 @@ app.post("/api/teacher-attendance/:id/logout", requireAdmin, (req, res) => {
     return res.status(409).json({ error: "Teacher has already logged out." });
   }
 
-  db.prepare("UPDATE attendance SET check_out = ? WHERE id = ?").run(
+  await db.prepare("UPDATE attendance SET check_out = ? WHERE id = ?").run(
     new Date().toISOString(),
     attendanceId
   );
   res.json({ message: "Teacher logout recorded." });
 });
 
-app.get("/api/attendance/report", requireAdmin, (req, res) => {
+app.get("/api/attendance/report", requireAdmin, async (req, res) => {
   const { month, teacherId = "all" } = req.query;
   if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return res.status(400).json({ error: "Choose a valid report month." });
@@ -1545,7 +1549,7 @@ app.get("/api/attendance/report", requireAdmin, (req, res) => {
     return res.status(400).json({ error: "Choose a valid teacher." });
   }
 
-  const teachers = db.prepare(
+  const teachers = await db.prepare(
     `SELECT id, username, full_name AS fullName
      FROM users
      WHERE role = 'teacher' AND school_code = ? AND is_active = 1
@@ -1561,7 +1565,7 @@ app.get("/api/attendance/report", requireAdmin, (req, res) => {
   const firstDate = `${month}-01`;
   const lastDate = dates.at(-1) || `${month}-00`;
   const attendance = dates.length && teachers.length
-    ? db.prepare(
+    ? await db.prepare(
         `SELECT user_id AS userId, attendance_date AS date,
                 check_in AS loginTime, check_out AS logoutTime
          FROM attendance
@@ -1636,8 +1640,8 @@ app.get("/api/attendance/report", requireAdmin, (req, res) => {
   });
 });
 
-app.get("/api/notices", requireAdmin, (req, res) => {
-  const notices = db.prepare(
+app.get("/api/notices", requireAdmin, async (req, res) => {
+  const notices = await db.prepare(
     `SELECT notices.id, notices.title, notices.message,
             notices.created_at AS createdAt
      FROM notices
@@ -1648,7 +1652,7 @@ app.get("/api/notices", requireAdmin, (req, res) => {
   res.json({ notices });
 });
 
-app.post("/api/notices", requireAdmin, (req, res) => {
+app.post("/api/notices", requireAdmin, async (req, res) => {
   const { title, message } = req.body || {};
   if (typeof title !== "string" || !title.trim() || title.trim().length > 100) {
     return res.status(400).json({ error: "Enter a title (100 characters or fewer)." });
@@ -1657,7 +1661,7 @@ app.post("/api/notices", requireAdmin, (req, res) => {
     return res.status(400).json({ error: "Enter a message (1000 characters or fewer)." });
   }
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO notices (title, message, audience, created_by, school_code)
      VALUES (?, ?, 'all', ?, ?)`
   ).run(title.trim(), message.trim(), req.session.user.id, schoolCode);
@@ -1665,13 +1669,13 @@ app.post("/api/notices", requireAdmin, (req, res) => {
   res.status(201).json({ message: "Notice published." });
 });
 
-app.delete("/api/notices/:id", requireAdmin, (req, res) => {
+app.delete("/api/notices/:id", requireAdmin, async (req, res) => {
   const noticeId = Number(req.params.id);
   if (!Number.isSafeInteger(noticeId) || noticeId < 1) {
     return res.status(400).json({ error: "Choose a valid notice." });
   }
 
-  const result = db.prepare(
+  const result = await db.prepare(
     "DELETE FROM notices WHERE id = ? AND school_code = ?"
   ).run(noticeId, schoolCode);
   if (result.changes === 0) {
@@ -1681,15 +1685,15 @@ app.delete("/api/notices/:id", requireAdmin, (req, res) => {
   res.json({ message: "Notice deleted." });
 });
 
-app.get("/student", (req, res) => {
+app.get("/student", async (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "student.html"));
 });
 
-app.get("/mentor", (req, res) => {
+app.get("/mentor", async (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "mentor.html"));
 });
 
-app.get("/driver", (req, res) => {
+app.get("/driver", async (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "driver.html"));
 });
 
@@ -1700,10 +1704,18 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: "Something went wrong on the server." });
 });
 
-db.prepare(
-  "UPDATE login_sessions SET logged_out_at = ? WHERE logged_out_at IS NULL"
-).run(new Date().toISOString());
+async function startServer() {
+  await db.initialize();
+  await db.prepare(
+    "UPDATE login_sessions SET logged_out_at = ? WHERE logged_out_at IS NULL"
+  ).run(new Date().toISOString());
 
-app.listen(port, () => {
-  console.log(`School Management System is running at http://localhost:${port}`);
+  app.listen(port, () => {
+    console.log(`School Management System is running at http://localhost:${port}`);
+  });
+}
+
+startServer().catch((error) => {
+  console.error("Could not start the school app:", error.message);
+  process.exitCode = 1;
 });

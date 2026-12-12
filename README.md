@@ -1,6 +1,6 @@
 # Glorious High-Tech School Management App
 
-A beginner-friendly school attendance app with separate frontend, backend, and database folders. The dark green and gold screens are based on the screenshots supplied for the project.
+A school attendance app backed by PostgreSQL. Neon connection settings are read from `.env`; the dark green and gold screens are based on the screenshots supplied for the project.
 
 ## What the app does
 
@@ -25,17 +25,19 @@ A beginner-friendly school attendance app with separate frontend, backend, and d
 - Reports show teacher-wise present, absent, and attendance percentage, plus a daily report with login/logout times.
 - Sundays are not counted as absences. A teacher who logs in on Sunday is still counted as present.
 - Admin can create and delete school notices.
-- SQLite stores accounts, mentor assignments, student records, student attendance, staff attendance, and notices.
+- PostgreSQL stores accounts, mentor assignments, student records, student attendance, staff attendance, and notices.
 
 ## Run it
 
 1. Install Node.js 20 or newer.
 2. Open a terminal in this project folder.
 3. Run `npm install` once.
-4. Run `npm run dev`.
-5. Open `http://localhost:3000`.
+4. Copy `.env.example` to `.env` and replace `DATABASE_URL` with the pooled connection string from Neon. Keep the connection string private.
+5. If you have an existing local SQLite database to import, set `DATABASE_URL_UNPOOLED` to Neon’s direct connection string and run `npm run migrate:neon` once.
+6. Run `npm run dev`.
+7. Open `http://localhost:3000`.
 
-The database is created automatically inside `database/` the first time the server starts.
+PostgreSQL tables and demo accounts are created automatically the first time the server starts. The SQLite import script preserves existing IDs and skips rows that already exist in Neon.
 
 ## Demo accounts
 
@@ -54,9 +56,10 @@ Enter the listed ID and number in the matching fields. After login, each role op
 - `frontend/` contains the HTML pages, styles, browser JavaScript, and school logo.
 - `backend/` contains the Express server and API routes.
 - `database/schema.sql` describes the database tables.
-- `database/db.js` creates/migrates the SQLite database and adds demo accounts.
+- `database/db.js` connects to Neon, creates the PostgreSQL schema, and adds demo accounts.
+- `database/migrate-sqlite-to-postgres.js` imports an existing local SQLite database into Neon.
 
-Existing leave, resignation, and referral records are preserved in SQLite.
+Use the pooled Neon URL for the running app. The direct URL is optional and is used for the one-time import when supplied.
 
 ## Before using real staff data
 
