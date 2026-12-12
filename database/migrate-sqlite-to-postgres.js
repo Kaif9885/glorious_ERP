@@ -21,6 +21,70 @@ const tables = [
   "student_attendance"
 ];
 const sequenceTables = tables.filter((table) => table !== "students");
+const userForeignKeys = {
+  attendance: ["user_id"],
+  notices: ["created_by"],
+  login_sessions: ["user_id"],
+  leave_requests: ["user_id", "md_by", "principal_by"],
+  resignation_requests: ["user_id", "md_by", "principal_by"],
+  referrals: ["created_by"],
+  teacher_mentors: ["teacher_user_id"],
+  students: ["user_id"],
+  student_attendance: ["student_user_id", "marked_by"]
+};
+
+async function importUsers(client, rows) {
+  const userIds = new Map();
+  let importedRows = 0;
+
+  for (const row of rows) {
+    const existing = await client.query(
+      "SELECT id FROM users WHERE username = $1 AND school_code = $2",
+      [row.username, row.school_code]
+    );
+    let targetId = existing.rows[0]?.id;
+
+    if (targetId === undefined) {
+      const columns = Object.keys(row);
+      const columnSql = columns.map((column) => `"${column}"`).join(", ");
+      const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
+      let inserted = await client.query(
+        `INSERT INTO users (${columnSql}) VALUES (${placeholders})
+         ON CONFLICT DO NOTHING RETURNING id`,
+        columns.map((column) => row[column])
+      );
+      targetId = inserted.rows[0]?.id;
+
+      if (targetId === undefined) {
+        const generatedColumns = columns.filter((column) => column !== "id");
+        const generatedColumnSql = generatedColumns.map((column) => `"${column}"`).join(", ");
+        const generatedPlaceholders = generatedColumns.map((_, index) => `$${index + 1}`).join(", ");
+        inserted = await client.query(
+          `INSERT INTO users (${generatedColumnSql}) VALUES (${generatedPlaceholders})
+           ON CONFLICT DO NOTHING RETURNING id`,
+          generatedColumns.map((column) => row[column])
+        );
+        targetId = inserted.rows[0]?.id;
+      }
+
+      if (targetId === undefined) {
+        const matched = await client.query(
+          "SELECT id FROM users WHERE username = $1 AND school_code = $2",
+          [row.username, row.school_code]
+        );
+        targetId = matched.rows[0]?.id;
+      }
+      importedRows += 1;
+    }
+
+    if (targetId === undefined) {
+      throw new Error(`Could not match imported user ${row.username} (${row.school_code}).`);
+    }
+    userIds.set(Number(row.id), Number(targetId));
+  }
+
+  return { userIds, importedRows };
+}
 
 async function main() {
   if (!connectionString) {
@@ -35,8 +99,11 @@ async function main() {
     await client.query("BEGIN");
     await client.query(await fs.readFile(schemaPath, "utf8"));
 
-    let importedRows = 0;
-    for (const table of tables) {
+    const sqliteUsers = sqlite.prepare("SELECT * FROM users").all();
+    const { userIds, importedRows: importedUsers } = await importUsers(client, sqliteUsers);
+    let importedRows = importedUsers;
+
+    for (const table of tables.filter((name) => name !== "users")) {
       const rows = sqlite.prepare(`SELECT * FROM ${table}`).all();
       if (!rows.length) continue;
       const columns = Object.keys(rows[0]);
@@ -44,7 +111,16 @@ async function main() {
       const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
       const statement = `INSERT INTO ${table} (${columnSql}) VALUES (${placeholders}) ON CONFLICT DO NOTHING`;
       for (const row of rows) {
-        await client.query(statement, columns.map((column) => row[column]));
+        const mapped = { ...row };
+        for (const foreignKey of userForeignKeys[table] || []) {
+          if (mapped[foreignKey] === null || mapped[foreignKey] === undefined) continue;
+          const targetId = userIds.get(Number(mapped[foreignKey]));
+          if (targetId === undefined) {
+            throw new Error(`Could not map ${table}.${foreignKey} for source ID ${mapped[foreignKey]}.`);
+          }
+          mapped[foreignKey] = targetId;
+        }
+        await client.query(statement, columns.map((column) => mapped[column]));
         importedRows += 1;
       }
     }
