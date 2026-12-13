@@ -817,7 +817,7 @@ document.querySelector("#mentor-logout").addEventListener("click", async () => {
   errorElement.textContent = "";
   try {
     await request("/api/mentor/logout", { method: "POST" });
-    (window.top || window).location.assign("/teacher");
+    window.location.replace("/");
   } catch (error) {
     errorElement.textContent = error.message;
   }
