@@ -11,30 +11,93 @@
     <main class="portal-page role-driver-page">
       <section class="portal-dashboard role-dashboard hidden">
         <aside class="sidebar role-sidebar">
-          <a class="brand" href="/" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
-          <nav class="navigation" aria-label="School administrator sections">
-            <button class="nav-link" type="button" disabled>Dashboard</button>
-            <button class="nav-link" type="button" disabled>Teachers</button>
-            <button class="nav-link" type="button" disabled>Teacher Attendance</button>
-            <button class="nav-link" type="button" disabled>Teacher Attendance Report</button>
-            <button class="nav-link" type="button" disabled>Mentor</button>
-            <button class="nav-link" type="button" disabled>Students Attendance</button>
-            <button class="nav-link active" type="button">Drivers</button>
-            <button class="nav-link" type="button" disabled>Notices</button>
+          <a class="brand" href="/driver/dashboard" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
+          <nav class="navigation" aria-label="Driver dashboard sections">
+            <button class="nav-link active" type="button" data-driver-page="check-in">Driver Check-in</button>
+            <button class="nav-link" type="button" data-driver-page="my-attendance">My Attendance</button>
+            <button class="nav-link" type="button" data-driver-page="location">Live Location</button>
+            <button class="nav-link" type="button" data-driver-page="notices">School Notices</button>
           </nav>
         </aside>
         <div class="role-dashboard-main">
         <header class="portal-dashboard-header">
           <div>
-            <h1>School Administrator Dashboard</h1>
+            <h1>Driver Dashboard</h1>
             <p id="driver-profile"></p>
           </div>
           <button id="driver-logout" class="button button-secondary" type="button">Log Out</button>
         </header>
         <p id="driver-error" class="portal-error" role="alert"></p>
-        <section class="content-card portal-section">
-          <h2>School Notices</h2>
-          <div id="driver-notices" class="notice-list"></div>
+
+        <section id="driver-check-in-page" class="driver-page">
+          <div class="page-heading">
+            <h2>Driver Attendance</h2>
+            <p>Apni daily attendance check-in aur check-out karein.</p>
+          </div>
+          <section class="content-card portal-section">
+            <h2>Today's attendance</h2>
+            <p id="driver-attendance-status" class="portal-message teacher-attendance-status" role="status">Attendance check ho rahi hai...</p>
+            <p id="driver-attendance-error" class="portal-error" role="alert"></p>
+            <div id="driver-attendance-details" class="teacher-attendance-details"></div>
+            <p id="driver-attendance-duration" class="teacher-attendance-duration"></p>
+            <div class="teacher-attendance-actions">
+              <button id="driver-check-in" class="button button-primary" type="button">Check in</button>
+              <button id="driver-check-out" class="button button-secondary" type="button">Check out</button>
+            </div>
+          </section>
+        </section>
+
+        <section id="driver-my-attendance-page" class="driver-page hidden">
+          <div class="page-heading">
+            <h2>My Attendance</h2>
+            <p>Apna check-in aur check-out record dekhein.</p>
+          </div>
+          <form id="driver-attendance-filter" class="report-filter content-card">
+            <label for="driver-attendance-month">Month</label>
+            <input id="driver-attendance-month" type="month" required>
+            <button class="button button-primary" type="submit">Show attendance</button>
+          </form>
+          <p id="driver-my-attendance-error" class="portal-error" role="alert"></p>
+          <div id="driver-attendance-history" class="table-card portal-table"></div>
+        </section>
+
+        <section id="driver-location-page" class="driver-page hidden">
+          <section class="content-card portal-section">
+            <div class="page-heading-row">
+              <div>
+                <h2>Live Location Tracking</h2>
+                <p class="muted">Apni live GPS location share karein taaki admin bus/route track kar sake.</p>
+              </div>
+              <span id="driver-sharing-pill" class="status-pill">Offline</span>
+            </div>
+            <div class="form-stack" style="margin-top:12px;">
+              <label for="driver-route-note">Bus / Route label (optional)</label>
+              <input id="driver-route-note" name="routeNote" maxlength="100" placeholder="For example, Bus 1 - Main Gate">
+            </div>
+            <div class="teacher-attendance-actions">
+              <button id="driver-share-toggle" class="button button-primary" type="button">Start Live Sharing</button>
+              <button id="driver-update-location" class="button button-secondary" type="button">Update Now</button>
+            </div>
+            <p id="driver-location-status" class="portal-message" style="margin-top:10px;" role="status"></p>
+            <p id="driver-off-route-warning" class="portal-error" role="alert"></p>
+            <p id="driver-location-error" class="portal-error" role="alert"></p>
+            <div id="driver-assigned-route-card" class="profile-detail-item" style="margin-top:12px;">
+              <dt>Assigned Route</dt>
+              <dd id="driver-assigned-route-info" style="font-size:12px;font-weight:400;">No route assigned yet.</dd>
+            </div>
+            <dl id="driver-location-details" class="profile-details-grid" style="margin-top:14px;"></dl>
+          </section>
+          <section class="content-card portal-section" style="margin-top:14px;">
+            <h2>Off-Route Warnings</h2>
+            <div id="driver-route-warnings" class="table-card portal-table"></div>
+          </section>
+        </section>
+
+        <section id="driver-notices-page" class="driver-page hidden">
+          <section class="content-card portal-section">
+            <h2>School Notices</h2>
+            <div id="driver-notices" class="notice-list"></div>
+          </section>
         </section>
         </div>
       </section>

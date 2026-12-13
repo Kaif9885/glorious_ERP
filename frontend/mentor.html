@@ -12,16 +12,14 @@
       <section id="mentor-login" class="login-card portal-login-card">
         <h1>Teacher Mentor Login</h1>
         <p class="muted">Main login page par Teacher select karke Teacher ID aur apna 10-digit mobile number Password mein enter karein.</p>
-        <a class="button button-primary" href="/?role=teacher">Go to Teacher Login</a>
+        <a class="button button-primary" href="/teacher">Go to Teacher Login</a>
         <p id="mentor-page-error" class="form-error" role="alert"></p>
       </section>
 
       <section id="mentor-dashboard" class="portal-dashboard teacher-dashboard role-dashboard hidden">
         <aside class="sidebar role-sidebar">
-          <a class="brand" href="/" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
-          <nav class="navigation teacher-navigation" aria-label="School administrator sections">
-            <button class="nav-link" type="button" disabled>Dashboard</button>
-            <button class="nav-link" type="button" disabled>Teachers</button>
+          <a class="brand" href="/teacher/dashboard" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
+          <nav class="navigation teacher-navigation" aria-label="Teacher dashboard sections">
             <div class="nav-group">
               <button id="teacher-attendance-group-toggle" class="teacher-nav-parent active" type="button" aria-controls="teacher-attendance-subnav" aria-expanded="true">Teacher Attendance</button>
               <div id="teacher-attendance-subnav" class="teacher-sub-navigation">
@@ -33,19 +31,13 @@
                 <button class="teacher-sub-nav-link" type="button" data-teacher-page="resignation">Resign App</button>
               </div>
             </div>
-            <button class="nav-link" type="button" disabled>Teacher Attendance Report</button>
-            <button class="teacher-nav-link" type="button" data-teacher-page="mentor">Mentor</button>
-            <button class="teacher-nav-link" type="button" data-teacher-page="mentor">Students Attendance</button>
-            <button class="nav-link" type="button" disabled>Drivers</button>
-            <button class="nav-link" type="button" disabled>Notices</button>
+            <button class="teacher-nav-link" type="button" data-teacher-page="mentor">Mentor &amp; Student Attendance</button>
+            <button class="teacher-nav-link" type="button" data-teacher-page="notices">Notices</button>
+            <button class="teacher-nav-link" type="button" data-teacher-page="profile">View Profile</button>
           </nav>
         </aside>
         <div class="role-dashboard-main">
-        <header class="portal-dashboard-header">
-          <div>
-            <h1>School Administrator Dashboard</h1>
-            <p id="mentor-profile"></p>
-          </div>
+        <header class="portal-dashboard-header portal-dashboard-actions-only">
           <button id="mentor-logout" class="button button-secondary" type="button">Log Out</button>
         </header>
         <p id="teacher-dashboard-error" class="portal-error" role="alert"></p>
@@ -126,44 +118,31 @@
             </section>
 
             <section id="referral-page" class="teacher-page hidden">
-              <div class="page-heading">
-                <h2>Referral</h2>
-                <p>Referral details submit karein aur apna record dekhein.</p>
+              <div class="page-heading page-heading-row">
+                <div>
+                  <h2>Referral</h2>
+                  <p>Referral details submit karein aur admin dwara diya gaya reward amount dekhein.</p>
+                </div>
+                <button id="add-referral-button" class="button button-primary" type="button">Add referral</button>
               </div>
-              <section class="content-card portal-form-card">
-                <form id="teacher-referral-form" class="form-stack">
-                  <label for="teacher-referral-name">Referred person's name</label>
-                  <input id="teacher-referral-name" name="name" maxlength="100" required>
-                  <label for="teacher-referral-mobile">Mobile number</label>
-                  <input id="teacher-referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
-                  <label for="teacher-referral-position">Position</label>
-                  <input id="teacher-referral-position" name="position" maxlength="100" required>
-                  <label for="teacher-referral-notes">Details</label>
-                  <textarea id="teacher-referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
-                  <p id="teacher-referral-error" class="portal-error" role="alert"></p>
-                  <p id="teacher-referral-message" class="portal-message" role="status"></p>
-                  <button class="button button-primary" type="submit">Submit referral</button>
-                </form>
-              </section>
+              <div class="stats-grid portal-summary">
+                <article class="stat-card"><strong id="teacher-referral-total">0</strong><span>Total referrals</span></article>
+                <article class="stat-card"><strong id="teacher-referral-rewarded">0</strong><span>Approved / Paid</span></article>
+                <article class="stat-card"><strong id="teacher-referral-amount">₹0</strong><span>Total reward earned</span></article>
+              </div>
+              <p id="teacher-referral-message" class="portal-message" role="status"></p>
               <div id="teacher-referral-list" class="table-card"></div>
             </section>
 
             <section id="resignation-page" class="teacher-page hidden">
-              <div class="page-heading">
-                <h2>Resign App</h2>
-                <p id="teacher-resignation-notice">Minimum 30 din ka notice period required hai.</p>
+              <div class="page-heading page-heading-row">
+                <div>
+                  <h2>Resign App</h2>
+                  <p id="teacher-resignation-notice">Minimum 30 din ka notice period required hai.</p>
+                </div>
+                <button id="add-resignation-button" class="button button-primary" type="button">Apply resignation</button>
               </div>
-              <section class="content-card portal-form-card">
-                <form id="teacher-resignation-form" class="form-stack">
-                  <label for="teacher-resignation-last-date">Last working date (minimum 30 days notice)</label>
-                  <input id="teacher-resignation-last-date" name="lastWorkingDate" type="date" required>
-                  <label for="teacher-resignation-reason">Reason</label>
-                  <textarea id="teacher-resignation-reason" name="reason" rows="3" maxlength="1000" required></textarea>
-                  <p id="teacher-resignation-error" class="portal-error" role="alert"></p>
-                  <p id="teacher-resignation-message" class="portal-message" role="status"></p>
-                  <button class="button button-primary" type="submit">Submit resignation</button>
-                </form>
-              </section>
+              <p id="teacher-resignation-message" class="portal-message" role="status"></p>
               <div id="teacher-resignation-list" class="table-card"></div>
             </section>
 
@@ -201,11 +180,70 @@
                 <div id="mentor-students-table" class="table-card portal-table"></div>
               </section>
             </section>
+
+            <section id="notices-page" class="teacher-page hidden">
+              <div class="page-heading">
+                <h2>School Notices</h2>
+                <p>School administrator dwara publish kiye gaye sabhi notices dekhein.</p>
+              </div>
+              <p id="teacher-notices-error" class="portal-error" role="alert"></p>
+              <div id="teacher-notice-list" class="notice-list"></div>
+            </section>
+
+            <section id="profile-page" class="teacher-page hidden">
+              <div class="page-heading">
+                <h2>My Profile</h2>
+                <p>Your registered teacher profile details.</p>
+              </div>
+              <p id="teacher-profile-error" class="portal-error" role="alert"></p>
+              <section class="content-card profile-details-card">
+                <dl id="teacher-profile-details" class="profile-details-grid"></dl>
+              </section>
+            </section>
           </div>
         </div>
         </div>
       </section>
     </main>
+
+    <div id="teacher-referral-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-referral-modal-title">
+        <h2 id="teacher-referral-modal-title">Add referral</h2>
+        <form id="teacher-referral-form" class="form-stack">
+          <label for="teacher-referral-name">Referred person's name</label>
+          <input id="teacher-referral-name" name="name" maxlength="100" required>
+          <label for="teacher-referral-mobile">Mobile number</label>
+          <input id="teacher-referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="teacher-referral-position">Class</label>
+          <input id="teacher-referral-position" name="position" maxlength="100" required>
+          <label for="teacher-referral-notes">Details</label>
+          <textarea id="teacher-referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
+          <p id="teacher-referral-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-referral-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="teacher-resignation-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-resignation-modal-title">
+        <h2 id="teacher-resignation-modal-title">Apply resignation</h2>
+        <form id="teacher-resignation-form" class="form-stack">
+          <label for="teacher-resignation-last-date">Last working date (minimum 30 days notice)</label>
+          <input id="teacher-resignation-last-date" name="lastWorkingDate" type="date" required>
+          <label for="teacher-resignation-reason">Reason</label>
+          <textarea id="teacher-resignation-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+          <p id="teacher-resignation-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-resignation-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
     <script src="/ui.js"></script>
     <script src="/mentor.js"></script>
   </body>

@@ -66,7 +66,8 @@ function prepare(sql) {
       const insert = /^\s*INSERT\s+INTO\s+([a-z_]+)/i.exec(statement);
       let query = statement;
       if (insert && !/\bRETURNING\b/i.test(statement)) {
-        query += ` RETURNING ${insert[1].toLowerCase() === "students" ? "user_id" : "id"}`;
+        const pk = ["students", "driver_locations", "driver_routes"].includes(insert[1].toLowerCase()) ? "user_id" : "id";
+        query += ` RETURNING ${pk}`;
       }
       const result = await getExecutor().query(query, values);
       const returnedId = result.rows[0]?.id ?? result.rows[0]?.user_id;
@@ -101,6 +102,15 @@ const db = {
   },
   async initialize() {
     await db.exec(await fs.readFile(schemaPath, "utf8"));
+    await db.exec(`
+      ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_amount INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_status TEXT NOT NULL DEFAULT 'pending';
+      ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_notes TEXT NOT NULL DEFAULT '';
+      ALTER TABLE referrals ADD COLUMN IF NOT EXISTS rewarded_by INTEGER REFERENCES users(id);
+      ALTER TABLE referrals ADD COLUMN IF NOT EXISTS rewarded_at TEXT;
+      ALTER TABLE driver_locations ADD COLUMN IF NOT EXISTS route_status TEXT NOT NULL DEFAULT 'unassigned';
+      ALTER TABLE driver_locations ADD COLUMN IF NOT EXISTS deviation_meters INTEGER;
+    `);
     await seedDemoAccounts();
   },
   async close() {
