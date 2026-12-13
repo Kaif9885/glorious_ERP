@@ -10,7 +10,11 @@ async function request(url, options = {}) {
     ...options
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Request could not be completed.");
+  if (!response.ok) {
+    const error = new Error(data.error || "Request could not be completed.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -58,10 +62,66 @@ async function loadAttendance() {
     : '<div class="table-empty">Is mahine abhi attendance mark nahi hui hai.</div>';
 }
 
+function renderStudentProfile(student) {
+  const detailsContainer = document.querySelector("#student-profile-details");
+  if (!detailsContainer) return;
+  const joinedOn = student.createdAt ? formatDate(String(student.createdAt).slice(0, 10)) : "—";
+  const rows = [
+    ["Full Name", student.firstName || "—"],
+    ["Student ID", student.studentId || "—"],
+    ["Roll Number", student.rollNumber || "—"],
+    ["Class", student.classNumber ? `Class ${student.classNumber}` : "—"],
+    ["Mobile Number", student.phone || "Not set"],
+    ["Class Mentor", student.mentorName || "Not assigned"],
+    ["School Code", student.schoolCode || "—"],
+    ["Joined On", joinedOn]
+  ];
+  detailsContainer.innerHTML = rows.map(([label, value]) => `
+    <div class="profile-detail-item">
+      <dt>${escapeHtml(label)}</dt>
+      <dd>${escapeHtml(value)}</dd>
+    </div>
+  `).join("");
+}
+
+async function loadStudentNotices() {
+  pageError.textContent = "";
+  const { notices } = await request("/api/student/notices");
+  const container = document.querySelector("#student-notice-list");
+  if (!container) return;
+  container.innerHTML = notices.length
+    ? notices.map((notice) => `
+        <article class="notice-card">
+          <h3>${escapeHtml(notice.title)} <span class="notice-date">${escapeHtml(formatDate(String(notice.createdAt || "").slice(0, 10)))}</span></h3>
+          <p>${escapeHtml(notice.message)}</p>
+        </article>
+      `).join("")
+    : '<div class="empty-state">Abhi koi notice publish nahi hua hai.</div>';
+}
+
+function setStudentPage(pageName) {
+  const activePage = ["profile", "notices"].includes(pageName) ? pageName : "attendance";
+  document.querySelector("#student-attendance-page")?.classList.toggle("hidden", activePage !== "attendance");
+  document.querySelector("#student-notices-page")?.classList.toggle("hidden", activePage !== "notices");
+  document.querySelector("#student-profile-page")?.classList.toggle("hidden", activePage !== "profile");
+  document.querySelectorAll("[data-student-page]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.studentPage === activePage);
+  });
+  if (activePage === "notices") {
+    loadStudentNotices().catch((error) => {
+      pageError.textContent = error.message;
+    });
+  }
+}
+
 async function showStudentPortal() {
   const { student, today } = await request("/api/student/me");
-  document.querySelector("#student-profile").textContent =
-    `${student.firstName} · Student ID: ${student.studentId} · Roll no: ${student.rollNumber} · Class ${student.classNumber}`;
+  const profileElement = document.querySelector("#student-profile");
+  if (profileElement) {
+    profileElement.textContent =
+      `${student.firstName} · Student ID: ${student.studentId} · Roll no: ${student.rollNumber} · Class ${student.classNumber}`;
+  }
+  renderStudentProfile(student);
   monthInput.value = today.slice(0, 7);
   monthInput.max = today.slice(0, 7);
   loginPanel.classList.add("hidden");
@@ -69,8 +129,13 @@ async function showStudentPortal() {
   if (new URLSearchParams(window.location.search).get("embed") === "1") {
     document.body.classList.add("embedded-role-portal");
   }
+  setStudentPage("attendance");
   await loadAttendance();
 }
+
+document.querySelectorAll("[data-student-page]").forEach((button) => {
+  button.addEventListener("click", () => setStudentPage(button.dataset.studentPage));
+});
 
 document.querySelector("#student-attendance-filter").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -82,7 +147,7 @@ document.querySelector("#student-attendance-filter").addEventListener("submit", 
 document.querySelector("#student-logout").addEventListener("click", async () => {
   try {
     await request("/api/student/logout", { method: "POST" });
-    window.location.assign("/?role=student");
+    (window.top || window).location.assign("/student");
   } catch (error) {
     pageError.textContent = error.message;
   }
@@ -92,7 +157,7 @@ request("/api/student/me")
   .then(showStudentPortal)
   .catch((error) => {
     if (error.status === 401) {
-      window.location.replace("/?role=student");
+      (window.top || window).location.replace("/student");
     } else {
       loginError.textContent = error.message;
       showLogin();

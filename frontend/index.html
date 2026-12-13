@@ -9,58 +9,126 @@
   </head>
   <body>
     <section id="contact-view" class="login-view">
-      <div class="login-card">
-        <div class="brand">
-          <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
-          <span><strong>Glorious</strong><small>High-Tech School</small></span>
-        </div>
-        <div class="login-intro">
-          <div class="login-security-icon" aria-hidden="true">
-            <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-              <circle class="security-icon-ring" cx="48" cy="48" r="37"></circle>
-              <path d="M37 42v-9a11 11 0 0 1 22 0v9"></path>
-              <rect x="31" y="41" width="34" height="29" rx="5"></rect>
-              <circle cx="48" cy="52" r="3"></circle>
-              <path d="M48 55v7"></path>
-              <circle cx="25" cy="70" r="5"></circle>
-              <path d="m29 66 8-8 5 5-5 5m1-10 4 4"></path>
-            </svg>
-          </div>
-          <div class="login-intro-copy">
-            <h1>Login your app</h1>
-            <p class="muted">Select your role and enter your 10-digit mobile number as the password.</p>
-          </div>
-        </div>
-        <form id="login-form" class="form-stack">
-          <label for="login-role">Username</label>
-          <select id="login-role" name="role" autocomplete="organization-title" required>
-            <option value="owner">Owner</option>
-            <option value="teacher">Teacher</option>
-            <option value="student">Student</option>
-            <option value="driver">Driver</option>
-          </select>
-          <label id="login-id-label" for="login-id">Owner ID</label>
-          <input id="login-id" name="username" autocomplete="username" placeholder="admin" maxlength="30" required>
-          <label for="login-password">Password (10-digit mobile number)</label>
-          <input id="login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="Enter your 10-digit mobile number" title="Enter your registered 10-digit mobile number" required>
-          <div class="security-code-title">
-            <label for="security-code-answer">Security Code</label>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="4" y="10" width="16" height="11" rx="2"></rect>
-              <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
-              <circle cx="12" cy="15.5" r="1"></circle>
-            </svg>
-          </div>
-          <div class="security-code-row">
-            <div class="security-challenge">
-              <span id="security-code-question" aria-live="polite">Loading security code...</span>
-              <button id="refresh-security-code" class="security-code-refresh" type="button" aria-label="Get a new security code">Refresh</button>
+      <div id="login-portal" class="login-portal">
+        <div id="role-select-page" class="role-select-page">
+          <header class="portal-hero">
+            <div class="hero-school-logo" aria-hidden="true">
+              <img src="/assets/ghsc-logo-transparent.png" alt="">
             </div>
-            <input id="security-code-answer" name="securityCode" inputmode="numeric" autocomplete="off" placeholder="Answer" aria-label="Answer the security code question" required>
+            <div class="hero-copy">
+              <span class="hero-eyebrow">Glorious High-Tech School</span>
+              <h1>Welcome to the School Portal</h1>
+              <p class="muted">Select your role below to sign in with your registered 10-digit mobile number.</p>
+            </div>
+          </header>
+
+          <div class="role-selector" role="group" aria-label="Select your role">
+            <button class="role-option" type="button" data-login-role="student" aria-pressed="false">
+              <span class="role-logo" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 11h11a3 3 0 0 1 3 3v24a3 3 0 0 0-3-3H10V11Z"></path>
+                  <path d="M38 11H27a3 3 0 0 0-3 3v24a3 3 0 0 1 3-3h11V11Z"></path>
+                  <path d="M15 18h4"></path>
+                  <path d="M15 24h4"></path>
+                  <path d="M29 18h4"></path>
+                </svg>
+              </span>
+              <span class="role-meta">
+                <strong>Student</strong>
+                <small>Monthly Attendance</small>
+              </span>
+              <span class="role-action">Select</span>
+            </button>
+
+            <button class="role-option" type="button" data-login-role="teacher" aria-pressed="false">
+              <span class="role-logo" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 19 24 11l18 8-18 8-18-8Z"></path>
+                  <path d="M13 22.5v9.5c0 3 5 5.5 11 5.5s11-2.5 11-5.5v-9.5"></path>
+                  <path d="M40 20v11"></path>
+                </svg>
+              </span>
+              <span class="role-meta">
+                <strong>Teacher</strong>
+                <small>Attendance, Leave &amp; Mentor</small>
+              </span>
+              <span class="role-action">Select</span>
+            </button>
+
+            <button class="role-option" type="button" data-login-role="driver" aria-pressed="false">
+              <span class="role-logo" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="8" y="11" width="32" height="22" rx="5"></rect>
+                  <path d="M8 23h32"></path>
+                  <path d="M19 11v12"></path>
+                  <path d="M29 11v12"></path>
+                  <circle cx="15" cy="28" r="1.5" fill="currentColor"></circle>
+                  <circle cx="33" cy="28" r="1.5" fill="currentColor"></circle>
+                  <path d="M13 33v4"></path>
+                  <path d="M35 33v4"></path>
+                </svg>
+              </span>
+              <span class="role-meta">
+                <strong>Driver</strong>
+                <small>School Notices &amp; Updates</small>
+              </span>
+              <span class="role-action">Select</span>
+            </button>
+
+            <button class="role-option" type="button" data-login-role="owner" aria-pressed="false">
+              <span class="role-logo" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M24 6 39 12v11c0 9.4-6.4 16.5-15 19-8.6-2.5-15-9.6-15-19V12L24 6Z"></path>
+                  <path d="M17 25l3-6 4 4 4-4 3 6H17Z"></path>
+                  <path d="M18 29h12"></path>
+                </svg>
+              </span>
+              <span class="role-meta">
+                <strong>Owner</strong>
+                <small>Administration &amp; Reports</small>
+              </span>
+              <span class="role-action">Select</span>
+            </button>
           </div>
-          <input id="security-code-challenge-id" name="challengeId" type="hidden">
-          <button class="button button-primary" type="submit">Login</button>
-          <p id="login-error" class="form-error" role="alert"></p>
+        </div>
+
+        <form id="login-form" class="login-portal-form">
+          <input id="login-role" name="role" type="hidden" value="">
+          <div id="login-fields" class="login-panel hidden">
+            <div class="login-panel-header">
+              <div class="login-panel-identity">
+                <span id="selected-role-badge" class="role-logo role-logo-sm" aria-hidden="true"></span>
+                <div>
+                  <h2 id="login-panel-title">Teacher Login</h2>
+                  <p class="muted">Enter your ID, 10-digit mobile number, and security code.</p>
+                </div>
+              </div>
+            </div>
+            <div class="form-stack">
+              <label id="login-id-label" for="login-id">Teacher ID</label>
+              <input id="login-id" name="username" autocomplete="username" placeholder="For example, T001" maxlength="30" required>
+              <label for="login-password">Password (10-digit mobile number)</label>
+              <input id="login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="Enter your 10-digit mobile number" title="Enter your registered 10-digit mobile number" required>
+              <div class="security-code-title">
+                <label for="security-code-answer">Security Code</label>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="10" width="16" height="11" rx="2"></rect>
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+                  <circle cx="12" cy="15.5" r="1"></circle>
+                </svg>
+              </div>
+              <div class="security-code-row">
+                <div class="security-challenge">
+                  <span id="security-code-question" aria-live="polite">Loading security code...</span>
+                  <button id="refresh-security-code" class="security-code-refresh" type="button" aria-label="Get a new security code">Refresh</button>
+                </div>
+                <input id="security-code-answer" name="securityCode" inputmode="numeric" autocomplete="off" placeholder="Answer" aria-label="Answer the security code question" required>
+              </div>
+              <input id="security-code-challenge-id" name="challengeId" type="hidden">
+              <button id="login-submit-button" class="button button-primary login-submit-button" type="submit">Login</button>
+            </div>
+          </div>
+          <p id="login-error" class="form-error login-portal-error" role="alert"></p>
         </form>
       </div>
     </section>
@@ -92,8 +160,9 @@
               <button class="sub-nav-link" type="button" data-mentor-tab="teacher-mentors">Teacher Mentors</button>
             </div>
           </div>
-          <button class="nav-link" type="button" data-page="student-attendance">Students Attendance</button>
           <button class="nav-link" type="button" data-page="drivers">Drivers</button>
+          <button class="nav-link" type="button" data-page="referrals">Referrals</button>
+          <button class="nav-link" type="button" data-page="resignations">Resignations</button>
           <button class="nav-link" type="button" data-page="notices">Notices</button>
         </nav>
       </aside>
@@ -259,7 +328,7 @@
               <input id="referral-name" name="name" maxlength="100" required>
               <label for="referral-mobile">Mobile number</label>
               <input id="referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
-              <label for="referral-position">Position</label>
+              <label for="referral-position">Class</label>
               <input id="referral-position" name="position" maxlength="100" required>
               <label for="referral-notes">Details</label>
               <textarea id="referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
@@ -377,26 +446,40 @@
         </section>
 
         <section id="drivers-page" class="page-section hidden">
-          <div class="page-heading">
-            <h1>Driver Accounts</h1>
-            <p>Driver ID, name aur mobile number add karein. Mobile number hi password hoga.</p>
+          <div class="page-heading page-heading-row">
+            <h1>Drivers</h1>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="refresh-driver-locations" class="button button-secondary" type="button">Refresh locations</button>
+              <button id="add-driver-button" class="button button-primary" type="button">Add driver</button>
+            </div>
           </div>
-          <section class="content-card portal-form-card">
-            <form id="driver-form" class="form-stack">
-              <label for="driver-name">Driver name</label>
-              <input id="driver-name" name="fullName" maxlength="100" required>
-              <label for="driver-id">Driver ID</label>
-              <input id="driver-id" name="driverId" maxlength="30" placeholder="D001" required>
-              <label for="driver-mobile">Mobile number</label>
-              <input id="driver-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
-              <p id="driver-form-error" class="form-error" role="alert"></p>
-              <button class="button button-primary" type="submit">Add driver account</button>
-            </form>
-          </section>
-          <section class="portal-history">
-            <h2>Driver accounts</h2>
-            <div id="driver-list" class="table-card"></div>
-          </section>
+          <div id="driver-list" class="table-card"></div>
+        </section>
+
+        <section id="referrals-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Referrals</h1>
+            <p>Sabhi teachers ke referrals dekhein aur reward amount set karein.</p>
+          </div>
+          <div class="stats-grid portal-summary">
+            <article class="stat-card"><strong id="admin-referral-total">0</strong><span>Total referrals</span></article>
+            <article class="stat-card"><strong id="admin-referral-pending">0</strong><span>Pending review</span></article>
+            <article class="stat-card"><strong id="admin-referral-reward-total">₹0</strong><span>Total reward amount</span></article>
+          </div>
+          <div id="admin-referral-list" class="table-card"></div>
+        </section>
+
+        <section id="resignations-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Resignations</h1>
+            <p>Sabhi teachers ki resignation requests dekhein aur status update karein.</p>
+          </div>
+          <div class="stats-grid portal-summary">
+            <article class="stat-card"><strong id="admin-resignation-total">0</strong><span>Total requests</span></article>
+            <article class="stat-card"><strong id="admin-resignation-pending">0</strong><span>Pending review</span></article>
+            <article class="stat-card"><strong id="admin-resignation-approved">0</strong><span>Approved</span></article>
+          </div>
+          <div id="admin-resignation-list" class="table-card"></div>
         </section>
 
         <section id="notices-page" class="page-section hidden">
@@ -405,14 +488,6 @@
             <button id="add-notice-button" class="button button-primary" type="button">New notice</button>
           </div>
           <div id="notice-list" class="notice-list"></div>
-        </section>
-
-        <section id="role-workspace-page" class="page-section hidden">
-          <div class="page-heading school-dashboard-title">
-            <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
-            <h1>School Administrator Dashboard</h1>
-          </div>
-          <iframe id="role-workspace-frame" class="role-workspace-frame" title="Role dashboard content"></iframe>
         </section>
       </main>
     </div>
@@ -441,6 +516,124 @@
           <div class="modal-actions">
             <button class="button button-primary" type="submit">Save</button>
             <button id="cancel-teacher-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="driver-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="driver-modal-title">
+        <h2 id="driver-modal-title">Naya driver</h2>
+        <form id="driver-form" class="form-stack">
+          <label for="driver-name">Driver name</label>
+          <input id="driver-name" name="fullName" maxlength="100" required>
+          <label for="driver-id">Driver ID</label>
+          <input id="driver-id" name="driverId" maxlength="30" placeholder="D001" required>
+          <label for="driver-mobile">Mobile number</label>
+          <input id="driver-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <p id="driver-form-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-driver-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="driver-map-modal" class="modal-backdrop hidden">
+      <section class="modal-card" style="width:min(640px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-map-modal-title">
+        <h2 id="driver-map-modal-title">Driver Live Location</h2>
+        <p id="driver-map-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <iframe id="driver-map-frame" style="width:100%;height:300px;border:1px solid var(--line);border-radius:6px;background:#102019;" title="Driver location map"></iframe>
+        <div class="modal-actions" style="margin-top:12px;justify-content:space-between;align-items:center;">
+          <a id="driver-google-maps-link" class="button button-primary portal-link-button" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
+          <div style="display:flex;gap:8px;">
+            <button id="driver-map-refresh" class="button button-secondary" type="button">Refresh</button>
+            <button id="close-driver-map-button" class="button button-secondary" type="button">Close</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="driver-route-modal" class="modal-backdrop hidden">
+      <section class="modal-card" style="width:min(480px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-route-modal-title">
+        <h2 id="driver-route-modal-title">Set Driver Route</h2>
+        <p id="driver-route-driver-label" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <form id="driver-route-form" class="form-stack">
+          <label for="driver-route-name">Route name</label>
+          <input id="driver-route-name" name="routeName" maxlength="100" placeholder="For example, Route 1 - Main Road to School" required>
+          <label for="driver-route-tolerance">Allowed off-route distance (meters)</label>
+          <input id="driver-route-tolerance" name="toleranceMeters" type="number" min="20" max="5000" step="1" value="150" required>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <label for="driver-route-waypoints" style="margin:0;">Route stops (one "latitude, longitude" per line)</label>
+            <button id="append-current-gps-waypoint" class="security-code-refresh" type="button">Add current GPS</button>
+          </div>
+          <textarea id="driver-route-waypoints" name="waypoints" rows="5" placeholder="28.6139, 77.2090&#10;28.6160, 77.2120&#10;28.6200, 77.2150" required></textarea>
+          <p id="driver-route-error" class="form-error" role="alert"></p>
+          <div class="modal-actions" style="justify-content:space-between;">
+            <div style="display:flex;gap:8px;">
+              <button class="button button-primary" type="submit">Save route</button>
+              <button id="cancel-driver-route-button" class="button button-secondary" type="button">Cancel</button>
+            </div>
+            <button id="clear-driver-route-button" class="button button-secondary" type="button" style="color:var(--red);">Clear route</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="driver-warnings-modal" class="modal-backdrop hidden">
+      <section class="modal-card" style="width:min(680px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-warnings-modal-title">
+        <h2 id="driver-warnings-modal-title">Off-Route Warnings</h2>
+        <p id="driver-warnings-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <div id="driver-warnings-table" class="table-card" style="max-height:320px;overflow-y:auto;"></div>
+        <div class="modal-actions" style="margin-top:12px;justify-content:space-between;">
+          <button id="acknowledge-driver-warnings-button" class="button button-primary" type="button">Acknowledge all</button>
+          <button id="close-driver-warnings-button" class="button button-secondary" type="button">Close</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="referral-reward-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="referral-reward-modal-title">
+        <h2 id="referral-reward-modal-title">Referral reward</h2>
+        <p id="referral-reward-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <form id="referral-reward-form" class="form-stack">
+          <label for="referral-reward-status">Status</label>
+          <select id="referral-reward-status" name="rewardStatus" required>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="paid">Paid</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <label for="referral-reward-amount">Reward amount (₹)</label>
+          <input id="referral-reward-amount" name="rewardAmount" type="number" min="0" step="1" value="0" required>
+          <label for="referral-reward-notes">Admin notes</label>
+          <textarea id="referral-reward-notes" name="rewardNotes" rows="3" maxlength="500"></textarea>
+          <p id="referral-reward-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-referral-reward-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="resignation-review-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resignation-review-modal-title">
+        <h2 id="resignation-review-modal-title">Resignation review</h2>
+        <p id="resignation-review-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <form id="resignation-review-form" class="form-stack">
+          <label for="resignation-review-status">Status</label>
+          <select id="resignation-review-status" name="status" required>
+            <option value="pending_md">Pending Managing Director</option>
+            <option value="pending_principal">Pending Principal (MD Approved)</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <p id="resignation-review-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-resignation-review-button" class="button button-secondary" type="button">Cancel</button>
           </div>
         </form>
       </section>

@@ -11,6 +11,12 @@ const port = process.env.PORT || 3000;
 const schoolCode = "GHSC";
 
 app.use(express.json());
+app.use((req, res, next) => {
+  if (req.method === "GET" && !req.path.startsWith("/assets/")) {
+    res.setHeader("Cache-Control", "no-store");
+  }
+  next();
+});
 function sessionMiddleware(name) {
   return session({
     name,
@@ -54,6 +60,247 @@ app.use((req, res, next) => {
 
 const securityChallenges = new Map();
 const securityChallengeLifetime = 5 * 60 * 1000;
+
+function getTeacherAttendanceGeofence() {
+  const rawLat = process.env.TEACHER_ATTENDANCE_LAT || process.env.TEACHER_LOGIN_LAT;
+  const rawLng = process.env.TEACHER_ATTENDANCE_LNG || process.env.TEACHER_LOGIN_LNG;
+  if (rawLat === undefined || rawLat === "" || rawLng === undefined || rawLng === "") {
+    return { configured: false };
+  }
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  const rawRadius = process.env.TEACHER_ATTENDANCE_RADIUS_METERS || process.env.TEACHER_LOGIN_RADIUS_METERS;
+  const radiusMeters = rawRadius === undefined || rawRadius === "" ? 200 : Number(rawRadius);
+  if (
+    !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+    !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+    !Number.isFinite(radiusMeters) || radiusMeters <= 0
+  ) {
+    return { configured: false, invalid: true };
+  }
+  const placeName = (
+    process.env.TEACHER_ATTENDANCE_PLACE_NAME ||
+    process.env.TEACHER_LOGIN_PLACE_NAME ||
+    "School Campus"
+  ).trim() || "School Campus";
+  return { configured: true, lat, lng, radiusMeters, placeName };
+}
+
+function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function pointToSegmentDistanceMeters(lat, lng, lat1, lng1, lat2, lng2) {
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  const earthRadius = 6371000;
+  const cosLat = Math.cos(toRadians(lat));
+  const ax = toRadians(lng1 - lng) * earthRadius * cosLat;
+  const ay = toRadians(lat1 - lat) * earthRadius;
+  const bx = toRadians(lng2 - lng) * earthRadius * cosLat;
+  const by = toRadians(lat2 - lat) * earthRadius;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(ax, ay);
+  const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq));
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+function distanceToRouteMeters(lat, lng, waypoints) {
+  if (!Array.isArray(waypoints) || !waypoints.length) return null;
+  if (waypoints.length === 1) {
+    return calculateDistanceMeters(lat, lng, waypoints[0].latitude, waypoints[0].longitude);
+  }
+  let minDistance = Infinity;
+  for (let i = 0; i < waypoints.length - 1; i += 1) {
+    const start = waypoints[i];
+    const end = waypoints[i + 1];
+    const d = pointToSegmentDistanceMeters(
+      lat, lng, start.latitude, start.longitude, end.latitude, end.longitude
+    );
+    if (d < minDistance) minDistance = d;
+  }
+  return minDistance;
+}
+
+function parseWaypoints(rawWaypoints) {
+  const items = Array.isArray(rawWaypoints)
+    ? rawWaypoints
+    : typeof rawWaypoints === "string"
+      ? rawWaypoints.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      : [];
+  const waypoints = [];
+  for (const item of items) {
+    let lat;
+    let lng;
+    if (typeof item === "string") {
+      const parts = item.split(/[,\s]+/).filter(Boolean);
+      if (parts.length < 2) {
+        return { error: `Invalid waypoint "${item}". Use "latitude, longitude" on each line.` };
+      }
+      lat = Number(parts[0]);
+      lng = Number(parts[1]);
+    } else if (item && typeof item === "object") {
+      lat = Number(item.latitude ?? item.lat);
+      lng = Number(item.longitude ?? item.lng);
+    } else {
+      return { error: "Invalid route waypoint format." };
+    }
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return { error: "Each waypoint must have valid latitude (-90 to 90) and longitude (-180 to 180)." };
+    }
+    waypoints.push({ latitude: lat, longitude: lng });
+  }
+  if (waypoints.length < 1 || waypoints.length > 100) {
+    return { error: "Enter between 1 and 100 route waypoints (latitude, longitude)." };
+  }
+  return { waypoints };
+}
+
+async function getDriverAssignedRoute(userId) {
+  const row = await db.prepare(
+    `SELECT route_name AS "routeName", waypoints_json AS "waypointsJson",
+            tolerance_meters AS "toleranceMeters", updated_at AS "updatedAt"
+     FROM driver_routes
+     WHERE user_id = ? AND school_code = ?`
+  ).get(userId, schoolCode);
+  if (!row) return null;
+  let waypoints = [];
+  try {
+    waypoints = JSON.parse(row.waypointsJson);
+  } catch {
+    waypoints = [];
+  }
+  return {
+    routeName: row.routeName,
+    waypoints,
+    toleranceMeters: row.toleranceMeters,
+    updatedAt: row.updatedAt
+  };
+}
+
+function formatDistanceLabel(distanceMeters) {
+  return distanceMeters >= 1000
+    ? `${(distanceMeters / 1000).toFixed(2)} km`
+    : `${distanceMeters} m`;
+}
+
+function verifyStaffAttendanceLocation(location, actionLabel, roleLabel = "Teacher") {
+  const geofence = getTeacherAttendanceGeofence();
+  if (!geofence.configured) {
+    return {
+      ok: false,
+      status: 403,
+      error: `School location is not configured yet. Please contact the school administrator.`
+    };
+  }
+  const latitude = Number(location?.latitude);
+  const longitude = Number(location?.longitude);
+  if (
+    !location ||
+    typeof location !== "object" ||
+    !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+    !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Location permission is required to ${actionLabel}. Please allow GPS/location access in your browser and try again.`
+    };
+  }
+  const distanceMeters = Math.round(
+    calculateDistanceMeters(geofence.lat, geofence.lng, latitude, longitude)
+  );
+  if (distanceMeters > geofence.radiusMeters) {
+    return {
+      ok: false,
+      status: 403,
+      error: `You cannot ${actionLabel} from this location. ${roleLabel} ${actionLabel} is only allowed at ${geofence.placeName} (within ${geofence.radiusMeters} m). You are currently ${formatDistanceLabel(distanceMeters)} away.`
+    };
+  }
+  return { ok: true };
+}
+
+async function getStaffAttendanceHistory(userId, rawMonth) {
+  const month = rawMonth === undefined ? getSchoolDate().slice(0, 7) : rawMonth;
+  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    return { ok: false, status: 400, error: "Choose a valid attendance month." };
+  }
+  const today = getSchoolDate();
+  const dates = getMonthDates(month);
+  const lastDate = dates.at(-1) || `${month}-00`;
+  const records = dates.length
+    ? await db.prepare(
+        `SELECT attendance_date AS date, check_in AS "checkIn",
+                check_out AS "checkOut", status
+         FROM attendance
+         WHERE user_id = ? AND attendance_date BETWEEN ? AND ?
+         ORDER BY attendance_date DESC`
+      ).all(userId, `${month}-01`, lastDate)
+    : [];
+  const todayRecord = await db.prepare(
+    `SELECT attendance_date AS date, check_in AS "checkIn",
+            check_out AS "checkOut", status
+     FROM attendance
+     WHERE user_id = ? AND attendance_date = ?`
+  ).get(userId, today) || null;
+  return { ok: true, data: { today, todayRecord, records } };
+}
+
+async function performStaffCheckIn(userId, location, roleLabel) {
+  const locationCheck = verifyStaffAttendanceLocation(location, "check-in", roleLabel);
+  if (!locationCheck.ok) return locationCheck;
+
+  const today = getSchoolDate();
+  const existing = await db.prepare(
+    `SELECT check_out AS "checkOut" FROM attendance
+     WHERE user_id = ? AND attendance_date = ?`
+  ).get(userId, today);
+  if (existing) {
+    return {
+      ok: false,
+      status: 409,
+      error: existing.checkOut
+        ? "Today's attendance has already been completed."
+        : "You have already checked in today."
+    };
+  }
+  const checkIn = new Date().toISOString();
+  await db.prepare(
+    `INSERT INTO attendance (user_id, attendance_date, check_in, status)
+     VALUES (?, ?, ?, 'Present')`
+  ).run(userId, today, checkIn);
+  return { ok: true, status: 201, data: { message: "Check-in recorded.", checkIn } };
+}
+
+async function performStaffCheckOut(userId, location, roleLabel) {
+  const locationCheck = verifyStaffAttendanceLocation(location, "check-out", roleLabel);
+  if (!locationCheck.ok) return locationCheck;
+
+  const today = getSchoolDate();
+  const existing = await db.prepare(
+    `SELECT check_out AS "checkOut" FROM attendance
+     WHERE user_id = ? AND attendance_date = ?`
+  ).get(userId, today);
+  if (!existing) {
+    return { ok: false, status: 409, error: "Check in before checking out." };
+  }
+  if (existing.checkOut) {
+    return { ok: false, status: 409, error: "You have already checked out today." };
+  }
+  const checkOut = new Date().toISOString();
+  await db.prepare(
+    `UPDATE attendance SET check_out = ?
+     WHERE user_id = ? AND attendance_date = ? AND check_out IS NULL`
+  ).run(checkOut, userId, today);
+  return { ok: true, status: 200, data: { message: "Check-out recorded.", checkOut } };
+}
 
 function getSchoolDate() {
   const dateParts = new Intl.DateTimeFormat("en", {
@@ -167,7 +414,7 @@ async function getAttendanceTeacher(req) {
   if (!teacherId) return null;
 
   return await db.prepare(
-    `SELECT id, username, full_name AS fullName
+    `SELECT id, username, full_name AS "fullName"
      FROM users WHERE id = ? AND role = 'teacher' AND school_code = ?`
   ).get(teacherId, schoolCode) || null;
 }
@@ -303,18 +550,17 @@ app.post("/api/login", async (req, res, next) => {
     user = matches[0];
   }
 
-  if (role === "teacher") {
-    await db.prepare(
-      `INSERT INTO attendance (user_id, attendance_date, check_in, status)
-       VALUES (?, ?, ?, 'Present')
-       ON CONFLICT (user_id, attendance_date) DO NOTHING`
-    ).run(user.id, getSchoolDate(), new Date().toISOString());
-  }
-
   beginPortalSession(req, res, next, user, "user");
 });
 
 app.get("/api/me", requireAuthenticated, async (req, res) => {
+  const active = await isSessionActiveForRole(req.session.user, req.session.user.role);
+  if (!active) {
+    return req.session.destroy(() => {
+      res.clearCookie("connect.sid");
+      res.status(401).json({ error: "Please sign in to continue." });
+    });
+  }
   res.json({ user: req.session.user });
 });
 
@@ -357,17 +603,17 @@ app.post("/api/logout", requireAdmin, async (req, res, next) => {
 });
 
 app.get("/api/dashboard", requireAdmin, async (req, res) => {
-  const teacherCount = await db.prepare(
+  const teacherCount = (await db.prepare(
     "SELECT COUNT(*) AS count FROM users WHERE role = 'teacher' AND school_code = ? AND is_active = 1"
-  ).get(schoolCode).count;
+  ).get(schoolCode))?.count ?? 0;
   const today = getSchoolDate();
-  const presentCount = await db.prepare(
+  const presentCount = (await db.prepare(
     `SELECT COUNT(DISTINCT attendance.user_id) AS count
      FROM attendance
      JOIN users ON users.id = attendance.user_id
      WHERE attendance.attendance_date = ? AND users.role = 'teacher'
        AND users.school_code = ? AND users.is_active = 1`
-  ).get(today, schoolCode).count;
+  ).get(today, schoolCode))?.count ?? 0;
 
   res.json({
     stats: {
@@ -380,8 +626,8 @@ app.get("/api/dashboard", requireAdmin, async (req, res) => {
 
 app.get("/api/teachers", requireAdmin, async (req, res) => {
   const teachers = await db.prepare(
-    `SELECT id, username, full_name AS fullName, subject,
-            class_teacher AS classTeacher, phone, salary
+    `SELECT id, username, full_name AS "fullName", subject,
+            class_teacher AS "classTeacher", phone, salary
      FROM users
      WHERE role = 'teacher' AND school_code = ? AND is_active = 1
      ORDER BY username`
@@ -390,15 +636,8 @@ app.get("/api/teachers", requireAdmin, async (req, res) => {
   res.json({ teachers });
 });
 
-app.post("/api/teachers", requireAdmin, async (req, res) => {
-  const {
-    fullName,
-    username,
-    subject,
-    classTeacher,
-    phone,
-    salary
-  } = req.body || {};
+function validateTeacherPayload(body) {
+  const { fullName, username, subject, classTeacher, phone, salary } = body || {};
   const normalizedName = typeof fullName === "string" ? fullName.trim() : "";
   const normalizedId = typeof username === "string" ? username.trim() : "";
   const normalizedSubject = typeof subject === "string" ? subject.trim() : "";
@@ -407,26 +646,52 @@ app.post("/api/teachers", requireAdmin, async (req, res) => {
   const normalizedSalary = Number(salary);
 
   if (!normalizedName || normalizedName.length > 100) {
-    return res.status(400).json({ error: "Enter a teacher name (100 characters or fewer)." });
+    return { error: "Enter a teacher name (100 characters or fewer)." };
   }
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedId)) {
-    return res.status(400).json({ error: "School ID can use letters, numbers, - or _." });
+    return { error: "School ID can use letters, numbers, - or _." };
   }
   if (!normalizedSubject || normalizedSubject.length > 100 || !normalizedClass || normalizedClass.length > 20) {
-    return res.status(400).json({ error: "Enter the subject and class teacher details." });
+    return { error: "Enter the subject and class teacher details." };
   }
   if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
-    return res.status(400).json({ error: "Enter a valid 10-digit phone number." });
+    return { error: "Enter a valid 10-digit phone number." };
   }
+  if (!Number.isSafeInteger(normalizedSalary) || normalizedSalary < 0) {
+    return { error: "Enter a valid non-negative salary." };
+  }
+  return {
+    data: {
+      normalizedName,
+      normalizedId,
+      normalizedSubject,
+      normalizedClass,
+      normalizedPhone,
+      normalizedSalary
+    }
+  };
+}
+
+app.post("/api/teachers", requireAdmin, async (req, res) => {
+  const parsed = validateTeacherPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
+  }
+  const {
+    normalizedName,
+    normalizedId,
+    normalizedSubject,
+    normalizedClass,
+    normalizedPhone,
+    normalizedSalary
+  } = parsed.data;
+
   const phoneInUse = await db.prepare(
     `SELECT id FROM users
      WHERE phone = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(normalizedPhone, schoolCode);
   if (phoneInUse) {
     return res.status(409).json({ error: "This phone number is already used by another teacher." });
-  }
-  if (!Number.isSafeInteger(normalizedSalary) || normalizedSalary < 0) {
-    return res.status(400).json({ error: "Enter a valid non-negative salary." });
   }
 
   const existingTeacher = await db.prepare(
@@ -455,6 +720,69 @@ app.post("/api/teachers", requireAdmin, async (req, res) => {
   res.status(201).json({ message: "Teacher added." });
 });
 
+app.put("/api/teachers/:id", requireAdmin, async (req, res) => {
+  const teacherId = Number(req.params.id);
+  if (!Number.isSafeInteger(teacherId) || teacherId < 1) {
+    return res.status(400).json({ error: "Choose a valid teacher." });
+  }
+
+  const existing = await db.prepare(
+    `SELECT id FROM users
+     WHERE id = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
+  ).get(teacherId, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Teacher was not found." });
+  }
+
+  const parsed = validateTeacherPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
+  }
+  const {
+    normalizedName,
+    normalizedId,
+    normalizedSubject,
+    normalizedClass,
+    normalizedPhone,
+    normalizedSalary
+  } = parsed.data;
+
+  const phoneInUse = await db.prepare(
+    `SELECT id FROM users
+     WHERE phone = ? AND role = 'teacher' AND school_code = ? AND is_active = 1 AND id <> ?`
+  ).get(normalizedPhone, schoolCode, teacherId);
+  if (phoneInUse) {
+    return res.status(409).json({ error: "This phone number is already used by another teacher." });
+  }
+
+  const duplicateId = await db.prepare(
+    "SELECT id FROM users WHERE username = ? AND school_code = ? AND id <> ?"
+  ).get(normalizedId, schoolCode, teacherId);
+  if (duplicateId) {
+    return res.status(409).json({ error: "This School ID is already in use." });
+  }
+
+  const passwordHash = bcrypt.hashSync(normalizedPhone, 10);
+  await db.prepare(
+    `UPDATE users
+     SET username = ?, password_hash = ?, full_name = ?,
+         subject = ?, class_teacher = ?, phone = ?, salary = ?
+     WHERE id = ? AND role = 'teacher' AND school_code = ?`
+  ).run(
+    normalizedId,
+    passwordHash,
+    normalizedName,
+    normalizedSubject,
+    normalizedClass,
+    normalizedPhone,
+    normalizedSalary,
+    teacherId,
+    schoolCode
+  );
+
+  res.json({ message: "Teacher updated." });
+});
+
 app.delete("/api/teachers/:id", requireAdmin, async (req, res) => {
   const teacherId = Number(req.params.id);
   if (!Number.isSafeInteger(teacherId) || teacherId < 1) {
@@ -475,28 +803,162 @@ app.delete("/api/teachers/:id", requireAdmin, async (req, res) => {
 
 app.get("/api/drivers", requireAdmin, async (req, res) => {
   const drivers = await db.prepare(
-    `SELECT id, username AS driverId, full_name AS fullName, phone
+    `SELECT users.id, users.username AS "driverId", users.full_name AS "fullName",
+            users.phone, driver_locations.latitude, driver_locations.longitude,
+            driver_locations.accuracy_meters AS "accuracyMeters",
+            driver_locations.route_note AS "routeNote",
+            driver_locations.route_status AS "routeStatus",
+            driver_locations.deviation_meters AS "deviationMeters",
+            driver_locations.is_sharing AS "isSharing",
+            driver_locations.updated_at AS "locationUpdatedAt",
+            driver_routes.route_name AS "assignedRouteName",
+            driver_routes.waypoints_json AS "assignedWaypointsJson",
+            driver_routes.tolerance_meters AS "toleranceMeters",
+            COALESCE(warn.total_warnings, 0) AS "warningCount",
+            COALESCE(warn.unacknowledged_warnings, 0) AS "unacknowledgedWarnings"
      FROM users
-     WHERE role = 'driver' AND school_code = ? AND is_active = 1
-     ORDER BY full_name`
-  ).all(schoolCode);
-  res.json({ drivers });
+     LEFT JOIN driver_locations
+       ON driver_locations.user_id = users.id
+       AND driver_locations.school_code = users.school_code
+     LEFT JOIN driver_routes
+       ON driver_routes.user_id = users.id
+       AND driver_routes.school_code = users.school_code
+     LEFT JOIN (
+       SELECT user_id,
+              COUNT(*) AS total_warnings,
+              SUM(CASE WHEN acknowledged = 0 THEN 1 ELSE 0 END) AS unacknowledged_warnings
+       FROM driver_route_warnings
+       WHERE school_code = ?
+       GROUP BY user_id
+     ) AS warn ON warn.user_id = users.id
+     WHERE users.role = 'driver' AND users.school_code = ? AND users.is_active = 1
+     ORDER BY users.full_name`
+  ).all(schoolCode, schoolCode);
+  res.json({
+    drivers: drivers.map((driver) => {
+      let assignedWaypoints = [];
+      if (driver.assignedWaypointsJson) {
+        try {
+          assignedWaypoints = JSON.parse(driver.assignedWaypointsJson);
+        } catch {
+          assignedWaypoints = [];
+        }
+      }
+      const { assignedWaypointsJson, ...rest } = driver;
+      return { ...rest, assignedWaypoints };
+    })
+  });
 });
 
-app.post("/api/drivers", requireAdmin, async (req, res) => {
-  const { driverId, fullName, mobile } = req.body || {};
+app.put("/api/drivers/:id/route", requireAdmin, async (req, res) => {
+  const driverId = Number(req.params.id);
+  if (!Number.isSafeInteger(driverId) || driverId < 1) {
+    return res.status(400).json({ error: "Choose a valid driver." });
+  }
+  const existing = await db.prepare(
+    `SELECT id FROM users
+     WHERE id = ? AND role = 'driver' AND school_code = ? AND is_active = 1`
+  ).get(driverId, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Active driver was not found." });
+  }
+  const { routeName, waypoints: rawWaypoints, toleranceMeters } = req.body || {};
+  const normalizedName = typeof routeName === "string" ? routeName.trim() : "";
+  if (!normalizedName || normalizedName.length > 100) {
+    return res.status(400).json({ error: "Enter a route name (100 characters or fewer)." });
+  }
+  const parsedTolerance = Number(toleranceMeters ?? 150);
+  if (!Number.isSafeInteger(parsedTolerance) || parsedTolerance < 20 || parsedTolerance > 5000) {
+    return res.status(400).json({ error: "Allowed off-route distance must be between 20 and 5000 meters." });
+  }
+  const parsedWaypoints = parseWaypoints(rawWaypoints);
+  if (parsedWaypoints.error) {
+    return res.status(400).json({ error: parsedWaypoints.error });
+  }
+  const updatedAt = new Date().toISOString();
+  await db.prepare(
+    `INSERT INTO driver_routes
+       (user_id, school_code, route_name, waypoints_json, tolerance_meters, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (user_id) DO UPDATE SET
+       school_code = EXCLUDED.school_code,
+       route_name = EXCLUDED.route_name,
+       waypoints_json = EXCLUDED.waypoints_json,
+       tolerance_meters = EXCLUDED.tolerance_meters,
+       updated_at = EXCLUDED.updated_at`
+  ).run(driverId, schoolCode, normalizedName, JSON.stringify(parsedWaypoints.waypoints), parsedTolerance, updatedAt);
+  res.json({ message: "Driver route saved." });
+});
+
+app.delete("/api/drivers/:id/route", requireAdmin, async (req, res) => {
+  const driverId = Number(req.params.id);
+  if (!Number.isSafeInteger(driverId) || driverId < 1) {
+    return res.status(400).json({ error: "Choose a valid driver." });
+  }
+  await db.prepare(
+    "DELETE FROM driver_routes WHERE user_id = ? AND school_code = ?"
+  ).run(driverId, schoolCode);
+  await db.prepare(
+    `UPDATE driver_locations SET route_status = 'unassigned', deviation_meters = NULL
+     WHERE user_id = ? AND school_code = ?`
+  ).run(driverId, schoolCode);
+  res.json({ message: "Driver route removed." });
+});
+
+app.get("/api/drivers/:id/warnings", requireAdmin, async (req, res) => {
+  const driverId = Number(req.params.id);
+  if (!Number.isSafeInteger(driverId) || driverId < 1) {
+    return res.status(400).json({ error: "Choose a valid driver." });
+  }
+  const warnings = await db.prepare(
+    `SELECT id, route_name AS "routeName", latitude, longitude,
+            deviation_meters AS "deviationMeters", tolerance_meters AS "toleranceMeters",
+            message, acknowledged, created_at AS "createdAt"
+     FROM driver_route_warnings
+     WHERE user_id = ? AND school_code = ?
+     ORDER BY created_at DESC, id DESC
+     LIMIT 100`
+  ).all(driverId, schoolCode);
+  res.json({ warnings });
+});
+
+app.post("/api/drivers/:id/warnings/acknowledge", requireAdmin, async (req, res) => {
+  const driverId = Number(req.params.id);
+  if (!Number.isSafeInteger(driverId) || driverId < 1) {
+    return res.status(400).json({ error: "Choose a valid driver." });
+  }
+  await db.prepare(
+    `UPDATE driver_route_warnings SET acknowledged = 1
+     WHERE user_id = ? AND school_code = ? AND acknowledged = 0`
+  ).run(driverId, schoolCode);
+  res.json({ message: "Warnings marked as acknowledged." });
+});
+
+function validateDriverPayload(body) {
+  const { driverId, fullName, mobile } = body || {};
   const normalizedDriverId = typeof driverId === "string" ? driverId.trim() : "";
   const normalizedName = typeof fullName === "string" ? fullName.trim() : "";
   const normalizedMobile = typeof mobile === "string" ? mobile.trim() : "";
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedDriverId)) {
-    return res.status(400).json({ error: "Driver ID can use letters, numbers, - or _." });
+    return { error: "Driver ID can use letters, numbers, - or _." };
   }
   if (!normalizedName || normalizedName.length > 100) {
-    return res.status(400).json({ error: "Enter the driver's name (100 characters or fewer)." });
+    return { error: "Enter the driver's name (100 characters or fewer)." };
   }
   if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
-    return res.status(400).json({ error: "Enter a valid 10-digit mobile number." });
+    return { error: "Enter a valid 10-digit mobile number." };
   }
+  return {
+    data: { normalizedDriverId, normalizedName, normalizedMobile }
+  };
+}
+
+app.post("/api/drivers", requireAdmin, async (req, res) => {
+  const parsed = validateDriverPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
+  }
+  const { normalizedDriverId, normalizedName, normalizedMobile } = parsed.data;
   const existingDriver = await db.prepare(
     "SELECT id, is_active FROM users WHERE phone = ? AND role = 'driver' AND school_code = ?"
   ).get(normalizedMobile, schoolCode);
@@ -526,6 +988,50 @@ app.post("/api/drivers", requireAdmin, async (req, res) => {
   res.status(201).json({ message: "Driver account added." });
 });
 
+app.put("/api/drivers/:id", requireAdmin, async (req, res) => {
+  const driverId = Number(req.params.id);
+  if (!Number.isSafeInteger(driverId) || driverId < 1) {
+    return res.status(400).json({ error: "Choose a valid driver." });
+  }
+  const existing = await db.prepare(
+    `SELECT id FROM users
+     WHERE id = ? AND role = 'driver' AND school_code = ? AND is_active = 1`
+  ).get(driverId, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Active driver was not found." });
+  }
+
+  const parsed = validateDriverPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
+  }
+  const { normalizedDriverId, normalizedName, normalizedMobile } = parsed.data;
+
+  const phoneInUse = await db.prepare(
+    `SELECT id FROM users
+     WHERE phone = ? AND role = 'driver' AND school_code = ? AND is_active = 1 AND id <> ?`
+  ).get(normalizedMobile, schoolCode, driverId);
+  if (phoneInUse) {
+    return res.status(409).json({ error: "A driver account already uses this mobile number." });
+  }
+
+  const duplicateId = await db.prepare(
+    "SELECT id FROM users WHERE username = ? AND school_code = ? AND id <> ?"
+  ).get(normalizedDriverId, schoolCode, driverId);
+  if (duplicateId) {
+    return res.status(409).json({ error: "This Driver ID is already in use." });
+  }
+
+  const passwordHash = bcrypt.hashSync(normalizedMobile, 10);
+  await db.prepare(
+    `UPDATE users
+     SET username = ?, password_hash = ?, full_name = ?, phone = ?
+     WHERE id = ? AND role = 'driver' AND school_code = ?`
+  ).run(normalizedDriverId, passwordHash, normalizedName, normalizedMobile, driverId, schoolCode);
+
+  res.json({ message: "Driver account updated." });
+});
+
 app.delete("/api/drivers/:id", requireAdmin, async (req, res) => {
   const driverId = Number(req.params.id);
   if (!Number.isSafeInteger(driverId) || driverId < 1) {
@@ -538,6 +1044,10 @@ app.delete("/api/drivers/:id", requireAdmin, async (req, res) => {
   if (!result.changes) {
     return res.status(404).json({ error: "Active driver was not found." });
   }
+  await db.prepare(
+    `UPDATE driver_locations SET is_sharing = 0, updated_at = ?
+     WHERE user_id = ? AND school_code = ?`
+  ).run(new Date().toISOString(), driverId, schoolCode);
   await db.prepare(
     `UPDATE login_sessions SET logged_out_at = ?
      WHERE user_id = ? AND logged_out_at IS NULL`
@@ -585,9 +1095,9 @@ async function createStudentAccount({ studentId, rollNumber, firstName, mobile, 
 
 app.get("/api/mentors", requireAdmin, async (req, res) => {
   const mentors = await db.prepare(
-    `SELECT teacher_mentors.id, teacher_mentors.class_number AS classNumber,
-            users.username AS teacherId, users.full_name AS teacherName,
-            COUNT(students.user_id) AS studentCount
+    `SELECT teacher_mentors.id, teacher_mentors.class_number AS "classNumber",
+            users.username AS "teacherId", users.full_name AS "teacherName",
+            COUNT(students.user_id) AS "studentCount"
      FROM teacher_mentors
      JOIN users ON users.id = teacher_mentors.teacher_user_id
      LEFT JOIN students
@@ -608,7 +1118,7 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => 
     return res.status(400).json({ error: "Choose a class from Class 1 to Class 10." });
   }
   const mentor = await db.prepare(
-    `SELECT users.username AS teacherId, users.full_name AS teacherName
+    `SELECT users.username AS "teacherId", users.full_name AS "teacherName"
      FROM teacher_mentors
      JOIN users ON users.id = teacher_mentors.teacher_user_id
      WHERE teacher_mentors.class_number = ? AND teacher_mentors.school_code = ?
@@ -618,8 +1128,8 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => 
     return res.status(404).json({ error: "Assign an active teacher to this class first." });
   }
   const students = await db.prepare(
-    `SELECT users.full_name AS firstName, students.student_id AS studentId,
-            students.roll_number AS rollNumber
+    `SELECT users.full_name AS "firstName", students.student_id AS "studentId",
+            students.roll_number AS "rollNumber"
      FROM students
      JOIN users ON users.id = students.user_id
      WHERE students.class_number = ? AND students.school_code = ?
@@ -731,90 +1241,49 @@ app.post("/api/mentor/login", async (req, res) => {
 
 app.get("/api/mentor/me", requireMentor, async (req, res) => {
   const teacher = await db.prepare(
-    `SELECT username AS teacherId, full_name AS fullName
+    `SELECT username AS "teacherId", full_name AS "fullName", subject,
+            class_teacher AS "classTeacher", phone, salary,
+            school_code AS "schoolCode"
      FROM users WHERE id = ? AND school_code = ? AND role = 'teacher'`
   ).get(req.session.user.id, schoolCode);
-  res.json({ teacher, today: getSchoolDate() });
+  const mentorClasses = await db.prepare(
+    `SELECT class_number AS "classNumber"
+     FROM teacher_mentors
+     WHERE teacher_user_id = ? AND school_code = ?
+     ORDER BY class_number`
+  ).all(req.session.user.id, schoolCode);
+  res.json({
+    teacher: {
+      ...teacher,
+      mentorClasses: mentorClasses.map((row) => row.classNumber)
+    },
+    today: getSchoolDate()
+  });
 });
 
 app.get("/api/mentor/attendance/my", requireMentor, async (req, res) => {
-  const month = req.query.month === undefined
-    ? getSchoolDate().slice(0, 7)
-    : req.query.month;
-  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-    return res.status(400).json({ error: "Choose a valid attendance month." });
-  }
-
-  const today = getSchoolDate();
-  const dates = getMonthDates(month);
-  const lastDate = dates.at(-1) || `${month}-00`;
-  const records = dates.length
-    ? await db.prepare(
-        `SELECT attendance_date AS date, check_in AS checkIn,
-                check_out AS checkOut, status
-         FROM attendance
-         WHERE user_id = ? AND attendance_date BETWEEN ? AND ?
-         ORDER BY attendance_date DESC`
-      ).all(req.session.user.id, `${month}-01`, lastDate)
-    : [];
-  const todayRecord = await db.prepare(
-    `SELECT attendance_date AS date, check_in AS checkIn,
-            check_out AS checkOut, status
-     FROM attendance
-     WHERE user_id = ? AND attendance_date = ?`
-  ).get(req.session.user.id, today) || null;
-
-  res.json({ today, todayRecord, records });
+  const result = await getStaffAttendanceHistory(req.session.user.id, req.query.month);
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  res.json(result.data);
 });
 
 app.post("/api/mentor/attendance/check-in", requireMentor, async (req, res) => {
-  const today = getSchoolDate();
-  const existing = await db.prepare(
-    `SELECT check_out AS checkOut FROM attendance
-     WHERE user_id = ? AND attendance_date = ?`
-  ).get(req.session.user.id, today);
-  if (existing) {
-    return res.status(409).json({
-      error: existing.checkOut
-        ? "Today's attendance has already been completed."
-        : "You have already checked in today."
-    });
-  }
-
-  const checkIn = new Date().toISOString();
-  await db.prepare(
-    `INSERT INTO attendance (user_id, attendance_date, check_in, status)
-     VALUES (?, ?, ?, 'Present')`
-  ).run(req.session.user.id, today, checkIn);
-  res.status(201).json({ message: "Check-in recorded.", checkIn });
+  const result = await performStaffCheckIn(req.session.user.id, req.body?.location, "Teacher");
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  res.status(result.status).json(result.data);
 });
 
 app.post("/api/mentor/attendance/check-out", requireMentor, async (req, res) => {
-  const today = getSchoolDate();
-  const existing = await db.prepare(
-    `SELECT check_out AS checkOut FROM attendance
-     WHERE user_id = ? AND attendance_date = ?`
-  ).get(req.session.user.id, today);
-  if (!existing) {
-    return res.status(409).json({ error: "Check in before checking out." });
-  }
-  if (existing.checkOut) {
-    return res.status(409).json({ error: "You have already checked out today." });
-  }
-
-  const checkOut = new Date().toISOString();
-  await db.prepare(
-    `UPDATE attendance SET check_out = ?
-     WHERE user_id = ? AND attendance_date = ? AND check_out IS NULL`
-  ).run(checkOut, req.session.user.id, today);
-  res.json({ message: "Check-out recorded.", checkOut });
+  const result = await performStaffCheckOut(req.session.user.id, req.body?.location, "Teacher");
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  res.status(result.status).json(result.data);
 });
 
 app.get("/api/mentor/leave-requests", requireMentor, async (req, res) => {
   const requests = await db.prepare(
-    `SELECT id, from_date AS fromDate, to_date AS toDate, reason, status,
-            md_status AS mdStatus, principal_status AS principalStatus,
-            created_at AS createdAt
+    `SELECT id, from_date AS "fromDate", to_date AS "toDate", reason, status,
+            md_status AS "mdStatus", principal_status AS "principalStatus",
+            created_at AS "createdAt"
      FROM leave_requests
      WHERE user_id = ? AND school_code = ?
      ORDER BY created_at DESC, id DESC`
@@ -846,45 +1315,121 @@ app.post("/api/mentor/leave-requests", requireMentor, async (req, res) => {
   });
 });
 
+function validateReferralPayload(body) {
+  const { name, mobileNumber, position, notes = "" } = body || {};
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
+    return { error: "Referred person's name is required." };
+  }
+  if (typeof mobileNumber !== "string" || !/^[6-9]\d{9}$/.test(mobileNumber.trim())) {
+    return { error: "Enter a valid 10-digit mobile number." };
+  }
+  if (typeof position !== "string" || !position.trim() || position.trim().length > 100) {
+    return { error: "Enter the referred person's class." };
+  }
+  if (typeof notes !== "string" || notes.length > 1000) {
+    return { error: "Referral details must be 1000 characters or fewer." };
+  }
+  return {
+    data: {
+      name: name.trim(),
+      mobileNumber: mobileNumber.trim(),
+      position: position.trim(),
+      notes: notes.trim()
+    }
+  };
+}
+
 app.get("/api/mentor/referrals", requireMentor, async (req, res) => {
   const referrals = await db.prepare(
-    `SELECT id, referred_name AS name, mobile_number AS mobileNumber,
-            position, notes, created_at AS createdAt
+    `SELECT id, referred_name AS name, mobile_number AS "mobileNumber",
+            position, notes, reward_amount AS "rewardAmount",
+            reward_status AS "rewardStatus", reward_notes AS "rewardNotes",
+            rewarded_at AS "rewardedAt", created_at AS "createdAt"
      FROM referrals
      WHERE created_by = ? AND school_code = ?
      ORDER BY created_at DESC, id DESC`
   ).all(req.session.user.id, schoolCode);
-  res.json({ referrals });
+  const summary = {
+    total: referrals.length,
+    rewardedCount: referrals.filter((item) => ["approved", "paid"].includes(item.rewardStatus)).length,
+    totalRewardAmount: referrals
+      .filter((item) => ["approved", "paid"].includes(item.rewardStatus))
+      .reduce((sum, item) => sum + Number(item.rewardAmount || 0), 0)
+  };
+  res.json({ referrals, summary });
 });
 
 app.post("/api/mentor/referrals", requireMentor, async (req, res) => {
-  const { name, mobileNumber, position, notes = "" } = req.body || {};
-  if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
-    return res.status(400).json({ error: "Referred person's name is required." });
+  const parsed = validateReferralPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
   }
-  if (typeof mobileNumber !== "string" || !/^[6-9]\d{9}$/.test(mobileNumber)) {
-    return res.status(400).json({ error: "Enter a valid 10-digit mobile number." });
-  }
-  if (typeof position !== "string" || !position.trim() || position.trim().length > 100) {
-    return res.status(400).json({ error: "Enter the referred person's position." });
-  }
-  if (typeof notes !== "string" || notes.length > 1000) {
-    return res.status(400).json({ error: "Referral details must be 1000 characters or fewer." });
-  }
+  const { name, mobileNumber, position, notes } = parsed.data;
   const result = await db.prepare(
     `INSERT INTO referrals
        (created_by, school_code, referred_name, mobile_number, position, notes)
      VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(req.session.user.id, schoolCode, name.trim(), mobileNumber, position.trim(), notes.trim());
+  ).run(req.session.user.id, schoolCode, name, mobileNumber, position, notes);
   res.status(201).json({ message: "Referral submitted.", id: Number(result.lastInsertRowid) });
+});
+
+app.put("/api/mentor/referrals/:id", requireMentor, async (req, res) => {
+  const referralId = Number(req.params.id);
+  if (!Number.isSafeInteger(referralId) || referralId < 1) {
+    return res.status(400).json({ error: "Choose a valid referral." });
+  }
+  const existing = await db.prepare(
+    `SELECT id, reward_status AS "rewardStatus"
+     FROM referrals
+     WHERE id = ? AND created_by = ? AND school_code = ?`
+  ).get(referralId, req.session.user.id, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Referral was not found." });
+  }
+  if (existing.rewardStatus !== "pending") {
+    return res.status(409).json({ error: "Reviewed referrals cannot be edited." });
+  }
+  const parsed = validateReferralPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
+  }
+  const { name, mobileNumber, position, notes } = parsed.data;
+  await db.prepare(
+    `UPDATE referrals
+     SET referred_name = ?, mobile_number = ?, position = ?, notes = ?
+     WHERE id = ? AND created_by = ? AND school_code = ?`
+  ).run(name, mobileNumber, position, notes, referralId, req.session.user.id, schoolCode);
+  res.json({ message: "Referral updated." });
+});
+
+app.delete("/api/mentor/referrals/:id", requireMentor, async (req, res) => {
+  const referralId = Number(req.params.id);
+  if (!Number.isSafeInteger(referralId) || referralId < 1) {
+    return res.status(400).json({ error: "Choose a valid referral." });
+  }
+  const existing = await db.prepare(
+    `SELECT id, reward_status AS "rewardStatus"
+     FROM referrals
+     WHERE id = ? AND created_by = ? AND school_code = ?`
+  ).get(referralId, req.session.user.id, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Referral was not found." });
+  }
+  if (existing.rewardStatus !== "pending") {
+    return res.status(409).json({ error: "Reviewed referrals cannot be deleted." });
+  }
+  await db.prepare(
+    "DELETE FROM referrals WHERE id = ? AND created_by = ? AND school_code = ?"
+  ).run(referralId, req.session.user.id, schoolCode);
+  res.json({ message: "Referral deleted." });
 });
 
 app.get("/api/mentor/resignations", requireMentor, async (req, res) => {
   const resignations = await db.prepare(
-    `SELECT id, notice_date AS noticeDate, last_working_date AS lastWorkingDate,
-            reason, notice_period_days AS noticePeriodDays, status,
-            md_status AS mdStatus, principal_status AS principalStatus,
-            created_at AS createdAt
+    `SELECT id, notice_date AS "noticeDate", last_working_date AS "lastWorkingDate",
+            reason, notice_period_days AS "noticePeriodDays", status,
+            md_status AS "mdStatus", principal_status AS "principalStatus",
+            created_at AS "createdAt"
      FROM resignation_requests
      WHERE user_id = ? AND school_code = ?
      ORDER BY created_at DESC, id DESC`
@@ -892,13 +1437,13 @@ app.get("/api/mentor/resignations", requireMentor, async (req, res) => {
   res.json({ resignations, today: getSchoolDate() });
 });
 
-app.post("/api/mentor/resignations", requireMentor, async (req, res) => {
-  const { lastWorkingDate, reason } = req.body || {};
+function validateResignationPayload(body) {
+  const { lastWorkingDate, reason } = body || {};
   if (!isValidDate(lastWorkingDate)) {
-    return res.status(400).json({ error: "Choose a valid last working date." });
+    return { error: "Choose a valid last working date." };
   }
   if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 1000) {
-    return res.status(400).json({ error: "Enter a resignation reason (1000 characters or fewer)." });
+    return { error: "Enter a resignation reason (1000 characters or fewer)." };
   }
   const noticeDate = getSchoolDate();
   const noticePeriodDays = Math.floor(
@@ -906,8 +1451,24 @@ app.post("/api/mentor/resignations", requireMentor, async (req, res) => {
       86400000
   );
   if (noticePeriodDays < 30) {
-    return res.status(400).json({ error: "Resignation requires at least 30 days' notice." });
+    return { error: "Resignation requires at least 30 days' notice." };
   }
+  return {
+    data: {
+      noticeDate,
+      lastWorkingDate,
+      reason: reason.trim(),
+      noticePeriodDays
+    }
+  };
+}
+
+app.post("/api/mentor/resignations", requireMentor, async (req, res) => {
+  const parsed = validateResignationPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
+  }
+  const { noticeDate, lastWorkingDate, reason, noticePeriodDays } = parsed.data;
   const result = await db.prepare(
     `INSERT INTO resignation_requests
        (user_id, school_code, notice_date, last_working_date, reason,
@@ -918,7 +1479,7 @@ app.post("/api/mentor/resignations", requireMentor, async (req, res) => {
     schoolCode,
     noticeDate,
     lastWorkingDate,
-    reason.trim(),
+    reason,
     noticePeriodDays
   );
   res.status(201).json({
@@ -928,14 +1489,79 @@ app.post("/api/mentor/resignations", requireMentor, async (req, res) => {
   });
 });
 
+app.put("/api/mentor/resignations/:id", requireMentor, async (req, res) => {
+  const resignationId = Number(req.params.id);
+  if (!Number.isSafeInteger(resignationId) || resignationId < 1) {
+    return res.status(400).json({ error: "Choose a valid resignation request." });
+  }
+  const existing = await db.prepare(
+    `SELECT id, status, md_status AS "mdStatus", principal_status AS "principalStatus"
+     FROM resignation_requests
+     WHERE id = ? AND user_id = ? AND school_code = ?`
+  ).get(resignationId, req.session.user.id, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Resignation request was not found." });
+  }
+  if (existing.status !== "pending_md" || existing.mdStatus || existing.principalStatus) {
+    return res.status(409).json({ error: "Reviewed resignation requests cannot be edited." });
+  }
+  const parsed = validateResignationPayload(req.body);
+  if (parsed.error) {
+    return res.status(400).json({ error: parsed.error });
+  }
+  const { lastWorkingDate, reason, noticePeriodDays } = parsed.data;
+  await db.prepare(
+    `UPDATE resignation_requests
+     SET last_working_date = ?, reason = ?, notice_period_days = ?
+     WHERE id = ? AND user_id = ? AND school_code = ?`
+  ).run(lastWorkingDate, reason, noticePeriodDays, resignationId, req.session.user.id, schoolCode);
+  res.json({ message: "Resignation request updated." });
+});
+
+app.delete("/api/mentor/resignations/:id", requireMentor, async (req, res) => {
+  const resignationId = Number(req.params.id);
+  if (!Number.isSafeInteger(resignationId) || resignationId < 1) {
+    return res.status(400).json({ error: "Choose a valid resignation request." });
+  }
+  const existing = await db.prepare(
+    `SELECT id, status, md_status AS "mdStatus", principal_status AS "principalStatus"
+     FROM resignation_requests
+     WHERE id = ? AND user_id = ? AND school_code = ?`
+  ).get(resignationId, req.session.user.id, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Resignation request was not found." });
+  }
+  if (existing.status !== "pending_md" || existing.mdStatus || existing.principalStatus) {
+    return res.status(409).json({ error: "Reviewed resignation requests cannot be deleted." });
+  }
+  await db.prepare(
+    "DELETE FROM resignation_requests WHERE id = ? AND user_id = ? AND school_code = ?"
+  ).run(resignationId, req.session.user.id, schoolCode);
+  res.json({ message: "Resignation request deleted." });
+});
+
 app.post("/api/mentor/logout", requireMentor, async (req, res, next) => {
   await endPortalSession(req, res, next, "connect.sid");
 });
 
+async function getSchoolNotices(audiences = ["all"]) {
+  const placeholders = audiences.map(() => "?").join(",");
+  return await db.prepare(
+    `SELECT id, title, message, audience, created_at AS "createdAt"
+     FROM notices
+     WHERE school_code = ? AND audience IN (${placeholders})
+     ORDER BY created_at DESC, id DESC`
+  ).all(schoolCode, ...audiences);
+}
+
+app.get("/api/mentor/notices", requireMentor, async (req, res) => {
+  res.json({ notices: await getSchoolNotices(["all", "teachers"]) });
+});
+
 app.get("/api/mentor/classes", requireMentor, async (req, res) => {
   const classes = await db.prepare(
-    `SELECT teacher_mentors.class_number AS classNumber,
-            COUNT(students.user_id) AS studentCount
+    `SELECT teacher_mentors.class_number AS "classNumber",
+            COUNT(students.user_id) AS "studentCount"
      FROM teacher_mentors
      LEFT JOIN students
        ON students.class_number = teacher_mentors.class_number
@@ -1041,9 +1667,9 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, 
 
   const today = getSchoolDate();
   const students = await db.prepare(
-    `SELECT users.id AS userId, users.full_name AS firstName, users.phone AS mobile,
-            students.student_id AS studentId, students.roll_number AS rollNumber,
-            student_attendance.status AS attendanceStatus
+    `SELECT users.id AS "userId", users.full_name AS "firstName", users.phone AS mobile,
+            students.student_id AS "studentId", students.roll_number AS "rollNumber",
+            student_attendance.status AS "attendanceStatus"
      FROM students
      JOIN users ON users.id = students.user_id
      LEFT JOIN student_attendance
@@ -1160,10 +1786,19 @@ app.post("/api/student/login", async (req, res) => {
 
 app.get("/api/student/me", requireStudent, async (req, res) => {
   const student = await db.prepare(
-    `SELECT users.full_name AS firstName, students.student_id AS studentId,
-            students.roll_number AS rollNumber, students.class_number AS classNumber
+    `SELECT users.full_name AS "firstName", users.phone,
+            students.student_id AS "studentId", students.roll_number AS "rollNumber",
+            students.class_number AS "classNumber", students.school_code AS "schoolCode",
+            students.created_at AS "createdAt",
+            mentor_user.full_name AS "mentorName"
      FROM students
      JOIN users ON users.id = students.user_id
+     LEFT JOIN teacher_mentors
+       ON teacher_mentors.class_number = students.class_number
+       AND teacher_mentors.school_code = students.school_code
+     LEFT JOIN users AS mentor_user
+       ON mentor_user.id = teacher_mentors.teacher_user_id
+       AND mentor_user.is_active = 1
      WHERE students.user_id = ? AND students.school_code = ?`
   ).get(req.session.user.id, schoolCode);
   if (!student) {
@@ -1206,28 +1841,209 @@ app.get("/api/student/attendance", requireStudent, async (req, res) => {
   });
 });
 
+app.get("/api/student/notices", requireStudent, async (req, res) => {
+  res.json({ notices: await getSchoolNotices(["all"]) });
+});
+
 app.get("/api/driver/me", requireDriver, async (req, res) => {
   res.json({ driver: req.session.user });
 });
 
 app.get("/api/driver/notices", requireDriver, async (req, res) => {
-  const notices = await db.prepare(
-    `SELECT id, title, message, created_at AS createdAt
-     FROM notices
-     WHERE school_code = ? AND audience = 'all'
-     ORDER BY created_at DESC, id DESC`
-  ).all(schoolCode);
-  res.json({ notices });
+  res.json({ notices: await getSchoolNotices(["all"]) });
+});
+
+app.get("/api/driver/attendance/my", requireDriver, async (req, res) => {
+  const result = await getStaffAttendanceHistory(req.session.user.id, req.query.month);
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  res.json(result.data);
+});
+
+app.post("/api/driver/attendance/check-in", requireDriver, async (req, res) => {
+  const result = await performStaffCheckIn(req.session.user.id, req.body?.location, "Driver");
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  res.status(result.status).json(result.data);
+});
+
+app.post("/api/driver/attendance/check-out", requireDriver, async (req, res) => {
+  const result = await performStaffCheckOut(req.session.user.id, req.body?.location, "Driver");
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  res.status(result.status).json(result.data);
+});
+
+app.get("/api/driver/location", requireDriver, async (req, res) => {
+  const [location, assignedRoute, warnings] = await Promise.all([
+    db.prepare(
+      `SELECT latitude, longitude, accuracy_meters AS "accuracyMeters",
+              route_note AS "routeNote", route_status AS "routeStatus",
+              deviation_meters AS "deviationMeters", is_sharing AS "isSharing",
+              updated_at AS "updatedAt"
+       FROM driver_locations
+       WHERE user_id = ? AND school_code = ?`
+    ).get(req.session.user.id, schoolCode),
+    getDriverAssignedRoute(req.session.user.id),
+    db.prepare(
+      `SELECT id, route_name AS "routeName", latitude, longitude,
+              deviation_meters AS "deviationMeters", tolerance_meters AS "toleranceMeters",
+              message, acknowledged, created_at AS "createdAt"
+       FROM driver_route_warnings
+       WHERE user_id = ? AND school_code = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT 20`
+    ).all(req.session.user.id, schoolCode)
+  ]);
+  res.json({ location: location || null, assignedRoute, warnings });
+});
+
+app.post("/api/driver/location", requireDriver, async (req, res) => {
+  const { latitude, longitude, accuracy, routeNote = "" } = req.body || {};
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  const acc = accuracy === null || accuracy === undefined || accuracy === "" ? null : Number(accuracy);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    return res.status(400).json({ error: "Enter valid GPS latitude and longitude coordinates." });
+  }
+  if (acc !== null && (!Number.isFinite(acc) || acc < 0)) {
+    return res.status(400).json({ error: "GPS accuracy must be non-negative." });
+  }
+  if (typeof routeNote !== "string" || routeNote.trim().length > 100) {
+    return res.status(400).json({ error: "Route note must be 100 characters or fewer." });
+  }
+  const updatedAt = new Date().toISOString();
+  const normalizedRouteNote = routeNote.trim();
+  const [previousLocation, assignedRoute] = await Promise.all([
+    db.prepare(
+      `SELECT route_status AS "routeStatus" FROM driver_locations
+       WHERE user_id = ? AND school_code = ?`
+    ).get(req.session.user.id, schoolCode),
+    getDriverAssignedRoute(req.session.user.id)
+  ]);
+
+  let routeStatus = "unassigned";
+  let deviationMeters = null;
+  let warningAdded = false;
+  let warningMessage = "";
+
+  if (assignedRoute && assignedRoute.waypoints.length) {
+    const rawDistance = distanceToRouteMeters(lat, lng, assignedRoute.waypoints);
+    deviationMeters = rawDistance === null ? null : Math.round(rawDistance);
+    if (deviationMeters !== null && deviationMeters > assignedRoute.toleranceMeters) {
+      routeStatus = "off_route";
+      warningMessage = `Off route! You are ${formatDistanceLabel(deviationMeters)} away from ${assignedRoute.routeName} (allowed: ${assignedRoute.toleranceMeters} m).`;
+      const lastWarning = await db.prepare(
+        `SELECT created_at AS "createdAt" FROM driver_route_warnings
+         WHERE user_id = ? AND school_code = ?
+         ORDER BY created_at DESC, id DESC LIMIT 1`
+      ).get(req.session.user.id, schoolCode);
+      const lastWarningTime = lastWarning ? Date.parse(lastWarning.createdAt) : 0;
+      const cooldownElapsed = !Number.isFinite(lastWarningTime) || Date.now() - lastWarningTime >= 120000;
+      if (previousLocation?.routeStatus !== "off_route" || cooldownElapsed) {
+        await db.prepare(
+          `INSERT INTO driver_route_warnings
+             (user_id, school_code, route_name, latitude, longitude,
+              deviation_meters, tolerance_meters, message, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          req.session.user.id,
+          schoolCode,
+          assignedRoute.routeName,
+          lat,
+          lng,
+          deviationMeters,
+          assignedRoute.toleranceMeters,
+          warningMessage,
+          updatedAt
+        );
+        warningAdded = true;
+      }
+    } else {
+      routeStatus = "on_route";
+    }
+  }
+
+  await db.prepare(
+    `INSERT INTO driver_locations
+       (user_id, school_code, latitude, longitude, accuracy_meters, route_note,
+        route_status, deviation_meters, is_sharing, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+     ON CONFLICT (user_id) DO UPDATE SET
+       school_code = EXCLUDED.school_code,
+       latitude = EXCLUDED.latitude,
+       longitude = EXCLUDED.longitude,
+       accuracy_meters = EXCLUDED.accuracy_meters,
+       route_note = EXCLUDED.route_note,
+       route_status = EXCLUDED.route_status,
+       deviation_meters = EXCLUDED.deviation_meters,
+       is_sharing = 1,
+       updated_at = EXCLUDED.updated_at`
+  ).run(
+    req.session.user.id,
+    schoolCode,
+    lat,
+    lng,
+    acc,
+    normalizedRouteNote,
+    routeStatus,
+    deviationMeters,
+    updatedAt
+  );
+
+  const warnings = await db.prepare(
+    `SELECT id, route_name AS "routeName", latitude, longitude,
+            deviation_meters AS "deviationMeters", tolerance_meters AS "toleranceMeters",
+            message, acknowledged, created_at AS "createdAt"
+     FROM driver_route_warnings
+     WHERE user_id = ? AND school_code = ?
+     ORDER BY created_at DESC, id DESC
+     LIMIT 20`
+  ).all(req.session.user.id, schoolCode);
+
+  res.json({
+    message: routeStatus === "off_route" ? warningMessage : "Live location updated.",
+    location: {
+      latitude: lat,
+      longitude: lng,
+      accuracyMeters: acc,
+      routeNote: normalizedRouteNote,
+      routeStatus,
+      deviationMeters,
+      isSharing: 1,
+      updatedAt
+    },
+    assignedRoute,
+    routeEvaluation: {
+      routeStatus,
+      deviationMeters,
+      toleranceMeters: assignedRoute?.toleranceMeters ?? null,
+      routeName: assignedRoute?.routeName ?? null,
+      warningAdded,
+      warningMessage
+    },
+    warnings
+  });
+});
+
+app.post("/api/driver/location/stop", requireDriver, async (req, res) => {
+  const updatedAt = new Date().toISOString();
+  await db.prepare(
+    `UPDATE driver_locations SET is_sharing = 0, updated_at = ?
+     WHERE user_id = ? AND school_code = ?`
+  ).run(updatedAt, req.session.user.id, schoolCode);
+  res.json({ message: "Live location sharing stopped." });
 });
 
 app.post("/api/driver/logout", requireDriver, async (req, res, next) => {
+  await db.prepare(
+    `UPDATE driver_locations SET is_sharing = 0, updated_at = ?
+     WHERE user_id = ? AND school_code = ?`
+  ).run(new Date().toISOString(), req.session.user.id, schoolCode);
   await endPortalSession(req, res, next, "connect.sid");
 });
 
 app.get("/api/teacher-attendance/active", requireAdmin, async (req, res) => {
   const sessions = await db.prepare(
-    `SELECT attendance.id, users.username AS teacherId,
-            users.full_name AS teacherName, attendance.check_in AS checkIn
+    `SELECT attendance.id, users.username AS "teacherId",
+            users.full_name AS "teacherName", attendance.check_in AS "checkIn"
      FROM attendance
      JOIN users ON users.id = attendance.user_id
      WHERE attendance.attendance_date = ? AND attendance.check_out IS NULL
@@ -1254,7 +2070,7 @@ app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
 
   const today = getSchoolDate();
   const existingAttendance = await db.prepare(
-    "SELECT id, check_out AS checkOut FROM attendance WHERE user_id = ? AND attendance_date = ?"
+    'SELECT id, check_out AS "checkOut" FROM attendance WHERE user_id = ? AND attendance_date = ?'
   ).get(teacher.id, today);
   if (existingAttendance) {
     return res.status(409).json({
@@ -1297,7 +2113,7 @@ app.get("/api/teacher-attendance/my", requireAdmin, async (req, res) => {
   }
 
   const teacher = await db.prepare(
-    `SELECT id, username, full_name AS fullName
+    `SELECT id, username, full_name AS "fullName"
      FROM users WHERE id = ? AND role = 'teacher' AND school_code = ?`
   ).get(teacherId, schoolCode);
   if (!teacher) {
@@ -1309,8 +2125,8 @@ app.get("/api/teacher-attendance/my", requireAdmin, async (req, res) => {
   const lastDate = dates.at(-1) || `${month}-00`;
   const attendance = dates.length
     ? await db.prepare(
-        `SELECT attendance_date AS date, check_in AS loginTime,
-                check_out AS logoutTime
+        `SELECT attendance_date AS date, check_in AS "loginTime",
+                check_out AS "logoutTime"
          FROM attendance
          WHERE user_id = ? AND attendance_date BETWEEN ? AND ?`
       ).all(teacher.id, firstDate, lastDate)
@@ -1361,9 +2177,9 @@ app.get("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) => 
   }
 
   const requests = await db.prepare(
-    `SELECT id, from_date AS fromDate, to_date AS toDate, reason, status,
-            md_status AS mdStatus, principal_status AS principalStatus,
-            created_at AS createdAt
+    `SELECT id, from_date AS "fromDate", to_date AS "toDate", reason, status,
+            md_status AS "mdStatus", principal_status AS "principalStatus",
+            created_at AS "createdAt"
      FROM leave_requests
      WHERE user_id = ? AND school_code = ?
      ORDER BY created_at DESC, id DESC`
@@ -1408,8 +2224,8 @@ app.get("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
   if (!teacher) return res.json({ teacher: null, referrals: [] });
 
   const referrals = await db.prepare(
-    `SELECT id, referred_name AS name, mobile_number AS mobileNumber,
-            position, notes, created_at AS createdAt
+    `SELECT id, referred_name AS name, mobile_number AS "mobileNumber",
+            position, notes, created_at AS "createdAt"
      FROM referrals
      WHERE created_by = ? AND school_code = ?
      ORDER BY created_at DESC, id DESC`
@@ -1432,7 +2248,7 @@ app.post("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
     return res.status(400).json({ error: "Valid 10-digit mobile number enter karein." });
   }
   if (typeof position !== "string" || !position.trim() || position.trim().length > 100) {
-    return res.status(400).json({ error: "Referred person ki position likhein." });
+    return res.status(400).json({ error: "Referred person ki class likhein." });
   }
   if (typeof notes !== "string" || notes.length > 1000) {
     return res.status(400).json({ error: "Referral details 1000 characters se kam honi chahiye." });
@@ -1457,10 +2273,10 @@ app.get("/api/teacher-portal/resignations", requireAdmin, async (req, res) => {
   }
 
   const resignations = await db.prepare(
-    `SELECT id, notice_date AS noticeDate, last_working_date AS lastWorkingDate,
-            reason, notice_period_days AS noticePeriodDays, status,
-            md_status AS mdStatus, principal_status AS principalStatus,
-            created_at AS createdAt
+    `SELECT id, notice_date AS "noticeDate", last_working_date AS "lastWorkingDate",
+            reason, notice_period_days AS "noticePeriodDays", status,
+            md_status AS "mdStatus", principal_status AS "principalStatus",
+            created_at AS "createdAt"
      FROM resignation_requests
      WHERE user_id = ? AND school_code = ?
      ORDER BY created_at DESC, id DESC`
@@ -1520,7 +2336,7 @@ app.post("/api/teacher-attendance/:id/logout", requireAdmin, async (req, res) =>
   }
 
   const record = await db.prepare(
-    `SELECT attendance.id, attendance.check_out AS checkOut
+    `SELECT attendance.id, attendance.check_out AS "checkOut"
      FROM attendance
      JOIN users ON users.id = attendance.user_id
      WHERE attendance.id = ? AND attendance.attendance_date = ?
@@ -1550,7 +2366,7 @@ app.get("/api/attendance/report", requireAdmin, async (req, res) => {
   }
 
   const teachers = await db.prepare(
-    `SELECT id, username, full_name AS fullName
+    `SELECT id, username, full_name AS "fullName"
      FROM users
      WHERE role = 'teacher' AND school_code = ? AND is_active = 1
        ${teacherId === "all" ? "" : "AND id = ?"}
@@ -1566,8 +2382,8 @@ app.get("/api/attendance/report", requireAdmin, async (req, res) => {
   const lastDate = dates.at(-1) || `${month}-00`;
   const attendance = dates.length && teachers.length
     ? await db.prepare(
-        `SELECT user_id AS userId, attendance_date AS date,
-                check_in AS loginTime, check_out AS logoutTime
+        `SELECT user_id AS "userId", attendance_date AS date,
+                check_in AS "loginTime", check_out AS "logoutTime"
          FROM attendance
          WHERE attendance_date BETWEEN ? AND ?
            AND user_id IN (${teachers.map(() => "?").join(",")})`
@@ -1640,10 +2456,167 @@ app.get("/api/attendance/report", requireAdmin, async (req, res) => {
   });
 });
 
+app.get("/api/referrals", requireAdmin, async (req, res) => {
+  const referrals = await db.prepare(
+    `SELECT referrals.id, referrals.referred_name AS name,
+            referrals.mobile_number AS "mobileNumber", referrals.position,
+            referrals.notes, referrals.reward_amount AS "rewardAmount",
+            referrals.reward_status AS "rewardStatus",
+            referrals.reward_notes AS "rewardNotes",
+            referrals.rewarded_at AS "rewardedAt",
+            referrals.created_at AS "createdAt",
+            users.username AS "teacherId", users.full_name AS "teacherName"
+     FROM referrals
+     JOIN users ON users.id = referrals.created_by
+     WHERE referrals.school_code = ?
+     ORDER BY referrals.created_at DESC, referrals.id DESC`
+  ).all(schoolCode);
+  const summary = {
+    total: referrals.length,
+    pending: referrals.filter((item) => item.rewardStatus === "pending").length,
+    totalRewardAmount: referrals
+      .filter((item) => ["approved", "paid"].includes(item.rewardStatus))
+      .reduce((sum, item) => sum + Number(item.rewardAmount || 0), 0)
+  };
+  res.json({ referrals, summary });
+});
+
+app.put("/api/referrals/:id/reward", requireAdmin, async (req, res) => {
+  const referralId = Number(req.params.id);
+  if (!Number.isSafeInteger(referralId) || referralId < 1) {
+    return res.status(400).json({ error: "Choose a valid referral." });
+  }
+  const existing = await db.prepare(
+    "SELECT id FROM referrals WHERE id = ? AND school_code = ?"
+  ).get(referralId, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Referral was not found." });
+  }
+
+  const { rewardStatus, rewardAmount, rewardNotes = "" } = req.body || {};
+  if (!["pending", "approved", "paid", "rejected"].includes(rewardStatus)) {
+    return res.status(400).json({ error: "Choose a valid referral status." });
+  }
+  const parsedAmount = Number(rewardAmount ?? 0);
+  if (!Number.isSafeInteger(parsedAmount) || parsedAmount < 0) {
+    return res.status(400).json({ error: "Enter a valid non-negative reward amount." });
+  }
+  if (typeof rewardNotes !== "string" || rewardNotes.length > 500) {
+    return res.status(400).json({ error: "Reward notes must be 500 characters or fewer." });
+  }
+  const finalAmount = rewardStatus === "rejected" ? 0 : parsedAmount;
+  await db.prepare(
+    `UPDATE referrals
+     SET reward_status = ?, reward_amount = ?, reward_notes = ?,
+         rewarded_by = ?, rewarded_at = ?
+     WHERE id = ? AND school_code = ?`
+  ).run(
+    rewardStatus,
+    finalAmount,
+    rewardNotes.trim(),
+    req.session.user.id,
+    new Date().toISOString(),
+    referralId,
+    schoolCode
+  );
+  res.json({ message: "Referral reward updated." });
+});
+
+app.get("/api/resignations", requireAdmin, async (req, res) => {
+  const resignations = await db.prepare(
+    `SELECT resignation_requests.id,
+            resignation_requests.notice_date AS "noticeDate",
+            resignation_requests.last_working_date AS "lastWorkingDate",
+            resignation_requests.reason,
+            resignation_requests.notice_period_days AS "noticePeriodDays",
+            resignation_requests.status,
+            resignation_requests.md_status AS "mdStatus",
+            resignation_requests.principal_status AS "principalStatus",
+            resignation_requests.created_at AS "createdAt",
+            users.username AS "teacherId",
+            users.full_name AS "teacherName"
+     FROM resignation_requests
+     JOIN users ON users.id = resignation_requests.user_id
+     WHERE resignation_requests.school_code = ?
+     ORDER BY resignation_requests.created_at DESC, resignation_requests.id DESC`
+  ).all(schoolCode);
+  const summary = {
+    total: resignations.length,
+    pending: resignations.filter((item) => item.status.startsWith("pending_")).length,
+    approved: resignations.filter((item) => item.status === "approved").length
+  };
+  res.json({ resignations, summary });
+});
+
+app.put("/api/resignations/:id/review", requireAdmin, async (req, res) => {
+  const resignationId = Number(req.params.id);
+  if (!Number.isSafeInteger(resignationId) || resignationId < 1) {
+    return res.status(400).json({ error: "Choose a valid resignation request." });
+  }
+  const existing = await db.prepare(
+    "SELECT id FROM resignation_requests WHERE id = ? AND school_code = ?"
+  ).get(resignationId, schoolCode);
+  if (!existing) {
+    return res.status(404).json({ error: "Resignation request was not found." });
+  }
+
+  const { status } = req.body || {};
+  if (!["pending_md", "pending_principal", "approved", "rejected"].includes(status)) {
+    return res.status(400).json({ error: "Choose a valid resignation status." });
+  }
+
+  const now = new Date().toISOString();
+  const adminId = req.session.user.id;
+  let mdStatus = null;
+  let mdBy = null;
+  let mdAt = null;
+  let principalStatus = null;
+  let principalBy = null;
+  let principalAt = null;
+
+  if (status === "pending_principal") {
+    mdStatus = "approved";
+    mdBy = adminId;
+    mdAt = now;
+  } else if (status === "approved") {
+    mdStatus = "approved";
+    mdBy = adminId;
+    mdAt = now;
+    principalStatus = "approved";
+    principalBy = adminId;
+    principalAt = now;
+  } else if (status === "rejected") {
+    mdStatus = "rejected";
+    mdBy = adminId;
+    mdAt = now;
+    principalStatus = "rejected";
+    principalBy = adminId;
+    principalAt = now;
+  }
+
+  await db.prepare(
+    `UPDATE resignation_requests
+     SET status = ?, md_status = ?, md_by = ?, md_at = ?,
+         principal_status = ?, principal_by = ?, principal_at = ?
+     WHERE id = ? AND school_code = ?`
+  ).run(
+    status,
+    mdStatus,
+    mdBy,
+    mdAt,
+    principalStatus,
+    principalBy,
+    principalAt,
+    resignationId,
+    schoolCode
+  );
+  res.json({ message: "Resignation status updated." });
+});
+
 app.get("/api/notices", requireAdmin, async (req, res) => {
   const notices = await db.prepare(
     `SELECT notices.id, notices.title, notices.message,
-            notices.created_at AS createdAt
+            notices.created_at AS "createdAt"
      FROM notices
      WHERE notices.school_code = ?
      ORDER BY notices.created_at DESC, notices.id DESC`
@@ -1685,16 +2658,143 @@ app.delete("/api/notices/:id", requireAdmin, async (req, res) => {
   res.json({ message: "Notice deleted." });
 });
 
-app.get("/student", async (req, res) => {
-  res.sendFile(path.join(__dirname, "..", "frontend", "student.html"));
+function getDashboardPathForRole(role) {
+  return {
+    admin: "/owner/dashboard",
+    teacher: "/teacher/dashboard",
+    student: "/student/dashboard",
+    driver: "/driver/dashboard"
+  }[role] || "/";
+}
+
+function getLoginPathForRole(role) {
+  return {
+    admin: "/owner",
+    teacher: "/teacher",
+    student: "/student",
+    driver: "/driver"
+  }[role] || "/";
+}
+
+async function isSessionActiveForRole(user, expectedRole) {
+  if (!user || user.role !== expectedRole || user.schoolCode !== schoolCode) {
+    return false;
+  }
+  if (expectedRole === "student") {
+    const activeStudent = await db.prepare(
+      `SELECT users.id FROM users
+       JOIN students ON students.user_id = users.id
+       WHERE users.id = ? AND users.role = 'student'
+         AND users.school_code = ? AND users.is_active = 1`
+    ).get(user.id, schoolCode);
+    return Boolean(activeStudent);
+  }
+  const activeUser = await db.prepare(
+    `SELECT id FROM users
+     WHERE id = ? AND role = ? AND school_code = ? AND is_active = 1`
+  ).get(user.id, expectedRole, schoolCode);
+  return Boolean(activeUser);
+}
+
+function renderForbiddenPage(currentRole) {
+  const safeDashboard = getDashboardPathForRole(currentRole);
+  const roleLabel = currentRole === "admin" ? "Owner" : currentRole;
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Access Denied | Glorious High-Tech School</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="login-view">
+      <section class="login-card" style="text-align:center;">
+        <h1>Access Denied</h1>
+        <p class="muted">You are signed in as <strong>${roleLabel}</strong> and do not have permission to open this dashboard.</p>
+        <a class="button button-primary" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;" href="${safeDashboard}">Go to my dashboard</a>
+      </section>
+    </main>
+  </body>
+</html>`;
+}
+
+function requireRolePage(expectedRole) {
+  return async (req, res, next) => {
+    const user = req.session?.user;
+    if (!user) {
+      return res.redirect(getLoginPathForRole(expectedRole));
+    }
+    if (user.role !== expectedRole) {
+      return res.status(403).send(renderForbiddenPage(user.role));
+    }
+    const active = await isSessionActiveForRole(user, expectedRole);
+    if (!active) {
+      return req.session.destroy(() => {
+        res.clearCookie("connect.sid");
+        res.redirect(getLoginPathForRole(expectedRole));
+      });
+    }
+    next();
+  };
+}
+
+app.get("/owner", async (req, res) => {
+  if (await isSessionActiveForRole(req.session?.user, "admin")) {
+    return res.redirect("/owner/dashboard");
+  }
+  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
 });
 
-app.get("/mentor", async (req, res) => {
-  res.sendFile(path.join(__dirname, "..", "frontend", "mentor.html"));
+app.get("/teacher", async (req, res) => {
+  if (await isSessionActiveForRole(req.session?.user, "teacher")) {
+    return res.redirect("/teacher/dashboard");
+  }
+  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+});
+
+app.get("/student", async (req, res) => {
+  if (req.query.embed === "1") {
+    return requireRolePage("student")(req, res, () => {
+      res.sendFile(path.join(__dirname, "..", "frontend", "student.html"));
+    });
+  }
+  if (await isSessionActiveForRole(req.session?.user, "student")) {
+    return res.redirect("/student/dashboard");
+  }
+  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
 });
 
 app.get("/driver", async (req, res) => {
+  if (req.query.embed === "1") {
+    return requireRolePage("driver")(req, res, () => {
+      res.sendFile(path.join(__dirname, "..", "frontend", "driver.html"));
+    });
+  }
+  if (await isSessionActiveForRole(req.session?.user, "driver")) {
+    return res.redirect("/driver/dashboard");
+  }
+  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+});
+
+app.get("/owner/dashboard", requireRolePage("admin"), async (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+});
+
+app.get(["/teacher/dashboard", "/mentor", "/portal/mentor", "/mentor.html"], requireRolePage("teacher"), async (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "frontend", "mentor.html"));
+});
+
+app.get(["/student/dashboard", "/portal/student", "/student.html"], requireRolePage("student"), async (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "frontend", "student.html"));
+});
+
+app.get(["/driver/dashboard", "/portal/driver", "/driver.html"], requireRolePage("driver"), async (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "driver.html"));
+});
+
+app.get("/index.html", async (req, res) => {
+  res.redirect("/");
 });
 
 app.use(express.static(path.join(__dirname, "..", "frontend")));

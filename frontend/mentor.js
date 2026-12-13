@@ -8,6 +8,11 @@ const mentorAttendanceError = document.querySelector("#mentor-attendance-error")
 const mentorMessage = document.querySelector("#mentor-message");
 const teacherAttendanceError = document.querySelector("#teacher-attendance-error");
 const teacherAttendanceStatus = document.querySelector("#teacher-attendance-status");
+let currentTeacherReferrals = [];
+let editingReferralId = null;
+let currentTeacherResignations = [];
+let resignationMinimumDate = "";
+let editingResignationId = null;
 let parentSelectedTeacherPage = null;
 
 async function request(url, options = {}) {
@@ -53,8 +58,10 @@ function formatAttendanceDuration(checkIn, checkOut) {
   return `${Math.floor(totalMinutes / 60)} hr ${totalMinutes % 60} min`;
 }
 
-async function loadTeacherAttendance() {
-  teacherAttendanceError.textContent = "";
+async function loadTeacherAttendance({ clearError = true } = {}) {
+  if (clearError) {
+    teacherAttendanceError.textContent = "";
+  }
   const [{ todayRecord, today }, { teacher }] = await Promise.all([
     request("/api/mentor/attendance/my"),
     request("/api/mentor/me")
@@ -76,7 +83,7 @@ async function loadTeacherAttendance() {
         <td>${escapeHtml(dateLabel)}</td>
         <td>${formatAttendanceTime(todayRecord?.checkIn)}</td>
         <td>${formatAttendanceTime(todayRecord?.checkOut)}</td>
-        <td>${formatAttendanceDuration(todayRecord?.checkIn, todayRecord?.checkOut) || "In progress"}</td>
+        <td>${todayRecord ? (formatAttendanceDuration(todayRecord.checkIn, todayRecord.checkOut) || "In progress") : "—"}</td>
       </tr></tbody>
     </table>`;
   if (!todayRecord) {
@@ -84,7 +91,7 @@ async function loadTeacherAttendance() {
   } else if (todayRecord.checkOut) {
     teacherAttendanceStatus.textContent = "Aaj ki attendance complete ho gayi hai.";
   } else {
-    teacherAttendanceStatus.textContent = "Login par aaj ka check-in automatically record ho gaya hai.";
+    teacherAttendanceStatus.textContent = "Aaj ka check-in record ho gaya hai. Check-out karne ke liye neeche click karein.";
   }
   document.querySelector("#teacher-attendance-duration").textContent = todayRecord?.checkOut
     ? `Total working time: ${formatAttendanceDuration(todayRecord.checkIn, todayRecord.checkOut)}`
@@ -151,17 +158,40 @@ function renderLeaveRequests(requests) {
     : '<div class="table-empty">Abhi koi leave request nahi hai.</div>';
 }
 
+function formatRewardStatus(status) {
+  return {
+    pending: "Pending",
+    approved: "Approved",
+    paid: "Paid",
+    rejected: "Rejected"
+  }[status] || "Pending";
+}
+
+function rewardStatusClass(status) {
+  if (status === "approved" || status === "paid") return "present";
+  if (status === "pending") return "pending";
+  return "";
+}
+
 function renderReferrals(referrals) {
   return referrals.length
     ? `<table>
-        <thead><tr><th>Name</th><th>Mobile</th><th>Position</th><th>Details</th><th>Date</th></tr></thead>
+        <thead><tr><th>Name</th><th>Mobile</th><th>Class</th><th>Details</th><th>Status</th><th>Reward</th><th>Date</th><th></th></tr></thead>
         <tbody>${referrals.map((item) => `
           <tr>
             <td>${escapeHtml(item.name)}</td>
             <td>${escapeHtml(item.mobileNumber)}</td>
             <td>${escapeHtml(item.position)}</td>
             <td>${escapeHtml(item.notes || "—")}</td>
+            <td><span class="status-pill ${rewardStatusClass(item.rewardStatus)}">${escapeHtml(formatRewardStatus(item.rewardStatus))}</span></td>
+            <td>${item.rewardAmount > 0 ? escapeHtml(formatSalary(item.rewardAmount)) : "—"}</td>
             <td>${escapeHtml(item.createdAt.slice(0, 10))}</td>
+            <td class="table-actions">
+              ${item.rewardStatus === "pending"
+                ? `<button class="edit-button" type="button" data-edit-referral="${item.id}">Edit</button>
+                   <button class="delete-button" type="button" data-delete-referral="${item.id}">Delete</button>`
+                : `<span class="muted">${escapeHtml(item.rewardNotes || "Reviewed")}</span>`}
+            </td>
           </tr>`).join("")}</tbody>
       </table>`
     : '<div class="table-empty">Abhi koi referral submit nahi kiya gaya hai.</div>';
@@ -170,7 +200,7 @@ function renderReferrals(referrals) {
 function renderResignations(resignations) {
   return resignations.length
     ? `<table>
-        <thead><tr><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th></tr></thead>
+        <thead><tr><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th></th></tr></thead>
         <tbody>${resignations.map((item) => `
           <tr>
             <td>${escapeHtml(item.noticeDate)}</td>
@@ -180,6 +210,12 @@ function renderResignations(resignations) {
             <td>${escapeHtml(formatRequestStatus(item.status))}</td>
             <td>${escapeHtml(formatApprovalStep(item.mdStatus))}</td>
             <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
+            <td class="table-actions">
+              ${item.status === "pending_md" && !item.mdStatus && !item.principalStatus
+                ? `<button class="edit-button" type="button" data-edit-resignation="${item.id}">Edit</button>
+                   <button class="delete-button" type="button" data-delete-resignation="${item.id}">Delete</button>`
+                : ""}
+            </td>
           </tr>`).join("")}</tbody>
       </table>`
     : '<div class="table-empty">Abhi koi resignation request nahi hai.</div>';
@@ -196,7 +232,14 @@ async function loadLeaveData() {
 }
 
 async function loadReferrals() {
-  const { referrals } = await request("/api/mentor/referrals");
+  const { referrals, summary } = await request("/api/mentor/referrals");
+  currentTeacherReferrals = referrals;
+  const totalEl = document.querySelector("#teacher-referral-total");
+  const rewardedEl = document.querySelector("#teacher-referral-rewarded");
+  const amountEl = document.querySelector("#teacher-referral-amount");
+  if (totalEl) totalEl.textContent = summary?.total ?? referrals.length;
+  if (rewardedEl) rewardedEl.textContent = summary?.rewardedCount ?? 0;
+  if (amountEl) amountEl.textContent = formatSalary(summary?.totalRewardAmount ?? 0);
   document.querySelector("#teacher-referral-list").innerHTML = renderReferrals(referrals);
 }
 
@@ -208,21 +251,74 @@ function addDaysToDate(dateValue, numberOfDays) {
 
 async function loadResignations() {
   const { resignations, today } = await request("/api/mentor/resignations");
-  const minimumDate = addDaysToDate(today, 30);
+  currentTeacherResignations = resignations;
+  resignationMinimumDate = addDaysToDate(today, 30);
   document.querySelector("#teacher-resignation-notice").textContent =
     `Notice date: ${today}. Last working date minimum 30 days baad honi chahiye.`;
   const lastWorkingDate = document.querySelector("#teacher-resignation-last-date");
-  lastWorkingDate.min = minimumDate;
-  if (!lastWorkingDate.value || lastWorkingDate.value < minimumDate) {
-    lastWorkingDate.value = minimumDate;
+  lastWorkingDate.min = resignationMinimumDate;
+  if (!lastWorkingDate.value || lastWorkingDate.value < resignationMinimumDate) {
+    lastWorkingDate.value = resignationMinimumDate;
   }
   document.querySelector("#teacher-resignation-list").innerHTML = renderResignations(resignations);
+}
+
+function formatSalary(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0
+  }).format(Number(value));
+}
+
+async function loadTeacherProfile() {
+  const errorElement = document.querySelector("#teacher-profile-error");
+  const detailsContainer = document.querySelector("#teacher-profile-details");
+  if (errorElement) errorElement.textContent = "";
+  const { teacher } = await request("/api/mentor/me");
+  if (!detailsContainer) return;
+  const mentorClasses = teacher.mentorClasses?.length
+    ? teacher.mentorClasses.map((classNumber) => `Class ${classNumber}`).join(", ")
+    : "None assigned";
+  const rows = [
+    ["Full Name", teacher.fullName || "—"],
+    ["Teacher ID", teacher.teacherId || "—"],
+    ["Subject", teacher.subject || "Not set"],
+    ["Class Teacher", teacher.classTeacher || "Not set"],
+    ["Mobile Number", teacher.phone || "Not set"],
+    ["Salary", formatSalary(teacher.salary)],
+    ["Assigned Mentor Classes", mentorClasses],
+    ["School Code", teacher.schoolCode || "—"]
+  ];
+  detailsContainer.innerHTML = rows.map(([label, value]) => `
+    <div class="profile-detail-item">
+      <dt>${escapeHtml(label)}</dt>
+      <dd>${escapeHtml(value)}</dd>
+    </div>
+  `).join("");
+}
+
+async function loadTeacherNotices() {
+  const errorElement = document.querySelector("#teacher-notices-error");
+  if (errorElement) errorElement.textContent = "";
+  const { notices } = await request("/api/mentor/notices");
+  const container = document.querySelector("#teacher-notice-list");
+  if (!container) return;
+  container.innerHTML = notices.length
+    ? notices.map((notice) => `
+        <article class="notice-card">
+          <h3>${escapeHtml(notice.title)} <span class="notice-date">${escapeHtml(String(notice.createdAt || "").slice(0, 10))}</span></h3>
+          <p>${escapeHtml(notice.message)}</p>
+        </article>
+      `).join("")
+    : '<div class="empty-state">Abhi koi notice publish nahi hua hai.</div>';
 }
 
 function setTeacherPage(pageName) {
   const allowedPages = new Set([
     "teacher-attendance", "my-attendance", "my-leave-balance",
-    "leave-request", "referral", "resignation", "mentor"
+    "leave-request", "referral", "resignation", "mentor", "notices", "profile"
   ]);
   if (!allowedPages.has(pageName)) return;
   const pageId = `${pageName}-page`;
@@ -233,7 +329,7 @@ function setTeacherPage(pageName) {
     const active = button.dataset.teacherPage === pageName;
     button.classList.toggle("active", active);
   });
-  const attendancePage = pageName !== "mentor";
+  const attendancePage = !["mentor", "notices", "profile"].includes(pageName);
   const attendanceGroup = document.querySelector("#teacher-attendance-group-toggle");
   const attendanceSubnav = document.querySelector("#teacher-attendance-subnav");
   attendanceGroup.classList.toggle("active", attendancePage);
@@ -251,7 +347,9 @@ function setTeacherPage(pageName) {
     "leave-request": loadLeaveData,
     referral: loadReferrals,
     resignation: loadResignations,
-    mentor: loadStudents
+    mentor: loadStudents,
+    notices: loadTeacherNotices,
+    profile: loadTeacherProfile
   };
   const errors = {
     "teacher-attendance": teacherAttendanceError,
@@ -260,24 +358,64 @@ function setTeacherPage(pageName) {
     "leave-request": document.querySelector("#teacher-leave-error"),
     referral: document.querySelector("#teacher-referral-error"),
     resignation: document.querySelector("#teacher-resignation-error"),
-    mentor: mentorAttendanceError
+    mentor: mentorAttendanceError,
+    notices: document.querySelector("#teacher-notices-error"),
+    profile: document.querySelector("#teacher-profile-error")
   };
-  errors[pageName].textContent = "";
+  if (errors[pageName]) errors[pageName].textContent = "";
   loaders[pageName]().catch((error) => {
-    errors[pageName].textContent = error.message;
+    if (errors[pageName]) {
+      errors[pageName].textContent = error.message;
+    } else {
+      document.querySelector("#teacher-dashboard-error").textContent = error.message;
+    }
+  });
+}
+
+function getCurrentBrowserLocation(actionLabel) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error(`Location is not supported by this browser. Teacher ${actionLabel} requires GPS location access.`));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        resolve({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy
+        });
+      },
+      (geoError) => {
+        const messageByCode = {
+          1: `Location permission was denied. Allow location access in your browser to ${actionLabel}.`,
+          2: `Your current location could not be determined. Enable GPS/location services and try again.`,
+          3: `Location lookup timed out. Please try again.`
+        };
+        reject(new Error(messageByCode[geoError.code] || `Location access is required for ${actionLabel}.`));
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
   });
 }
 
 async function submitTeacherAttendance(action, button) {
   teacherAttendanceError.textContent = "";
+  const originalLabel = button.textContent;
   button.disabled = true;
+  button.textContent = "Checking location...";
   try {
-    const result = await request(`/api/mentor/attendance/${action}`, { method: "POST" });
+    const location = await getCurrentBrowserLocation(action === "check-in" ? "check-in" : "check-out");
+    const result = await request(`/api/mentor/attendance/${action}`, {
+      method: "POST",
+      body: JSON.stringify({ location })
+    });
     teacherAttendanceStatus.textContent = result.message;
     await loadTeacherAttendance();
   } catch (error) {
+    button.textContent = originalLabel;
+    await loadTeacherAttendance({ clearError: false }).catch(() => {});
     teacherAttendanceError.textContent = error.message;
-    await loadTeacherAttendance().catch(() => {});
   }
 }
 
@@ -345,8 +483,10 @@ async function loadMentor() {
     request("/api/mentor/me"),
     request("/api/mentor/classes")
   ]);
-  document.querySelector("#mentor-profile").textContent =
-    `${teacher.fullName} · Teacher ID: ${teacher.teacherId}`;
+  const profileElement = document.querySelector("#mentor-profile");
+  if (profileElement) {
+    profileElement.textContent = `${teacher.fullName} · Teacher ID: ${teacher.teacherId}`;
+  }
   document.querySelector("#mentor-attendance-date").textContent = `Date: ${today}`;
   mentorClassSelect.innerHTML = classes.length
     ? classes.map((item) =>
@@ -364,7 +504,7 @@ async function loadMentor() {
   if (embedded) document.body.classList.add("embedded-role-portal");
   const requestedPage = new URLSearchParams(window.location.search).get("page");
   const initialPage = parentSelectedTeacherPage || requestedPage;
-  setTeacherPage(["teacher-attendance", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation", "mentor"].includes(initialPage)
+  setTeacherPage(["teacher-attendance", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation", "mentor", "notices", "profile"].includes(initialPage)
     ? initialPage
     : "teacher-attendance");
 }
@@ -487,24 +627,189 @@ document.querySelector("#teacher-leave-form").addEventListener("submit", (event)
   );
 });
 
-document.querySelector("#teacher-referral-form").addEventListener("submit", (event) => {
-  submitTeacherForm(
-    event,
-    "/api/mentor/referrals",
-    "#teacher-referral-error",
-    "#teacher-referral-message",
-    loadReferrals
-  );
+function openReferralModal(referral = null) {
+  const modal = document.querySelector("#teacher-referral-modal");
+  const form = document.querySelector("#teacher-referral-form");
+  const title = document.querySelector("#teacher-referral-modal-title");
+  form.reset();
+  document.querySelector("#teacher-referral-error").textContent = "";
+  document.querySelector("#teacher-referral-message").textContent = "";
+
+  if (referral) {
+    editingReferralId = referral.id;
+    title.textContent = "Edit referral";
+    document.querySelector("#teacher-referral-name").value = referral.name || "";
+    document.querySelector("#teacher-referral-mobile").value = referral.mobileNumber || "";
+    document.querySelector("#teacher-referral-position").value = referral.position || "";
+    document.querySelector("#teacher-referral-notes").value = referral.notes || "";
+  } else {
+    editingReferralId = null;
+    title.textContent = "Add referral";
+  }
+
+  modal.classList.remove("hidden");
+  document.querySelector("#teacher-referral-name").focus();
+}
+
+function closeReferralModal() {
+  editingReferralId = null;
+  document.querySelector("#teacher-referral-modal").classList.add("hidden");
+}
+
+document.querySelector("#add-referral-button")?.addEventListener("click", () => {
+  openReferralModal();
 });
 
-document.querySelector("#teacher-resignation-form").addEventListener("submit", (event) => {
-  submitTeacherForm(
-    event,
-    "/api/mentor/resignations",
-    "#teacher-resignation-error",
-    "#teacher-resignation-message",
-    loadResignations
-  );
+document.querySelector("#cancel-referral-button")?.addEventListener("click", closeReferralModal);
+
+document.querySelector("#teacher-referral-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const errorElement = document.querySelector("#teacher-referral-error");
+  const messageElement = document.querySelector("#teacher-referral-message");
+  errorElement.textContent = "";
+  messageElement.textContent = "";
+  try {
+    const isEditing = Boolean(editingReferralId);
+    const result = await request(
+      isEditing ? `/api/mentor/referrals/${editingReferralId}` : "/api/mentor/referrals",
+      {
+        method: isEditing ? "PUT" : "POST",
+        body: JSON.stringify({
+          name: formData.get("name"),
+          mobileNumber: formData.get("mobileNumber"),
+          position: formData.get("position"),
+          notes: formData.get("notes")
+        })
+      }
+    );
+    closeReferralModal();
+    await loadReferrals();
+    messageElement.textContent = result.message;
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
+document.querySelector("#teacher-referral-list").addEventListener("click", async (event) => {
+  const editButton = event.target.closest("[data-edit-referral]");
+  if (editButton) {
+    const referral = currentTeacherReferrals.find((item) => String(item.id) === editButton.dataset.editReferral);
+    if (referral) openReferralModal(referral);
+    return;
+  }
+
+  const deleteButton = event.target.closest("[data-delete-referral]");
+  if (!deleteButton) return;
+  if (!window.confirm("Kya aap is referral ko delete karna chahte hain?")) return;
+  const messageElement = document.querySelector("#teacher-referral-message");
+  messageElement.textContent = "";
+  try {
+    const result = await request(`/api/mentor/referrals/${deleteButton.dataset.deleteReferral}`, {
+      method: "DELETE"
+    });
+    await loadReferrals();
+    messageElement.textContent = result.message;
+  } catch (error) {
+    document.querySelector("#teacher-dashboard-error").textContent = error.message;
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    closeReferralModal();
+    closeResignationModal();
+  }
+});
+
+function openResignationModal(resignation = null) {
+  const modal = document.querySelector("#teacher-resignation-modal");
+  const form = document.querySelector("#teacher-resignation-form");
+  const title = document.querySelector("#teacher-resignation-modal-title");
+  const dateInput = document.querySelector("#teacher-resignation-last-date");
+  form.reset();
+  document.querySelector("#teacher-resignation-error").textContent = "";
+  document.querySelector("#teacher-resignation-message").textContent = "";
+  if (resignationMinimumDate) dateInput.min = resignationMinimumDate;
+
+  if (resignation) {
+    editingResignationId = resignation.id;
+    title.textContent = "Edit resignation";
+    dateInput.value = resignation.lastWorkingDate || resignationMinimumDate;
+    document.querySelector("#teacher-resignation-reason").value = resignation.reason || "";
+  } else {
+    editingResignationId = null;
+    title.textContent = "Apply resignation";
+    dateInput.value = resignationMinimumDate;
+  }
+
+  modal.classList.remove("hidden");
+  document.querySelector("#teacher-resignation-reason").focus();
+}
+
+function closeResignationModal() {
+  editingResignationId = null;
+  document.querySelector("#teacher-resignation-modal").classList.add("hidden");
+}
+
+document.querySelector("#add-resignation-button")?.addEventListener("click", () => {
+  openResignationModal();
+});
+
+document.querySelector("#cancel-resignation-button")?.addEventListener("click", closeResignationModal);
+
+document.querySelector("#teacher-resignation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#teacher-resignation-error");
+  const messageElement = document.querySelector("#teacher-resignation-message");
+  errorElement.textContent = "";
+  messageElement.textContent = "";
+  try {
+    const isEditing = Boolean(editingResignationId);
+    const result = await request(
+      isEditing ? `/api/mentor/resignations/${editingResignationId}` : "/api/mentor/resignations",
+      {
+        method: isEditing ? "PUT" : "POST",
+        body: JSON.stringify({
+          lastWorkingDate: formData.get("lastWorkingDate"),
+          reason: formData.get("reason")
+        })
+      }
+    );
+    closeResignationModal();
+    await loadResignations();
+    messageElement.textContent = result.message;
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
+document.querySelector("#teacher-resignation-list").addEventListener("click", async (event) => {
+  const editButton = event.target.closest("[data-edit-resignation]");
+  if (editButton) {
+    const resignation = currentTeacherResignations.find(
+      (item) => String(item.id) === editButton.dataset.editResignation
+    );
+    if (resignation) openResignationModal(resignation);
+    return;
+  }
+
+  const deleteButton = event.target.closest("[data-delete-resignation]");
+  if (!deleteButton) return;
+  if (!window.confirm("Kya aap is resignation request ko delete karna chahte hain?")) return;
+  const messageElement = document.querySelector("#teacher-resignation-message");
+  messageElement.textContent = "";
+  try {
+    const result = await request(`/api/mentor/resignations/${deleteButton.dataset.deleteResignation}`, {
+      method: "DELETE"
+    });
+    await loadResignations();
+    messageElement.textContent = result.message;
+  } catch (error) {
+    document.querySelector("#teacher-dashboard-error").textContent = error.message;
+  }
 });
 
 document.querySelector("#mentor-logout").addEventListener("click", async () => {
@@ -512,7 +817,7 @@ document.querySelector("#mentor-logout").addEventListener("click", async () => {
   errorElement.textContent = "";
   try {
     await request("/api/mentor/logout", { method: "POST" });
-    window.location.assign("/?role=teacher");
+    (window.top || window).location.assign("/teacher");
   } catch (error) {
     errorElement.textContent = error.message;
   }
@@ -522,7 +827,7 @@ request("/api/mentor/me")
   .then(loadMentor)
   .catch((error) => {
     if (error.status === 401) {
-      window.location.replace("/?role=teacher");
+      (window.top || window).location.replace("/teacher");
     } else {
       document.querySelector("#mentor-page-error").textContent = error.message;
       showLogin();

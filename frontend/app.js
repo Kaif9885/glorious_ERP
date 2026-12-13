@@ -6,8 +6,19 @@ const toast = document.querySelector("#toast");
 
 let currentUser = null;
 let currentTeachers = [];
+let currentDrivers = [];
+let currentAdminReferrals = [];
+let currentAdminResignations = [];
 let currentMentorAssignments = [];
 let mentorSelectionRequest = 0;
+let editingTeacherId = null;
+let editingDriverId = null;
+let trackingDriverId = null;
+let routeDriverId = null;
+let warningDriverId = null;
+let driverPollingTimer = null;
+let editingReferralRewardId = null;
+let editingResignationReviewId = null;
 let toastTimer;
 
 async function loadSecurityCode() {
@@ -105,71 +116,8 @@ function formatSalary(value) {
   }).format(Number(value));
 }
 
-function setRoleWorkspace(pageName = "dashboard") {
-  const role = currentUser?.role;
-  const rolePages = {
-    teacher: new Set(["dashboard", "teacher-attendance", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation", "teacher-mentors", "student-attendance"]),
-    student: new Set(["dashboard", "student-attendance"]),
-    driver: new Set(["dashboard", "drivers"])
-  };
-  if (!rolePages[role]?.has(pageName)) {
-    showToast("Is section ka access aapke role mein nahi hai.");
-    return;
-  }
-
-  let source;
-  let teacherPage = null;
-  if (role === "teacher") {
-    teacherPage = pageName === "teacher-mentors" || pageName === "student-attendance"
-      ? "mentor"
-      : pageName === "teacher-attendance" ? "teacher-attendance" : pageName;
-    source = "/mentor?embed=1";
-  } else if (role === "student") {
-    source = "/student?embed=1";
-  } else {
-    source = "/driver?embed=1";
-  }
-
-  document.querySelectorAll(".page-section").forEach((page) => {
-    page.classList.toggle("hidden", page.id !== "role-workspace-page");
-  });
-  document.querySelectorAll("[data-page]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.page === pageName ||
-      (role === "teacher" && pageName === "my-attendance" && button.dataset.page === "teacher-attendance"));
-  });
-  const attendanceOpen = role === "teacher" && [
-    "teacher-attendance", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation"
-  ].includes(pageName);
-  const attendanceNav = document.querySelector("#teacher-attendance-nav");
-  attendanceNav.querySelector(".sub-navigation").classList.toggle("hidden", !attendanceOpen);
-  attendanceNav.querySelector("[data-page]").setAttribute("aria-expanded", String(attendanceOpen));
-  const mentorNav = document.querySelector("#mentor-nav");
-  mentorNav.querySelector(".sub-navigation").classList.add("hidden");
-  mentorNav.querySelector("[data-page]").setAttribute("aria-expanded", "false");
-  document.querySelectorAll("[data-attendance-tab]").forEach((button) => {
-    button.classList.toggle("active", role === "teacher" &&
-      ((pageName === "teacher-attendance" && button.dataset.attendanceTab === "login") ||
-      button.dataset.attendanceTab === pageName));
-  });
-  const frame = document.querySelector("#role-workspace-frame");
-  frame.onload = () => {
-    if (role === "teacher") {
-      frame.contentWindow.postMessage({ type: "teacher-page", page: teacherPage }, window.location.origin);
-    }
-  };
-  if (frame.getAttribute("src") !== source) frame.src = source;
-  else if (role === "teacher") {
-    frame.contentWindow.postMessage({ type: "teacher-page", page: teacherPage }, window.location.origin);
-  }
-  closeMobileNavigation();
-}
-
 function setPage(pageName) {
-  if (currentUser && currentUser.role !== "admin") {
-    setRoleWorkspace(pageName);
-    return;
-  }
-  if (pageName === "student-attendance") pageName = "teacher-mentors";
+  if (currentUser && currentUser.role !== "admin") return;
   const attendancePageNames = new Set([
     "teacher-attendance",
     "my-attendance",
@@ -230,12 +178,23 @@ function setPage(pageName) {
     resignation: loadResignationsPage,
     "teacher-mentors": loadTeacherMentors,
     drivers: loadDrivers,
+    referrals: loadAdminReferrals,
+    resignations: loadAdminResignations,
     report: async () => {
       await loadTeachers();
       await loadReport();
     },
     notices: loadNotices
   };
+  if (driverPollingTimer) {
+    clearInterval(driverPollingTimer);
+    driverPollingTimer = null;
+  }
+  if (pageName === "drivers") {
+    driverPollingTimer = setInterval(() => {
+      loadDrivers().catch(() => {});
+    }, 10000);
+  }
   loaders[pageName]?.().catch((error) => showToast(error.message));
 }
 
@@ -310,7 +269,10 @@ function renderTeacherTable(teachers) {
           <td>${escapeHtml(teacher.classTeacher || "—")}</td>
           <td>${escapeHtml(teacher.phone || "—")}</td>
           <td>${escapeHtml(formatSalary(teacher.salary))}</td>
-          <td><button class="delete-button" type="button" data-delete-teacher="${teacher.id}">Delete</button></td>
+          <td class="table-actions">
+            <button class="edit-button" type="button" data-edit-teacher="${teacher.id}">Edit</button>
+            <button class="delete-button" type="button" data-delete-teacher="${teacher.id}">Delete</button>
+          </td>
         </tr>`).join("")}</tbody>
     </table>`;
 }
@@ -331,26 +293,165 @@ async function loadTeachers() {
     : "all";
 }
 
+function formatDriverLocationStatus(driver) {
+  if (driver.isSharing) return '<span class="status-pill present">Sharing live</span>';
+  if (driver.latitude !== null && driver.latitude !== undefined) return '<span class="status-pill pending">Offline</span>';
+  return '<span class="status-pill">Not shared</span>';
+}
+
+function formatDriverLocationTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function formatDriverRouteBadge(driver) {
+  if (!driver.assignedRouteName) return '<span class="muted">No route</span>';
+  if (driver.routeStatus === "on_route") {
+    return `<span class="status-pill present">On Route (${driver.deviationMeters ?? 0} m)</span>`;
+  }
+  if (driver.routeStatus === "off_route") {
+    return `<span class="status-pill">OFF ROUTE (${driver.deviationMeters ?? 0} m)</span>`;
+  }
+  return `<span class="status-pill pending">${escapeHtml(driver.assignedRouteName)}</span>`;
+}
+
+function formatDriverWarningsCell(driver) {
+  const total = Number(driver.warningCount || 0);
+  const unread = Number(driver.unacknowledgedWarnings || 0);
+  if (!total) return '<span class="muted">0</span>';
+  const label = unread ? `${total} (${unread} new)` : String(total);
+  return `<button class="delete-button" style="font-weight:700;" type="button" data-warnings-driver="${driver.id}">${escapeHtml(label)}</button>`;
+}
+
 function renderDriverTable(drivers) {
   if (!drivers.length) {
     return '<div class="table-empty">Abhi koi driver account nahi hai.</div>';
   }
   return `
     <table>
-      <thead><tr><th>Driver ID</th><th>Driver name</th><th>Mobile number/password</th><th></th></tr></thead>
-      <tbody>${drivers.map((driver) => `
+      <thead><tr><th>Driver ID</th><th>Driver name</th><th>Mobile</th><th>Assigned Route</th><th>Route Status</th><th>Warnings</th><th>Live</th><th>Updated</th><th></th></tr></thead>
+      <tbody>${drivers.map((driver) => {
+        const hasCoords = driver.latitude !== null && driver.latitude !== undefined &&
+          driver.longitude !== null && driver.longitude !== undefined;
+        return `
         <tr>
           <td>${escapeHtml(driver.driverId)}</td>
           <td>${escapeHtml(driver.fullName)}</td>
           <td>${escapeHtml(driver.phone)}</td>
-          <td><button class="delete-button" type="button" data-deactivate-driver="${driver.id}">Deactivate</button></td>
-        </tr>`).join("")}</tbody>
+          <td>${escapeHtml(driver.assignedRouteName || "—")}</td>
+          <td>${formatDriverRouteBadge(driver)}</td>
+          <td>${formatDriverWarningsCell(driver)}</td>
+          <td>${formatDriverLocationStatus(driver)}</td>
+          <td>${escapeHtml(formatDriverLocationTime(driver.locationUpdatedAt))}</td>
+          <td class="table-actions">
+            <button class="edit-button" type="button" data-route-driver="${driver.id}">Set route</button>
+            ${hasCoords ? `<button class="edit-button" type="button" data-track-driver="${driver.id}">Track</button>` : ""}
+            <button class="edit-button" type="button" data-edit-driver="${driver.id}">Edit</button>
+            <button class="delete-button" type="button" data-deactivate-driver="${driver.id}">Delete</button>
+          </td>
+        </tr>`;
+      }).join("")}</tbody>
     </table>`;
 }
 
 async function loadDrivers() {
   const { drivers } = await request("/api/drivers");
+  currentDrivers = drivers;
   document.querySelector("#driver-list").innerHTML = renderDriverTable(drivers);
+  if (trackingDriverId) {
+    const tracked = drivers.find((item) => item.id === trackingDriverId);
+    if (tracked) updateDriverMapModal(tracked);
+  }
+}
+
+function formatRewardStatus(status) {
+  return {
+    pending: "Pending",
+    approved: "Approved",
+    paid: "Paid",
+    rejected: "Rejected"
+  }[status] || "Pending";
+}
+
+function rewardStatusClass(status) {
+  if (status === "approved" || status === "paid") return "present";
+  if (status === "pending") return "pending";
+  return "";
+}
+
+function renderAdminReferrals(referrals) {
+  if (!referrals.length) {
+    return '<div class="table-empty">Abhi kisi teacher ne referral submit nahi kiya hai.</div>';
+  }
+  return `
+    <table>
+      <thead><tr><th>Teacher</th><th>Referred person</th><th>Mobile</th><th>Class</th><th>Details</th><th>Status</th><th>Reward</th><th>Date</th><th></th></tr></thead>
+      <tbody>${referrals.map((item) => `
+        <tr>
+          <td>${escapeHtml(item.teacherName)} (${escapeHtml(item.teacherId)})</td>
+          <td>${escapeHtml(item.name)}</td>
+          <td>${escapeHtml(item.mobileNumber)}</td>
+          <td>${escapeHtml(item.position)}</td>
+          <td>${escapeHtml(item.notes || "—")}</td>
+          <td><span class="status-pill ${rewardStatusClass(item.rewardStatus)}">${escapeHtml(formatRewardStatus(item.rewardStatus))}</span></td>
+          <td>${item.rewardAmount > 0 ? escapeHtml(formatSalary(item.rewardAmount)) : "—"}</td>
+          <td>${escapeHtml(String(item.createdAt).slice(0, 10))}</td>
+          <td><button class="edit-button" type="button" data-reward-referral="${item.id}">Set reward</button></td>
+        </tr>`).join("")}</tbody>
+    </table>`;
+}
+
+async function loadAdminReferrals() {
+  const { referrals, summary } = await request("/api/referrals");
+  currentAdminReferrals = referrals;
+  document.querySelector("#admin-referral-total").textContent = summary?.total ?? referrals.length;
+  document.querySelector("#admin-referral-pending").textContent = summary?.pending ?? 0;
+  document.querySelector("#admin-referral-reward-total").textContent = formatSalary(summary?.totalRewardAmount ?? 0);
+  document.querySelector("#admin-referral-list").innerHTML = renderAdminReferrals(referrals);
+}
+
+function resignationStatusClass(status) {
+  if (status === "approved") return "present";
+  if (status?.startsWith("pending_")) return "pending";
+  return "";
+}
+
+function renderAdminResignations(resignations) {
+  if (!resignations.length) {
+    return '<div class="table-empty">Abhi kisi teacher ne resignation request submit nahi ki hai.</div>';
+  }
+  return `
+    <table>
+      <thead><tr><th>Teacher</th><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th></th></tr></thead>
+      <tbody>${resignations.map((item) => `
+        <tr>
+          <td>${escapeHtml(item.teacherName)} (${escapeHtml(item.teacherId)})</td>
+          <td>${escapeHtml(item.noticeDate)}</td>
+          <td>${escapeHtml(item.lastWorkingDate)}</td>
+          <td>${item.noticePeriodDays}</td>
+          <td>${escapeHtml(item.reason)}</td>
+          <td><span class="status-pill ${resignationStatusClass(item.status)}">${escapeHtml(formatRequestStatus(item.status))}</span></td>
+          <td>${escapeHtml(formatApprovalStep(item.mdStatus))}</td>
+          <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
+          <td><button class="edit-button" type="button" data-review-resignation="${item.id}">Review</button></td>
+        </tr>`).join("")}</tbody>
+    </table>`;
+}
+
+async function loadAdminResignations() {
+  const { resignations, summary } = await request("/api/resignations");
+  currentAdminResignations = resignations;
+  document.querySelector("#admin-resignation-total").textContent = summary?.total ?? resignations.length;
+  document.querySelector("#admin-resignation-pending").textContent = summary?.pending ?? 0;
+  document.querySelector("#admin-resignation-approved").textContent = summary?.approved ?? 0;
+  document.querySelector("#admin-resignation-list").innerHTML = renderAdminResignations(resignations);
 }
 
 async function loadTeacherMentors() {
@@ -589,7 +690,7 @@ function renderLeaveRequests(requests) {
 
 function renderReferrals(referrals) {
   return referrals.length
-    ? `<table><thead><tr><th>Name</th><th>Mobile</th><th>Position</th><th>Details</th><th>Date</th></tr></thead><tbody>${referrals.map((referral) => `
+    ? `<table><thead><tr><th>Name</th><th>Mobile</th><th>Class</th><th>Details</th><th>Date</th></tr></thead><tbody>${referrals.map((referral) => `
         <tr>
           <td>${escapeHtml(referral.name)}</td>
           <td>${escapeHtml(referral.mobileNumber)}</td>
@@ -774,30 +875,36 @@ function renderProfilePicture(imageSource) {
   }
 }
 
+function dashboardPathForRole(role) {
+  return {
+    admin: "/owner/dashboard",
+    teacher: "/teacher/dashboard",
+    student: "/student/dashboard",
+    driver: "/driver/dashboard"
+  }[role] || "/";
+}
+
 function showApp(user) {
+  if (!user || user.role !== "admin") {
+    window.location.replace(dashboardPathForRole(user?.role));
+    return;
+  }
   currentUser = user;
   contactView.classList.add("hidden");
   appView.classList.remove("hidden");
   document.querySelector("#admin-name").textContent = user.fullName;
   document.querySelector("#mobile-admin-name").textContent = user.fullName;
   document.querySelector("#admin-mobile").value = user.phone || "";
-  const rolePages = {
-    teacher: new Set(["dashboard", "teacher-attendance", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation", "teacher-mentors", "student-attendance"]),
-    student: new Set(["dashboard", "student-attendance"]),
-    driver: new Set(["dashboard", "drivers"])
-  };
-  const isOwner = user.role === "admin";
   document.querySelectorAll("[data-page]").forEach((button) => {
-    button.disabled = !isOwner && !rolePages[user.role]?.has(button.dataset.page);
+    button.disabled = false;
   });
   document.querySelectorAll("[data-attendance-tab]").forEach((button) => {
-    button.disabled = !isOwner && !(user.role === "teacher" &&
-      ["login", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation"].includes(button.dataset.attendanceTab));
+    button.disabled = false;
   });
   document.querySelectorAll("[data-mentor-tab]").forEach((button) => {
-    button.disabled = !isOwner && user.role !== "teacher";
+    button.disabled = false;
   });
-  document.querySelector("#profile-menu-profile").classList.toggle("hidden", !isOwner);
+  document.querySelector("#profile-menu-profile").classList.remove("hidden");
   try {
     renderProfilePicture(localStorage.getItem(profilePictureStorageKey(user)));
   } catch {
@@ -807,29 +914,93 @@ function showApp(user) {
   setPage("dashboard");
 }
 
-function updateLoginIdField() {
-  const role = document.querySelector("#login-role").value;
-  const roleDetails = {
-    owner: { label: "Owner ID", placeholder: "admin" },
-    teacher: { label: "Teacher ID", placeholder: "For example, T001" },
-    student: { label: "Student ID", placeholder: "Enter your Student ID" },
-    driver: { label: "Driver ID", placeholder: "For example, D001" }
-  }[role];
+function getRequestedRoleFromLocation() {
+  const pathSegment = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+  if (["owner", "teacher", "student", "driver"].includes(pathSegment)) {
+    return pathSegment;
+  }
+  const queryRole = new URLSearchParams(window.location.search).get("role");
+  return ["owner", "teacher", "student", "driver"].includes(queryRole) ? queryRole : "";
+}
+
+function selectLoginRole(role, { focusInput = false, updateHistory = false } = {}) {
+  const roleDetailsMap = {
+    owner: { title: "Owner Login", label: "Owner ID", placeholder: "admin" },
+    teacher: { title: "Teacher Login", label: "Teacher ID", placeholder: "For example, T001" },
+    student: { title: "Student Login", label: "Student ID", placeholder: "For example, STU001" },
+    driver: { title: "Driver Login", label: "Driver ID", placeholder: "For example, D001" }
+  };
+  const roleSelectPage = document.querySelector("#role-select-page");
+  const roleInput = document.querySelector("#login-role");
+  const fieldsContainer = document.querySelector("#login-fields");
+  const panelTitle = document.querySelector("#login-panel-title");
+  const selectedBadge = document.querySelector("#selected-role-badge");
   const label = document.querySelector("#login-id-label");
   const input = document.querySelector("#login-id");
+  const roleDetails = roleDetailsMap[role];
+
+  document.querySelectorAll("[data-login-role]").forEach((button) => {
+    const active = button.dataset.loginRole === role;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+    const actionLabel = button.querySelector(".role-action");
+    if (actionLabel) actionLabel.textContent = active ? "Selected" : "Select";
+  });
+
+  if (!roleDetails) {
+    roleSelectPage?.classList.remove("hidden");
+    roleInput.value = "";
+    input.value = "";
+    selectedBadge.innerHTML = "";
+    fieldsContainer.classList.add("hidden");
+    if (updateHistory && window.location.pathname !== "/") {
+      window.history.pushState({ role: "" }, "", "/");
+    }
+    return;
+  }
+
+  roleSelectPage?.classList.add("hidden");
+  roleInput.value = role;
+  panelTitle.textContent = roleDetails.title;
+  const activeButtonLogo = document.querySelector(`[data-login-role="${role}"] .role-logo`);
+  selectedBadge.innerHTML = activeButtonLogo ? activeButtonLogo.innerHTML : "";
   label.textContent = roleDetails.label;
   input.placeholder = roleDetails.placeholder;
   input.value = role === "owner" ? "admin" : "";
+  loginError.textContent = "";
+  fieldsContainer.classList.remove("hidden");
+  if (updateHistory) {
+    window.history.pushState({ role }, "", `/${role}`);
+  }
+
+  if (focusInput) {
+    if (role === "owner") {
+      document.querySelector("#login-password").focus();
+    } else {
+      input.focus();
+    }
+  }
 }
 
-document.querySelector("#login-role").addEventListener("change", updateLoginIdField);
-updateLoginIdField();
+document.querySelectorAll("[data-login-role]").forEach((button) => {
+  button.addEventListener("click", () => {
+    selectLoginRole(button.dataset.loginRole, { focusInput: true, updateHistory: true });
+  });
+});
+
+window.addEventListener("popstate", () => {
+  selectLoginRole(getRequestedRoleFromLocation(), { updateHistory: false });
+});
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   loginError.textContent = "";
   const formData = new FormData(loginForm);
   const role = formData.get("role");
+  if (!["owner", "teacher", "student", "driver"].includes(role)) {
+    loginError.textContent = "Please select your role.";
+    return;
+  }
 
   try {
     const { user } = await request("/api/login", {
@@ -843,7 +1014,7 @@ loginForm.addEventListener("submit", async (event) => {
       })
     });
     loginForm.reset();
-    showApp(user);
+    window.location.assign(dashboardPathForRole(user.role));
   } catch (error) {
     loginError.textContent = error.message;
     document.querySelector("#security-code-answer").value = "";
@@ -867,21 +1038,9 @@ document.querySelectorAll("[data-mentor-tab]").forEach((button) => {
 
 async function logoutAdmin() {
   try {
-    const logoutEndpoint = {
-      admin: "/api/logout",
-      teacher: "/api/mentor/logout",
-      student: "/api/student/logout",
-      driver: "/api/driver/logout"
-    }[currentUser?.role] || "/api/logout";
-    await request(logoutEndpoint, { method: "POST" });
+    await request("/api/logout", { method: "POST" });
     currentUser = null;
-    setProfileMenuOpen(false);
-    closeModal(document.querySelector("#profile-modal"));
-    appView.classList.add("hidden");
-    loginForm.reset();
-    loginError.textContent = "";
-    contactView.classList.remove("hidden");
-    await loadSecurityCode();
+    window.location.assign("/owner");
   } catch (error) {
     showToast(error.message);
   }
@@ -939,6 +1098,49 @@ document.querySelector("#admin-mobile-form").addEventListener("submit", async (e
   }
 });
 
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".profile-menu-container")) setProfileMenuOpen(false);
 });
@@ -988,14 +1190,43 @@ document.querySelector("#profile-picture-input").addEventListener("change", (eve
   reader.readAsDataURL(file);
 });
 
-document.querySelector("#add-teacher-button").addEventListener("click", () => {
-  document.querySelector("#teacher-form").reset();
+function openTeacherModal(teacher = null) {
+  const form = document.querySelector("#teacher-form");
+  const title = document.querySelector("#teacher-modal-title");
+  const classSelect = document.querySelector("#teacher-class");
+  form.reset();
   document.querySelector("#teacher-form-error").textContent = "";
+
+  if (teacher) {
+    editingTeacherId = teacher.id;
+    title.textContent = "Edit teacher";
+    document.querySelector("#teacher-name").value = teacher.fullName || "";
+    document.querySelector("#teacher-id").value = teacher.username || "";
+    document.querySelector("#teacher-subject").value = teacher.subject || "";
+    if (teacher.classTeacher && ![...classSelect.options].some((opt) => opt.value === teacher.classTeacher)) {
+      const customOption = document.createElement("option");
+      customOption.value = teacher.classTeacher;
+      customOption.textContent = teacher.classTeacher;
+      classSelect.appendChild(customOption);
+    }
+    classSelect.value = teacher.classTeacher || "";
+    document.querySelector("#teacher-phone").value = teacher.phone || "";
+    document.querySelector("#teacher-salary").value = teacher.salary ?? "";
+  } else {
+    editingTeacherId = null;
+    title.textContent = "Naya teacher";
+  }
+
   document.querySelector("#teacher-modal").classList.remove("hidden");
   document.querySelector("#teacher-name").focus();
+}
+
+document.querySelector("#add-teacher-button").addEventListener("click", () => {
+  openTeacherModal();
 });
 
 document.querySelector("#cancel-teacher-button").addEventListener("click", () => {
+  editingTeacherId = null;
   closeModal(document.querySelector("#teacher-modal"));
 });
 
@@ -1006,10 +1237,10 @@ document.querySelector("#teacher-form").addEventListener("submit", async (event)
   errorElement.textContent = "";
 
   try {
-    await request("/api/teachers", {
-      method: "POST",
+    const isEditing = Boolean(editingTeacherId);
+    await request(isEditing ? `/api/teachers/${editingTeacherId}` : "/api/teachers", {
+      method: isEditing ? "PUT" : "POST",
       body: JSON.stringify({
-        driverId: formData.get("driverId"),
         fullName: formData.get("fullName"),
         username: formData.get("username"),
         subject: formData.get("subject"),
@@ -1018,8 +1249,9 @@ document.querySelector("#teacher-form").addEventListener("submit", async (event)
         salary: Number(formData.get("salary"))
       })
     });
+    editingTeacherId = null;
     closeModal(document.querySelector("#teacher-modal"));
-    showToast("Teacher save ho gaya.");
+    showToast(isEditing ? "Teacher update ho gaya." : "Teacher save ho gaya.");
     await loadTeachers();
     await loadDashboard();
   } catch (error) {
@@ -1027,7 +1259,57 @@ document.querySelector("#teacher-form").addEventListener("submit", async (event)
   }
 });
 
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
 document.querySelector("#teacher-table").addEventListener("click", async (event) => {
+  const editButton = event.target.closest("[data-edit-teacher]");
+  if (editButton) {
+    const teacher = currentTeachers.find((item) => String(item.id) === editButton.dataset.editTeacher);
+    if (teacher) openTeacherModal(teacher);
+    return;
+  }
+
   const button = event.target.closest("[data-delete-teacher]");
   if (!button) return;
   const teacher = currentTeachers.find((item) => String(item.id) === button.dataset.deleteTeacher);
@@ -1043,6 +1325,36 @@ document.querySelector("#teacher-table").addEventListener("click", async (event)
   }
 });
 
+function openDriverModal(driver = null) {
+  const form = document.querySelector("#driver-form");
+  const title = document.querySelector("#driver-modal-title");
+  form.reset();
+  document.querySelector("#driver-form-error").textContent = "";
+
+  if (driver) {
+    editingDriverId = driver.id;
+    title.textContent = "Edit driver";
+    document.querySelector("#driver-name").value = driver.fullName || "";
+    document.querySelector("#driver-id").value = driver.driverId || "";
+    document.querySelector("#driver-mobile").value = driver.phone || "";
+  } else {
+    editingDriverId = null;
+    title.textContent = "Naya driver";
+  }
+
+  document.querySelector("#driver-modal").classList.remove("hidden");
+  document.querySelector("#driver-name").focus();
+}
+
+document.querySelector("#add-driver-button").addEventListener("click", () => {
+  openDriverModal();
+});
+
+document.querySelector("#cancel-driver-button").addEventListener("click", () => {
+  editingDriverId = null;
+  closeModal(document.querySelector("#driver-modal"));
+});
+
 document.querySelector("#driver-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -1050,15 +1362,17 @@ document.querySelector("#driver-form").addEventListener("submit", async (event) 
   const errorElement = document.querySelector("#driver-form-error");
   errorElement.textContent = "";
   try {
-    const result = await request("/api/drivers", {
-      method: "POST",
+    const isEditing = Boolean(editingDriverId);
+    const result = await request(isEditing ? `/api/drivers/${editingDriverId}` : "/api/drivers", {
+      method: isEditing ? "PUT" : "POST",
       body: JSON.stringify({
         fullName: formData.get("fullName"),
         driverId: formData.get("driverId"),
         mobile: formData.get("mobile")
       })
     });
-    form.reset();
+    editingDriverId = null;
+    closeModal(document.querySelector("#driver-modal"));
     showToast(result.message);
     await loadDrivers();
   } catch (error) {
@@ -1066,9 +1380,241 @@ document.querySelector("#driver-form").addEventListener("submit", async (event) 
   }
 });
 
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
+function updateDriverMapModal(driver) {
+  const lat = Number(driver.latitude);
+  const lng = Number(driver.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const delta = 0.005;
+  const bbox = `${lng - delta},${lat - delta},${lng + delta},${lat + delta}`;
+  const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${encodeURIComponent(`${lat},${lng}`)}`;
+  const gmapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`;
+  const statusLabel = driver.isSharing ? "Sharing live" : "Offline (last known)";
+  const accuracyLabel = driver.accuracyMeters !== null && driver.accuracyMeters !== undefined
+    ? ` · ±${Math.round(driver.accuracyMeters)} m`
+    : "";
+  document.querySelector("#driver-map-modal-title").textContent =
+    `${driver.fullName} (${driver.driverId})`;
+  document.querySelector("#driver-map-summary").textContent =
+    `${statusLabel} · ${lat.toFixed(6)}, ${lng.toFixed(6)}${accuracyLabel} · Updated: ${formatDriverLocationTime(driver.locationUpdatedAt)}${driver.routeNote ? ` · Route: ${driver.routeNote}` : ""}`;
+  document.querySelector("#driver-map-frame").src = osmUrl;
+  document.querySelector("#driver-google-maps-link").href = gmapsUrl;
+}
+
+function openDriverMapModal(driver) {
+  trackingDriverId = driver.id;
+  updateDriverMapModal(driver);
+  document.querySelector("#driver-map-modal").classList.remove("hidden");
+}
+
+document.querySelector("#refresh-driver-locations")?.addEventListener("click", () => {
+  loadDrivers().catch((error) => showToast(error.message));
+});
+
+document.querySelector("#driver-map-refresh")?.addEventListener("click", () => {
+  loadDrivers().catch((error) => showToast(error.message));
+});
+
+document.querySelector("#close-driver-map-button")?.addEventListener("click", () => {
+  trackingDriverId = null;
+  document.querySelector("#driver-map-frame").removeAttribute("src");
+  closeModal(document.querySelector("#driver-map-modal"));
+});
+
+function openDriverRouteModal(driver) {
+  routeDriverId = driver.id;
+  document.querySelector("#driver-route-driver-label").textContent =
+    `${driver.fullName} (${driver.driverId})`;
+  document.querySelector("#driver-route-name").value = driver.assignedRouteName || "";
+  document.querySelector("#driver-route-tolerance").value = driver.toleranceMeters ?? 150;
+  document.querySelector("#driver-route-waypoints").value = (driver.assignedWaypoints || [])
+    .map((pt) => `${pt.latitude}, ${pt.longitude}`)
+    .join("\n");
+  document.querySelector("#driver-route-error").textContent = "";
+  document.querySelector("#clear-driver-route-button").classList.toggle("hidden", !driver.assignedRouteName);
+  document.querySelector("#driver-route-modal").classList.remove("hidden");
+  document.querySelector("#driver-route-name").focus();
+}
+
+async function openDriverWarningsModal(driver) {
+  warningDriverId = driver.id;
+  document.querySelector("#driver-warnings-summary").textContent =
+    `${driver.fullName} (${driver.driverId}) · Automatic off-route warnings`;
+  const { warnings } = await request(`/api/drivers/${driver.id}/warnings`);
+  document.querySelector("#driver-warnings-table").innerHTML = warnings.length
+    ? `<table>
+        <thead><tr><th>Time</th><th>Route</th><th>Deviation</th><th>Location</th><th>Status</th></tr></thead>
+        <tbody>${warnings.map((item) => {
+          const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(`${item.latitude},${item.longitude}`)}`;
+          return `
+          <tr>
+            <td>${escapeHtml(formatDriverLocationTime(item.createdAt))}</td>
+            <td>${escapeHtml(item.routeName)}</td>
+            <td>${item.deviationMeters} m (limit ${item.toleranceMeters} m)</td>
+            <td><a class="edit-button" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">Map</a></td>
+            <td><span class="status-pill ${item.acknowledged ? "present" : ""}">${item.acknowledged ? "Acknowledged" : "New"}</span></td>
+          </tr>`;
+        }).join("")}</tbody>
+      </table>`
+    : '<div class="table-empty">No off-route warnings recorded.</div>';
+  document.querySelector("#driver-warnings-modal").classList.remove("hidden");
+}
+
+document.querySelector("#append-current-gps-waypoint")?.addEventListener("click", () => {
+  const errorEl = document.querySelector("#driver-route-error");
+  errorEl.textContent = "";
+  if (!navigator.geolocation) {
+    errorEl.textContent = "GPS is not supported by this browser.";
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const box = document.querySelector("#driver-route-waypoints");
+      const line = `${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`;
+      box.value = box.value.trim() ? `${box.value.trim()}\n${line}` : line;
+    },
+    () => {
+      errorEl.textContent = "Could not read current GPS location.";
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
+});
+
+document.querySelector("#cancel-driver-route-button")?.addEventListener("click", () => {
+  routeDriverId = null;
+  closeModal(document.querySelector("#driver-route-modal"));
+});
+
+document.querySelector("#clear-driver-route-button")?.addEventListener("click", async () => {
+  if (!routeDriverId) return;
+  try {
+    const result = await request(`/api/drivers/${routeDriverId}/route`, { method: "DELETE" });
+    routeDriverId = null;
+    closeModal(document.querySelector("#driver-route-modal"));
+    showToast(result.message);
+    await loadDrivers();
+  } catch (error) {
+    document.querySelector("#driver-route-error").textContent = error.message;
+  }
+});
+
+document.querySelector("#driver-route-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!routeDriverId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorEl = document.querySelector("#driver-route-error");
+  errorEl.textContent = "";
+  try {
+    const result = await request(`/api/drivers/${routeDriverId}/route`, {
+      method: "PUT",
+      body: JSON.stringify({
+        routeName: formData.get("routeName"),
+        toleranceMeters: Number(formData.get("toleranceMeters")),
+        waypoints: formData.get("waypoints")
+      })
+    });
+    routeDriverId = null;
+    closeModal(document.querySelector("#driver-route-modal"));
+    showToast(result.message);
+    await loadDrivers();
+  } catch (error) {
+    errorEl.textContent = error.message;
+  }
+});
+
+document.querySelector("#close-driver-warnings-button")?.addEventListener("click", () => {
+  warningDriverId = null;
+  closeModal(document.querySelector("#driver-warnings-modal"));
+});
+
+document.querySelector("#acknowledge-driver-warnings-button")?.addEventListener("click", async () => {
+  if (!warningDriverId) return;
+  try {
+    const result = await request(`/api/drivers/${warningDriverId}/warnings/acknowledge`, {
+      method: "POST"
+    });
+    showToast(result.message);
+    const driver = currentDrivers.find((item) => item.id === warningDriverId);
+    if (driver) await openDriverWarningsModal(driver);
+    await loadDrivers();
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
 document.querySelector("#driver-list").addEventListener("click", async (event) => {
+  const routeButton = event.target.closest("[data-route-driver]");
+  if (routeButton) {
+    const driver = currentDrivers.find((item) => String(item.id) === routeButton.dataset.routeDriver);
+    if (driver) openDriverRouteModal(driver);
+    return;
+  }
+
+  const warningsButton = event.target.closest("[data-warnings-driver]");
+  if (warningsButton) {
+    const driver = currentDrivers.find((item) => String(item.id) === warningsButton.dataset.warningsDriver);
+    if (driver) openDriverWarningsModal(driver).catch((error) => showToast(error.message));
+    return;
+  }
+
+  const trackButton = event.target.closest("[data-track-driver]");
+  if (trackButton) {
+    const driver = currentDrivers.find((item) => String(item.id) === trackButton.dataset.trackDriver);
+    if (driver) openDriverMapModal(driver);
+    return;
+  }
+
+  const editButton = event.target.closest("[data-edit-driver]");
+  if (editButton) {
+    const driver = currentDrivers.find((item) => String(item.id) === editButton.dataset.editDriver);
+    if (driver) openDriverModal(driver);
+    return;
+  }
+
   const button = event.target.closest("[data-deactivate-driver]");
-  if (!button || !window.confirm("Kya aap is driver account ko deactivate karna chahte hain?")) return;
+  if (!button || !window.confirm("Kya aap is driver account ko remove karna chahte hain?")) return;
   try {
     const result = await request(`/api/drivers/${button.dataset.deactivateDriver}`, {
       method: "DELETE"
@@ -1077,6 +1623,97 @@ document.querySelector("#driver-list").addEventListener("click", async (event) =
     await loadDrivers();
   } catch (error) {
     showToast(error.message);
+  }
+});
+
+function openReferralRewardModal(referral) {
+  editingReferralRewardId = referral.id;
+  document.querySelector("#referral-reward-summary").textContent =
+    `${referral.teacherName} (${referral.teacherId}) referred ${referral.name} (Class: ${referral.position})`;
+  document.querySelector("#referral-reward-status").value = referral.rewardStatus || "pending";
+  document.querySelector("#referral-reward-amount").value = referral.rewardAmount ?? 0;
+  document.querySelector("#referral-reward-notes").value = referral.rewardNotes || "";
+  document.querySelector("#referral-reward-error").textContent = "";
+  document.querySelector("#referral-reward-modal").classList.remove("hidden");
+  document.querySelector("#referral-reward-amount").focus();
+}
+
+document.querySelector("#cancel-referral-reward-button").addEventListener("click", () => {
+  editingReferralRewardId = null;
+  closeModal(document.querySelector("#referral-reward-modal"));
+});
+
+document.querySelector("#admin-referral-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-reward-referral]");
+  if (!button) return;
+  const referral = currentAdminReferrals.find((item) => String(item.id) === button.dataset.rewardReferral);
+  if (referral) openReferralRewardModal(referral);
+});
+
+document.querySelector("#referral-reward-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingReferralRewardId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#referral-reward-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/referrals/${editingReferralRewardId}/reward`, {
+      method: "PUT",
+      body: JSON.stringify({
+        rewardStatus: formData.get("rewardStatus"),
+        rewardAmount: Number(formData.get("rewardAmount")),
+        rewardNotes: formData.get("rewardNotes")
+      })
+    });
+    editingReferralRewardId = null;
+    closeModal(document.querySelector("#referral-reward-modal"));
+    showToast(result.message);
+    await loadAdminReferrals();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
+  } catch (error) {
+    errorElement.textContent = error.message;
   }
 });
 
@@ -1102,6 +1739,49 @@ document.querySelector("#teacher-login-form").addEventListener("submit", async (
       `${result.teacher.fullName} login ho gaye. Login time: ${formatTime(result.checkIn)}.`;
     successMessage.classList.remove("hidden");
     await Promise.all([loadActiveAttendance(), loadDashboard()]);
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
   } catch (error) {
     errorElement.textContent = error.message;
   }
@@ -1176,6 +1856,49 @@ document.querySelector("#leave-request-form").addEventListener("submit", async (
   }
 });
 
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
 document.querySelector("#referral-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -1201,6 +1924,49 @@ document.querySelector("#referral-form").addEventListener("submit", async (event
   }
 });
 
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
 document.querySelector("#resignation-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -1219,6 +1985,49 @@ document.querySelector("#resignation-form").addEventListener("submit", async (ev
     form.reset();
     showToast(result.message);
     await loadResignationsPage();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
   } catch (error) {
     errorElement.textContent = error.message;
   }
@@ -1276,6 +2085,49 @@ document.querySelector("#notice-form").addEventListener("submit", async (event) 
   }
 });
 
+function openResignationReviewModal(resignation) {
+  editingResignationReviewId = resignation.id;
+  document.querySelector("#resignation-review-summary").textContent =
+    `${resignation.teacherName} (${resignation.teacherId}) · Last working date: ${resignation.lastWorkingDate}`;
+  document.querySelector("#resignation-review-status").value = resignation.status || "pending_md";
+  document.querySelector("#resignation-review-error").textContent = "";
+  document.querySelector("#resignation-review-modal").classList.remove("hidden");
+}
+
+document.querySelector("#cancel-resignation-review-button").addEventListener("click", () => {
+  editingResignationReviewId = null;
+  closeModal(document.querySelector("#resignation-review-modal"));
+});
+
+document.querySelector("#admin-resignation-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-resignation]");
+  if (!button) return;
+  const resignation = currentAdminResignations.find(
+    (item) => String(item.id) === button.dataset.reviewResignation
+  );
+  if (resignation) openResignationReviewModal(resignation);
+});
+
+document.querySelector("#resignation-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingResignationReviewId) return;
+  const formData = new FormData(event.currentTarget);
+  const errorElement = document.querySelector("#resignation-review-error");
+  errorElement.textContent = "";
+  try {
+    const result = await request(`/api/resignations/${editingResignationReviewId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status: formData.get("status") })
+    });
+    editingResignationReviewId = null;
+    closeModal(document.querySelector("#resignation-review-modal"));
+    showToast(result.message);
+    await loadAdminResignations();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
 document.querySelector("#notice-list").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-delete-notice]");
   if (!button) return;
@@ -1292,9 +2144,22 @@ document.querySelector("#notice-list").addEventListener("click", async (event) =
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    editingTeacherId = null;
+    editingDriverId = null;
+    trackingDriverId = null;
+    routeDriverId = null;
+    warningDriverId = null;
+    editingReferralRewardId = null;
+    editingResignationReviewId = null;
     setProfileMenuOpen(false);
     closeModal(document.querySelector("#profile-modal"));
     closeModal(document.querySelector("#teacher-modal"));
+    closeModal(document.querySelector("#driver-modal"));
+    closeModal(document.querySelector("#driver-map-modal"));
+    closeModal(document.querySelector("#driver-route-modal"));
+    closeModal(document.querySelector("#driver-warnings-modal"));
+    closeModal(document.querySelector("#referral-reward-modal"));
+    closeModal(document.querySelector("#resignation-review-modal"));
     closeModal(document.querySelector("#notice-modal"));
   }
 });
@@ -1304,16 +2169,36 @@ const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart
 document.querySelector("#report-month").value = currentMonth;
 document.querySelector("#my-attendance-month").value = currentMonth;
 
-const requestedRole = new URLSearchParams(window.location.search).get("role");
-if (["owner", "teacher", "student", "driver"].includes(requestedRole)) {
-  document.querySelector("#login-role").value = requestedRole;
-  updateLoginIdField();
+const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+const requestedRole = getRequestedRoleFromLocation();
+if (currentPath !== "/owner/dashboard") {
+  selectLoginRole(requestedRole);
 }
 loadSecurityCode();
 
 request("/api/me")
-  .then(({ user }) => showApp(user))
+  .then(({ user }) => {
+    if (currentPath === "/owner/dashboard") {
+      if (user.role === "admin") {
+        showApp(user);
+      } else {
+        window.location.replace(dashboardPathForRole(user.role));
+      }
+      return;
+    }
+    const matchingPageRole = requestedRole === "owner" ? "admin" : requestedRole;
+    if (currentPath === "/" || (matchingPageRole && user.role === matchingPageRole)) {
+      window.location.replace(dashboardPathForRole(user.role));
+      return;
+    }
+    contactView.classList.remove("hidden");
+    appView.classList.add("hidden");
+  })
   .catch((error) => {
+    if (currentPath === "/owner/dashboard") {
+      window.location.replace("/owner");
+      return;
+    }
     if (error.status !== 401) {
       loginError.textContent = error.message;
     }
