@@ -282,12 +282,14 @@ function makeWhatsAppUrl(phone, message) {
 }
 
 function getFeeReceiptMessage(payment) {
-  const feePeriod = payment.feeMonth ? ` (${payment.feeMonth})` : "";
+  const feePeriod = payment.feeMonth
+    ? ` (${payment.feeMonth}${payment.feeMonthEnd && payment.feeMonthEnd !== payment.feeMonth ? ` to ${payment.feeMonthEnd}` : ""})`
+    : "";
   return [
     "Glorious High-Tech School — Fee Receipt",
     `Receipt: ${payment.receiptNumber}`,
     `Student: ${payment.studentName} (${payment.studentId}), Class ${payment.classNumber}`,
-    `Fee: ${payment.feeType}${feePeriod}`,
+    `Fee: ${payment.feeTypes}${feePeriod}`,
     `Amount paid: ${formatSalary(payment.amount)}`,
     `Payment date: ${payment.paidOn}`,
     `Payment method: ${payment.paymentMethod}`,
@@ -299,17 +301,21 @@ function renderFeePaymentTable(payments) {
   currentFeePayments = payments;
   if (!payments.length) return '<div class="table-empty">Abhi koi fee payment record nahi hai.</div>';
   return `<table>
-    <thead><tr><th>Receipt</th><th>Date</th><th>Student</th><th>Class</th><th>Fee</th><th>Month</th><th>Amount</th><th>Method</th><th>WhatsApp</th></tr></thead>
+    <thead><tr><th>Student name</th><th>Class</th><th>Payment date</th><th>Fee</th><th>Months</th><th>Payment method</th><th>Amount</th><th>Receipt</th><th>WhatsApp</th></tr></thead>
     <tbody>${payments.map((payment) => `
       <tr>
-        <td>${escapeHtml(payment.receiptNumber)}</td>
-        <td>${escapeHtml(payment.paidOn)}</td>
         <td>${escapeHtml(payment.studentName)} <span class="muted">(${escapeHtml(payment.studentId)})</span></td>
         <td>${escapeHtml(payment.classNumber)}</td>
-        <td>${escapeHtml(payment.feeType)}</td>
-        <td>${escapeHtml(payment.feeMonth || "—")}</td>
-        <td>${escapeHtml(formatSalary(payment.amount))}</td>
+        <td>${escapeHtml(payment.paidOn)}</td>
+        <td>${escapeHtml(payment.feeTypes)}</td>
+        <td>${escapeHtml(payment.feeMonth
+          ? (payment.feeMonthEnd && payment.feeMonthEnd !== payment.feeMonth
+            ? `${payment.feeMonth} – ${payment.feeMonthEnd}`
+            : payment.feeMonth)
+          : "—")}</td>
         <td>${escapeHtml(payment.paymentMethod)}</td>
+        <td>${escapeHtml(formatSalary(payment.amount))}</td>
+        <td>${escapeHtml(payment.receiptNumber)}</td>
         <td>${payment.phone
           ? `<button class="edit-button" type="button" data-whatsapp-payment="${payment.id}">Send receipt</button>`
           : '<span class="muted">Phone missing</span>'}</td>
@@ -339,7 +345,7 @@ async function loadFeeCollection() {
 function renderDailyExpenses(expenses) {
   if (!expenses.length) return '<div class="table-empty">Abhi koi expense record nahi hai.</div>';
   return `<table>
-    <thead><tr><th>Date</th><th>Category</th><th>Details</th><th>Amount</th><th>Method</th><th>Notes</th></tr></thead>
+    <thead><tr><th>Date</th><th>Category</th><th>Details</th><th>Amount</th><th>Payment method</th><th>Recorded by</th></tr></thead>
     <tbody>${expenses.map((expense) => `
       <tr>
         <td>${escapeHtml(expense.expenseDate)}</td>
@@ -347,13 +353,19 @@ function renderDailyExpenses(expenses) {
         <td>${escapeHtml(expense.description)}</td>
         <td>${escapeHtml(formatSalary(expense.amount))}</td>
         <td>${escapeHtml(expense.paymentMethod)}</td>
-        <td>${escapeHtml(expense.notes || "—")}</td>
+        <td>${escapeHtml(expense.recordedBy)}</td>
       </tr>`).join("")}</tbody>
   </table>`;
 }
 
 async function loadDailyExpenses() {
-  const { expenses, totals } = await request("/api/daily-expenses");
+  const query = new URLSearchParams();
+  const fromDate = document.querySelector("#expense-from-date").value;
+  const toDate = document.querySelector("#expense-to-date").value;
+  if (fromDate) query.set("from", fromDate);
+  if (toDate) query.set("to", toDate);
+  const suffix = query.size ? `?${query.toString()}` : "";
+  const { expenses, totals } = await request(`/api/daily-expenses${suffix}`);
   document.querySelector("#expense-today-total").textContent = formatSalary(totals.todayTotal);
   document.querySelector("#expense-month-total").textContent = formatSalary(totals.monthTotal);
   document.querySelector("#daily-expense-table").innerHTML = renderDailyExpenses(expenses);
@@ -1001,6 +1013,7 @@ function showApp(user) {
   document.querySelector("#admin-name").textContent = user.fullName;
   document.querySelector("#mobile-admin-name").textContent = user.fullName;
   document.querySelector("#admin-mobile").value = user.phone || "";
+  document.querySelector("#expense-recorded-by").value = user.fullName;
   document.querySelectorAll("[data-page]").forEach((button) => {
     button.disabled = false;
   });
@@ -2157,6 +2170,10 @@ document.querySelector("#fee-payment-form").addEventListener("submit", async (ev
   const data = new FormData(form);
   errorElement.textContent = "";
   resultElement.textContent = "";
+  if (!data.getAll("feeTypes").length) {
+    errorElement.textContent = "Fee type mein ek ya zyada options select karein.";
+    return;
+  }
 
   // Open a blank tab during the user click so browser popup protection allows the receipt link after save.
   const receiptTab = window.open("about:blank", "_blank");
@@ -2168,11 +2185,11 @@ document.querySelector("#fee-payment-form").addEventListener("submit", async (ev
       body: JSON.stringify({
         studentUserId: data.get("studentUserId"),
         amount: data.get("amount"),
-        feeType: data.get("feeType"),
+        feeTypes: data.getAll("feeTypes"),
         feeMonth: data.get("feeMonth"),
+        feeMonthEnd: data.get("feeMonthEnd"),
         paidOn: data.get("paidOn"),
-        paymentMethod: data.get("paymentMethod"),
-        notes: data.get("notes")
+        paymentMethod: data.get("paymentMethod")
       })
     });
     const url = makeWhatsAppUrl(payment.phone, getFeeReceiptMessage(payment));
@@ -2224,8 +2241,7 @@ document.querySelector("#daily-expense-form").addEventListener("submit", async (
         category: data.get("category"),
         description: data.get("description"),
         amount: data.get("amount"),
-        paymentMethod: data.get("paymentMethod"),
-        notes: data.get("notes")
+        paymentMethod: data.get("paymentMethod")
       })
     });
     form.reset();
@@ -2235,6 +2251,19 @@ document.querySelector("#daily-expense-form").addEventListener("submit", async (
   } catch (error) {
     errorElement.textContent = error.message;
   }
+});
+
+document.querySelector("#expense-history-filter").addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadDailyExpenses().catch((error) => {
+    document.querySelector("#daily-expense-error").textContent = error.message;
+  });
+});
+
+document.querySelector("#expense-date-range-clear").addEventListener("click", () => {
+  document.querySelector("#expense-from-date").value = "";
+  document.querySelector("#expense-to-date").value = "";
+  loadDailyExpenses().catch((error) => showToast(error.message));
 });
 
 document.querySelector("#report-teacher").addEventListener("change", () => {

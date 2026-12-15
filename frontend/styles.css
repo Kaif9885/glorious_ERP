@@ -313,14 +313,22 @@ input:focus, select:focus, textarea:focus { border-color: #eeb432; box-shadow: 0
 .content-card { border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
 .finance-stats-grid { margin-bottom: 12px; }
 .finance-form-card { margin-top: 12px; padding: 14px; }
-.finance-form-card h2 { margin: 0 0 12px; color: #e3ebe6; font-size: 13px; }
+.finance-page-heading { padding: 12px 14px; border: 1px solid #315743; border-left: 5px solid var(--gold); border-radius: 6px; background: #1b382a; }
+.finance-page-heading h1 { color: #ffe09a; }
+.finance-form-card h2, .finance-history > h2 { margin: 0 0 12px; padding: 10px 12px; border-radius: 5px; color: #f5e3b1; background: #293e33; font-size: 13px; }
 .finance-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; }
 .finance-form-grid label { display: grid; gap: 5px; margin: 0; }
 .finance-field-wide { grid-column: 1 / -1; }
+.fee-type-fieldset { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 5px; }
+.fee-type-fieldset legend { padding: 0 5px; color: #c1ccc5; font-size: 12px; }
+.fee-type-options { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.fee-type-options label { display: inline-flex; align-items: center; gap: 6px; }
+.fee-type-options input { width: 16px; min-height: 16px; margin: 0; accent-color: var(--gold); }
 .finance-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .finance-form-actions .success-message { margin: 0; }
 .finance-form-actions a { color: #70ce9f; }
 .finance-help { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.expense-history-filter { margin: 0 0 10px; }
 .latest-notices { margin-top: 11px; padding: 12px; }
 .content-card h2, .active-attendance h2 { margin: 0 0 14px; color: #e3ebe6; font-size: 12px; }
 .notice-list { display: grid; gap: 10px; }
@@ -521,6 +529,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .stats-grid { grid-template-columns: 1fr; gap: 7px; }
   .finance-form-grid { grid-template-columns: 1fr; }
   .finance-field-wide { grid-column: auto; }
+  .finance-page-heading { padding: 10px; }
   .stat-card { min-height: 54px; }
   .page-heading h1 { font-size: 17px; }
   .report-filter { display: grid; grid-template-columns: 1fr; }

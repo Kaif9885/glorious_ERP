@@ -110,6 +110,8 @@ const db = {
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS rewarded_at TEXT;
       ALTER TABLE driver_locations ADD COLUMN IF NOT EXISTS route_status TEXT NOT NULL DEFAULT 'unassigned';
       ALTER TABLE driver_locations ADD COLUMN IF NOT EXISTS deviation_meters INTEGER;
+      ALTER TABLE fee_payments DROP CONSTRAINT IF EXISTS fee_payments_fee_type_check;
+      ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS fee_month_end TEXT NOT NULL DEFAULT '';
     `);
     await seedDemoAccounts();
   },

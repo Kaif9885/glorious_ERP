@@ -236,8 +236,8 @@
           <div id="teacher-table" class="table-card"></div>
         </section>
 
-        <section id="fee-collection-page" class="page-section hidden">
-          <div class="page-heading">
+        <section id="fee-collection-page" class="page-section hidden finance-page">
+          <div class="page-heading finance-page-heading">
             <h1>Fee Collection</h1>
             <p>Student payment record save karein aur WhatsApp par receipt message share karein.</p>
           </div>
@@ -257,14 +257,21 @@
               <label>Amount (₹)
                 <input name="amount" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" required>
               </label>
-              <label>Fee type
-                <select name="feeType" required>
-                  <option value="Tuition">Tuition fee</option><option value="Admission">Admission fee</option>
-                  <option value="Exam">Exam fee</option><option value="Transport">Transport fee</option><option value="Other">Other</option>
-                </select>
-              </label>
-              <label>Fee month (optional)
+              <fieldset class="fee-type-fieldset finance-field-wide">
+                <legend>Fee type (select all fees paid)</legend>
+                <div class="fee-type-options">
+                  <label><input type="checkbox" name="feeTypes" value="Tuition"> Tuition fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Transport"> Transport fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Examination"> Examination fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Admission"> Admission fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Other"> Other</label>
+                </div>
+              </fieldset>
+              <label>Fee months from (optional)
                 <input name="feeMonth" type="month">
+              </label>
+              <label>Fee months through (optional)
+                <input name="feeMonthEnd" type="month">
               </label>
               <label>Payment date
                 <input name="paidOn" type="date" required>
@@ -275,9 +282,6 @@
                   <option value="Bank transfer">Bank transfer</option><option value="Cheque">Cheque</option><option value="Other">Other</option>
                 </select>
               </label>
-              <label class="finance-field-wide">Notes (optional)
-                <input name="notes" maxlength="500" placeholder="Transaction ID or extra details">
-              </label>
               <p id="fee-payment-error" class="form-error finance-field-wide" role="alert"></p>
               <div class="finance-field-wide finance-form-actions">
                 <button id="fee-payment-submit" class="button button-primary" type="submit">Record fee &amp; open WhatsApp</button>
@@ -286,14 +290,14 @@
             </form>
             <p class="finance-help">WhatsApp par receipt message khulega; bhejne ke liye WhatsApp mein Send dabayein. Student ka registered mobile use hoga.</p>
           </section>
-          <section class="portal-history">
+          <section class="portal-history finance-history">
             <h2>Recent fee payments</h2>
             <div id="fee-payment-table" class="table-card"></div>
           </section>
         </section>
 
-        <section id="daily-expenses-page" class="page-section hidden">
-          <div class="page-heading">
+        <section id="daily-expenses-page" class="page-section hidden finance-page">
+          <div class="page-heading finance-page-heading">
             <h1>Daily Expenses</h1>
             <p>School ke roz ke kharche date-wise record karein.</p>
           </div>
@@ -306,6 +310,9 @@
             <form id="daily-expense-form" class="finance-form-grid">
               <label>Date
                 <input name="expenseDate" type="date" required>
+              </label>
+              <label>Recorded by
+                <input id="expense-recorded-by" type="text" readonly>
               </label>
               <label>Category
                 <select name="category" required>
@@ -326,9 +333,6 @@
                   <option value="Bank transfer">Bank transfer</option><option value="Cheque">Cheque</option><option value="Other">Other</option>
                 </select>
               </label>
-              <label class="finance-field-wide">Notes (optional)
-                <input name="notes" maxlength="500" placeholder="Vendor, bill number, or extra details">
-              </label>
               <p id="daily-expense-error" class="form-error finance-field-wide" role="alert"></p>
               <div class="finance-field-wide finance-form-actions">
                 <button class="button button-primary" type="submit">Save expense</button>
@@ -336,8 +340,16 @@
               </div>
             </form>
           </section>
-          <section class="portal-history">
+          <section class="portal-history finance-history">
             <h2>Expense history</h2>
+            <form id="expense-history-filter" class="report-filter content-card expense-history-filter">
+              <label for="expense-from-date">From</label>
+              <input id="expense-from-date" name="from" type="date">
+              <label for="expense-to-date">Through</label>
+              <input id="expense-to-date" name="to" type="date">
+              <button class="button button-primary" type="submit">Show dates</button>
+              <button id="expense-date-range-clear" class="button button-secondary" type="button">Show all</button>
+            </form>
             <div id="daily-expense-table" class="table-card"></div>
           </section>
         </section>
