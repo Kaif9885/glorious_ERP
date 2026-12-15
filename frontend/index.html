@@ -143,10 +143,10 @@
           <button class="nav-link active" type="button" data-page="dashboard">Dashboard</button>
           <button class="nav-link" type="button" data-page="teachers">Teachers</button>
           <div id="finance-nav" class="nav-group">
-            <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">Fee Collection</button>
+            <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">💰 Fee Collection</button>
             <div id="finance-subnav" class="sub-navigation hidden" aria-label="Fee and expense sections">
-              <button class="sub-nav-link active" type="button" data-finance-tab="fee-collection">Fee Records</button>
-              <button class="sub-nav-link" type="button" data-finance-tab="daily-expenses">Daily Expenses</button>
+              <button class="sub-nav-link active" type="button" data-finance-tab="fee-collection">💰 Fee Records</button>
+              <button class="sub-nav-link" type="button" data-finance-tab="daily-expenses">⏳ Daily Expenses</button>
             </div>
           </div>
           <div id="teacher-attendance-nav" class="nav-group">
@@ -238,7 +238,7 @@
 
         <section id="fee-collection-page" class="page-section hidden finance-page">
           <div class="page-heading finance-page-heading">
-            <h1>Fee Collection</h1>
+            <h1>💰 Fee Collection</h1>
             <p>Student payment record save karein aur WhatsApp par receipt message share karein.</p>
           </div>
           <div class="stats-grid finance-stats-grid">
@@ -247,7 +247,7 @@
             <article class="stat-card"><strong id="fee-today-collected">₹0</strong><span>Aaj collected</span></article>
           </div>
           <section class="content-card finance-form-card">
-            <h2>Record a fee payment</h2>
+            <h2>💰 Record a fee payment</h2>
             <form id="fee-payment-form" class="finance-form-grid">
               <label>Student
                 <select id="fee-student" name="studentUserId" required>
@@ -291,14 +291,14 @@
             <p class="finance-help">WhatsApp par receipt message khulega; bhejne ke liye WhatsApp mein Send dabayein. Student ka registered mobile use hoga.</p>
           </section>
           <section class="portal-history finance-history">
-            <h2>Recent fee payments</h2>
+            <h2>💰 Recent fee payments</h2>
             <div id="fee-payment-table" class="table-card"></div>
           </section>
         </section>
 
         <section id="daily-expenses-page" class="page-section hidden finance-page">
           <div class="page-heading finance-page-heading">
-            <h1>Daily Expenses</h1>
+            <h1>⏳ Daily Expenses</h1>
             <p>School ke roz ke kharche date-wise record karein.</p>
           </div>
           <div class="stats-grid finance-stats-grid">
@@ -306,7 +306,7 @@
             <article class="stat-card"><strong id="expense-month-total">₹0</strong><span>Is month ka expense</span></article>
           </div>
           <section class="content-card finance-form-card">
-            <h2>Add daily expense</h2>
+            <h2>⏳ Add daily expense</h2>
             <form id="daily-expense-form" class="finance-form-grid">
               <label>Date
                 <input name="expenseDate" type="date" required>
@@ -341,7 +341,7 @@
             </form>
           </section>
           <section class="portal-history finance-history">
-            <h2>Expense history</h2>
+            <h2>⏳ Expense history</h2>
             <form id="expense-history-filter" class="report-filter content-card expense-history-filter">
               <label for="expense-from-date">From</label>
               <input id="expense-from-date" name="from" type="date">
