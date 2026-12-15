@@ -19,6 +19,7 @@ let warningDriverId = null;
 let driverPollingTimer = null;
 let editingReferralRewardId = null;
 let editingResignationReviewId = null;
+let currentFeePayments = [];
 let toastTimer;
 
 async function loadSecurityCode() {
@@ -128,6 +129,7 @@ function setPage(pageName) {
   ]);
   const attendanceNavigationOpen = attendancePageNames.has(pageName);
   const mentorNavigationOpen = pageName === "teacher-mentors";
+  const financeNavigationOpen = ["fee-collection", "daily-expenses"].includes(pageName);
   const pageId = pageName === "my-attendance"
     ? "teacher-attendance-page"
     : `${pageName}-page`;
@@ -149,8 +151,18 @@ function setPage(pageName) {
     button.classList.toggle(
       "active",
       button.dataset.page === pageName ||
-        (button.dataset.page === "teacher-attendance" && attendanceNavigationOpen)
+        (button.dataset.page === "teacher-attendance" && attendanceNavigationOpen) ||
+        (button.dataset.page === "fee-collection" && financeNavigationOpen)
     );
+  });
+  const financeNavigation = document.querySelector("#finance-nav");
+  financeNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !financeNavigationOpen);
+  financeNavigation.querySelector("[data-page]").setAttribute("aria-expanded", String(financeNavigationOpen));
+  document.querySelectorAll("[data-finance-tab]").forEach((button) => {
+    const active = financeNavigationOpen && button.dataset.financeTab === pageName;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
   const attendanceNavigation = document.querySelector("#teacher-attendance-nav");
   const attendanceNavigationButton = attendanceNavigation.querySelector("[data-page]");
@@ -170,6 +182,8 @@ function setPage(pageName) {
   const loaders = {
     dashboard: loadDashboard,
     teachers: loadTeachers,
+    "fee-collection": loadFeeCollection,
+    "daily-expenses": loadDailyExpenses,
     "teacher-attendance": loadActiveAttendance,
     "my-attendance": loadMyAttendance,
     "my-leave-balance": loadMyLeaveBalance,
@@ -251,6 +265,98 @@ async function loadDashboard() {
     renderNotices(notices.slice(0, 3));
   document.querySelector("#notice-list").innerHTML =
     renderNotices(notices, true);
+}
+
+function localDateInputValue() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function makeWhatsAppUrl(phone, message) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length === 10) digits = `91${digits}`;
+  if (digits.length < 11 || digits.length > 15) return "";
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+function getFeeReceiptMessage(payment) {
+  const feePeriod = payment.feeMonth ? ` (${payment.feeMonth})` : "";
+  return [
+    "Glorious High-Tech School — Fee Receipt",
+    `Receipt: ${payment.receiptNumber}`,
+    `Student: ${payment.studentName} (${payment.studentId}), Class ${payment.classNumber}`,
+    `Fee: ${payment.feeType}${feePeriod}`,
+    `Amount paid: ${formatSalary(payment.amount)}`,
+    `Payment date: ${payment.paidOn}`,
+    `Payment method: ${payment.paymentMethod}`,
+    "Thank you."
+  ].join("\n");
+}
+
+function renderFeePaymentTable(payments) {
+  currentFeePayments = payments;
+  if (!payments.length) return '<div class="table-empty">Abhi koi fee payment record nahi hai.</div>';
+  return `<table>
+    <thead><tr><th>Receipt</th><th>Date</th><th>Student</th><th>Class</th><th>Fee</th><th>Month</th><th>Amount</th><th>Method</th><th>WhatsApp</th></tr></thead>
+    <tbody>${payments.map((payment) => `
+      <tr>
+        <td>${escapeHtml(payment.receiptNumber)}</td>
+        <td>${escapeHtml(payment.paidOn)}</td>
+        <td>${escapeHtml(payment.studentName)} <span class="muted">(${escapeHtml(payment.studentId)})</span></td>
+        <td>${escapeHtml(payment.classNumber)}</td>
+        <td>${escapeHtml(payment.feeType)}</td>
+        <td>${escapeHtml(payment.feeMonth || "—")}</td>
+        <td>${escapeHtml(formatSalary(payment.amount))}</td>
+        <td>${escapeHtml(payment.paymentMethod)}</td>
+        <td>${payment.phone
+          ? `<button class="edit-button" type="button" data-whatsapp-payment="${payment.id}">Send receipt</button>`
+          : '<span class="muted">Phone missing</span>'}</td>
+      </tr>`).join("")}</tbody>
+  </table>`;
+}
+
+async function loadFeeCollection() {
+  const [{ students }, { payments, totals }] = await Promise.all([
+    request("/api/finance/students"),
+    request("/api/fee-payments")
+  ]);
+  const studentSelect = document.querySelector("#fee-student");
+  const previousStudent = studentSelect.value;
+  studentSelect.innerHTML = '<option value="">Select student</option>' + students.map((student) =>
+    `<option value="${student.id}">${escapeHtml(student.studentId)} · ${escapeHtml(student.fullName)} · Class ${escapeHtml(student.classNumber)}</option>`
+  ).join("");
+  if (students.some((student) => String(student.id) === previousStudent)) {
+    studentSelect.value = previousStudent;
+  }
+  document.querySelector("#fee-total-collected").textContent = formatSalary(totals.totalCollected);
+  document.querySelector("#fee-month-collected").textContent = formatSalary(totals.monthCollected);
+  document.querySelector("#fee-today-collected").textContent = formatSalary(totals.todayCollected);
+  document.querySelector("#fee-payment-table").innerHTML = renderFeePaymentTable(payments);
+}
+
+function renderDailyExpenses(expenses) {
+  if (!expenses.length) return '<div class="table-empty">Abhi koi expense record nahi hai.</div>';
+  return `<table>
+    <thead><tr><th>Date</th><th>Category</th><th>Details</th><th>Amount</th><th>Method</th><th>Notes</th></tr></thead>
+    <tbody>${expenses.map((expense) => `
+      <tr>
+        <td>${escapeHtml(expense.expenseDate)}</td>
+        <td>${escapeHtml(expense.category)}</td>
+        <td>${escapeHtml(expense.description)}</td>
+        <td>${escapeHtml(formatSalary(expense.amount))}</td>
+        <td>${escapeHtml(expense.paymentMethod)}</td>
+        <td>${escapeHtml(expense.notes || "—")}</td>
+      </tr>`).join("")}</tbody>
+  </table>`;
+}
+
+async function loadDailyExpenses() {
+  const { expenses, totals } = await request("/api/daily-expenses");
+  document.querySelector("#expense-today-total").textContent = formatSalary(totals.todayTotal);
+  document.querySelector("#expense-month-total").textContent = formatSalary(totals.monthTotal);
+  document.querySelector("#daily-expense-table").innerHTML = renderDailyExpenses(expenses);
 }
 
 function renderTeacherTable(teachers) {
@@ -1034,6 +1140,10 @@ document.querySelectorAll("[data-page]").forEach((button) => {
 
 document.querySelectorAll("[data-mentor-tab]").forEach((button) => {
   button.addEventListener("click", () => setPage(button.dataset.mentorTab));
+});
+
+document.querySelectorAll("[data-finance-tab]").forEach((button) => {
+  button.addEventListener("click", () => setPage(button.dataset.financeTab));
 });
 
 async function logoutAdmin() {
@@ -2038,6 +2148,95 @@ document.querySelector("#report-filter").addEventListener("submit", (event) => {
   loadReport().catch((error) => showToast(error.message));
 });
 
+document.querySelector("#fee-payment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const errorElement = document.querySelector("#fee-payment-error");
+  const resultElement = document.querySelector("#fee-payment-result");
+  const submitButton = document.querySelector("#fee-payment-submit");
+  const data = new FormData(form);
+  errorElement.textContent = "";
+  resultElement.textContent = "";
+
+  // Open a blank tab during the user click so browser popup protection allows the receipt link after save.
+  const receiptTab = window.open("about:blank", "_blank");
+  if (receiptTab) receiptTab.opener = null;
+  submitButton.disabled = true;
+  try {
+    const { payment, message } = await request("/api/fee-payments", {
+      method: "POST",
+      body: JSON.stringify({
+        studentUserId: data.get("studentUserId"),
+        amount: data.get("amount"),
+        feeType: data.get("feeType"),
+        feeMonth: data.get("feeMonth"),
+        paidOn: data.get("paidOn"),
+        paymentMethod: data.get("paymentMethod"),
+        notes: data.get("notes")
+      })
+    });
+    const url = makeWhatsAppUrl(payment.phone, getFeeReceiptMessage(payment));
+    if (url && receiptTab) {
+      receiptTab.location.replace(url);
+      resultElement.textContent = `${message} WhatsApp mein Send dabakar receipt bhejein.`;
+    } else {
+      if (receiptTab) receiptTab.close();
+      resultElement.textContent = message;
+      if (url) {
+        resultElement.innerHTML = `${escapeHtml(message)} <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">WhatsApp receipt open karein</a>`;
+      } else {
+        resultElement.textContent += " Student ka valid mobile number nahi hai, isliye WhatsApp receipt link nahi bana.";
+      }
+    }
+    form.reset();
+    form.elements.paidOn.value = localDateInputValue();
+    await loadFeeCollection();
+  } catch (error) {
+    if (receiptTab) receiptTab.close();
+    errorElement.textContent = error.message;
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#fee-payment-table").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-whatsapp-payment]");
+  if (!button) return;
+  const payment = currentFeePayments.find((item) => String(item.id) === button.dataset.whatsappPayment);
+  if (!payment) return;
+  const url = makeWhatsAppUrl(payment.phone, getFeeReceiptMessage(payment));
+  if (url) window.open(url, "_blank", "noopener,noreferrer");
+});
+
+document.querySelector("#daily-expense-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const errorElement = document.querySelector("#daily-expense-error");
+  const resultElement = document.querySelector("#daily-expense-result");
+  errorElement.textContent = "";
+  resultElement.textContent = "";
+  try {
+    const result = await request("/api/daily-expenses", {
+      method: "POST",
+      body: JSON.stringify({
+        expenseDate: data.get("expenseDate"),
+        category: data.get("category"),
+        description: data.get("description"),
+        amount: data.get("amount"),
+        paymentMethod: data.get("paymentMethod"),
+        notes: data.get("notes")
+      })
+    });
+    form.reset();
+    form.elements.expenseDate.value = localDateInputValue();
+    resultElement.textContent = result.message;
+    await loadDailyExpenses();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  }
+});
+
 document.querySelector("#report-teacher").addEventListener("change", () => {
   loadReport().catch((error) => showToast(error.message));
 });
@@ -2168,6 +2367,8 @@ const now = new Date();
 const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 document.querySelector("#report-month").value = currentMonth;
 document.querySelector("#my-attendance-month").value = currentMonth;
+document.querySelector("#fee-payment-form").elements.paidOn.value = localDateInputValue();
+document.querySelector("#daily-expense-form").elements.expenseDate.value = localDateInputValue();
 
 const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
 const requestedRole = getRequestedRoleFromLocation();

@@ -25,7 +25,9 @@ A school attendance app backed by PostgreSQL. Neon connection settings are read 
 - Reports show teacher-wise present, absent, and attendance percentage, plus a daily report with login/logout times.
 - Sundays are not counted as absences. A teacher who logs in on Sunday is still counted as present.
 - Admin can create and delete school notices.
-- PostgreSQL stores accounts, mentor assignments, student records, student attendance, staff attendance, and notices.
+- Owner-only Fee Collection records student payments with receipt numbers, totals, and payment history. After saving, it opens a prefilled WhatsApp receipt for the student's registered mobile number.
+- Owner-only Daily Expenses records date-wise school expenses and shows today's and this month's totals.
+- PostgreSQL stores accounts, mentor assignments, student records, student attendance, staff attendance, notices, fee payments, and daily expenses.
 
 ## Run it
 

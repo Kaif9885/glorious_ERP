@@ -636,6 +636,167 @@ app.get("/api/teachers", requireAdmin, async (req, res) => {
   res.json({ teachers });
 });
 
+const feeTypes = new Set(["Tuition", "Admission", "Exam", "Transport", "Other"]);
+const expenseCategories = new Set(["Salary", "Transport", "Supplies", "Utilities", "Maintenance", "Other"]);
+const paymentMethods = new Set(["Cash", "UPI", "Bank transfer", "Cheque", "Other"]);
+
+app.get("/api/finance/students", requireAdmin, async (req, res) => {
+  const students = await db.prepare(
+    `SELECT students.user_id AS id, students.student_id AS "studentId",
+            users.full_name AS "fullName", students.class_number AS "classNumber",
+            users.phone AS phone
+     FROM students
+     JOIN users ON users.id = students.user_id
+     WHERE students.school_code = ? AND users.school_code = ?
+       AND users.role = 'student' AND users.is_active = 1
+     ORDER BY students.class_number, users.full_name`
+  ).all(schoolCode, schoolCode);
+  res.json({ students });
+});
+
+app.get("/api/fee-payments", requireAdmin, async (req, res) => {
+  const today = getSchoolDate();
+  const month = today.slice(0, 7);
+  const [payments, totals] = await Promise.all([
+    db.prepare(
+      `SELECT fee_payments.id, fee_payments.student_user_id AS "studentUserId",
+              students.student_id AS "studentId", users.full_name AS "studentName",
+              students.class_number AS "classNumber", users.phone AS phone,
+              fee_payments.amount, fee_payments.fee_type AS "feeType",
+              fee_payments.fee_month AS "feeMonth", fee_payments.paid_on AS "paidOn",
+              fee_payments.payment_method AS "paymentMethod", fee_payments.notes,
+              fee_payments.received_by AS "receivedBy",
+              'GHSC-FEE-' || LPAD(fee_payments.id::text, 6, '0') AS "receiptNumber"
+       FROM fee_payments
+       JOIN students ON students.user_id = fee_payments.student_user_id
+       JOIN users ON users.id = students.user_id
+       WHERE fee_payments.school_code = ?
+       ORDER BY fee_payments.paid_on DESC, fee_payments.id DESC
+       LIMIT 500`
+    ).all(schoolCode),
+    db.prepare(
+      `SELECT COALESCE(SUM(amount), 0) AS "totalCollected",
+              COALESCE(SUM(CASE WHEN paid_on = ? THEN amount ELSE 0 END), 0) AS "todayCollected",
+              COALESCE(SUM(CASE WHEN LEFT(paid_on, 7) = ? THEN amount ELSE 0 END), 0) AS "monthCollected"
+       FROM fee_payments WHERE school_code = ?`
+    ).get(today, month, schoolCode)
+  ]);
+  res.json({ payments, totals });
+});
+
+app.post("/api/fee-payments", requireAdmin, async (req, res) => {
+  const studentUserId = Number(req.body?.studentUserId);
+  const amount = Number(req.body?.amount);
+  const feeType = typeof req.body?.feeType === "string" ? req.body.feeType : "";
+  const feeMonth = typeof req.body?.feeMonth === "string" ? req.body.feeMonth.trim() : "";
+  const paidOn = typeof req.body?.paidOn === "string" ? req.body.paidOn.trim() : "";
+  const paymentMethod = typeof req.body?.paymentMethod === "string" ? req.body.paymentMethod : "";
+  const notes = typeof req.body?.notes === "string" ? req.body.notes.trim() : "";
+
+  if (!Number.isSafeInteger(studentUserId) || studentUserId < 1) {
+    return res.status(400).json({ error: "Select a student." });
+  }
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) {
+    return res.status(400).json({ error: "Enter a valid fee amount." });
+  }
+  if (!feeTypes.has(feeType) || !paymentMethods.has(paymentMethod)) {
+    return res.status(400).json({ error: "Choose a valid fee type and payment method." });
+  }
+  if (feeMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(feeMonth)) {
+    return res.status(400).json({ error: "Choose a valid fee month." });
+  }
+  if (!isValidDate(paidOn)) {
+    return res.status(400).json({ error: "Choose a valid payment date." });
+  }
+  if (notes.length > 500) {
+    return res.status(400).json({ error: "Notes must be 500 characters or fewer." });
+  }
+
+  const student = await db.prepare(
+    `SELECT students.student_id AS "studentId", users.full_name AS "studentName",
+            students.class_number AS "classNumber", users.phone AS phone
+     FROM students JOIN users ON users.id = students.user_id
+     WHERE students.user_id = ? AND students.school_code = ?
+       AND users.school_code = ? AND users.role = 'student' AND users.is_active = 1`
+  ).get(studentUserId, schoolCode, schoolCode);
+  if (!student) return res.status(404).json({ error: "Student record was not found." });
+
+  const result = await db.prepare(
+    `INSERT INTO fee_payments
+     (student_user_id, amount, fee_type, fee_month, paid_on, payment_method,
+      notes, received_by, school_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    studentUserId, Number(amount.toFixed(2)), feeType, feeMonth, paidOn,
+    paymentMethod, notes, req.session.user.id, schoolCode
+  );
+  const id = Number(result.lastInsertRowid);
+  res.status(201).json({
+    message: "Fee payment recorded.",
+    payment: {
+      id,
+      studentUserId,
+      ...student,
+      amount: Number(amount.toFixed(2)),
+      feeType,
+      feeMonth,
+      paidOn,
+      paymentMethod,
+      notes,
+      receiptNumber: `GHSC-FEE-${String(id).padStart(6, "0")}`
+    }
+  });
+});
+
+app.get("/api/daily-expenses", requireAdmin, async (req, res) => {
+  const today = getSchoolDate();
+  const month = today.slice(0, 7);
+  const [expenses, totals] = await Promise.all([
+    db.prepare(
+      `SELECT id, expense_date AS "expenseDate", category, description, amount,
+              payment_method AS "paymentMethod", notes
+       FROM daily_expenses WHERE school_code = ?
+       ORDER BY expense_date DESC, id DESC LIMIT 500`
+    ).all(schoolCode),
+    db.prepare(
+      `SELECT COALESCE(SUM(CASE WHEN expense_date = ? THEN amount ELSE 0 END), 0) AS "todayTotal",
+              COALESCE(SUM(CASE WHEN LEFT(expense_date, 7) = ? THEN amount ELSE 0 END), 0) AS "monthTotal"
+       FROM daily_expenses WHERE school_code = ?`
+    ).get(today, month, schoolCode)
+  ]);
+  res.json({ expenses, totals });
+});
+
+app.post("/api/daily-expenses", requireAdmin, async (req, res) => {
+  const expenseDate = typeof req.body?.expenseDate === "string" ? req.body.expenseDate.trim() : "";
+  const category = typeof req.body?.category === "string" ? req.body.category : "";
+  const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
+  const amount = Number(req.body?.amount);
+  const paymentMethod = typeof req.body?.paymentMethod === "string" ? req.body.paymentMethod : "";
+  const notes = typeof req.body?.notes === "string" ? req.body.notes.trim() : "";
+  if (!isValidDate(expenseDate)) return res.status(400).json({ error: "Choose a valid expense date." });
+  if (!expenseCategories.has(category) || !paymentMethods.has(paymentMethod)) {
+    return res.status(400).json({ error: "Choose a valid expense category and payment method." });
+  }
+  if (!description || description.length > 160) {
+    return res.status(400).json({ error: "Enter an expense description (160 characters or fewer)." });
+  }
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) {
+    return res.status(400).json({ error: "Enter a valid expense amount." });
+  }
+  if (notes.length > 500) return res.status(400).json({ error: "Notes must be 500 characters or fewer." });
+
+  const result = await db.prepare(
+    `INSERT INTO daily_expenses
+     (expense_date, category, description, amount, payment_method, notes, created_by, school_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    expenseDate, category, description, Number(amount.toFixed(2)), paymentMethod,
+    notes, req.session.user.id, schoolCode
+  );
+  res.status(201).json({ message: "Daily expense recorded.", id: Number(result.lastInsertRowid) });
+});
+
 function validateTeacherPayload(body) {
   const { fullName, username, subject, classTeacher, phone, salary } = body || {};
   const normalizedName = typeof fullName === "string" ? fullName.trim() : "";

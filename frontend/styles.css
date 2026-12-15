@@ -311,6 +311,16 @@ input:focus, select:focus, textarea:focus { border-color: #eeb432; box-shadow: 0
 .stat-card strong { color: #edf2ef; font-size: 21px; line-height: 1.2; }
 .stat-card span { margin-top: 2px; color: var(--muted); font-size: 9px; }
 .content-card { border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.finance-stats-grid { margin-bottom: 12px; }
+.finance-form-card { margin-top: 12px; padding: 14px; }
+.finance-form-card h2 { margin: 0 0 12px; color: #e3ebe6; font-size: 13px; }
+.finance-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; }
+.finance-form-grid label { display: grid; gap: 5px; margin: 0; }
+.finance-field-wide { grid-column: 1 / -1; }
+.finance-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.finance-form-actions .success-message { margin: 0; }
+.finance-form-actions a { color: #70ce9f; }
+.finance-help { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .latest-notices { margin-top: 11px; padding: 12px; }
 .content-card h2, .active-attendance h2 { margin: 0 0 14px; color: #e3ebe6; font-size: 12px; }
 .notice-list { display: grid; gap: 10px; }
@@ -509,6 +519,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .login-panel { padding: 18px 16px; }
   .login-panel-header { flex-direction: column; align-items: flex-start; }
   .stats-grid { grid-template-columns: 1fr; gap: 7px; }
+  .finance-form-grid { grid-template-columns: 1fr; }
+  .finance-field-wide { grid-column: auto; }
   .stat-card { min-height: 54px; }
   .page-heading h1 { font-size: 17px; }
   .report-filter { display: grid; grid-template-columns: 1fr; }

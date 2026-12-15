@@ -142,6 +142,13 @@
         <nav id="main-navigation" class="navigation" aria-label="Main navigation">
           <button class="nav-link active" type="button" data-page="dashboard">Dashboard</button>
           <button class="nav-link" type="button" data-page="teachers">Teachers</button>
+          <div id="finance-nav" class="nav-group">
+            <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">Fee Collection</button>
+            <div id="finance-subnav" class="sub-navigation hidden" aria-label="Fee and expense sections">
+              <button class="sub-nav-link active" type="button" data-finance-tab="fee-collection">Fee Records</button>
+              <button class="sub-nav-link" type="button" data-finance-tab="daily-expenses">Daily Expenses</button>
+            </div>
+          </div>
           <div id="teacher-attendance-nav" class="nav-group">
             <button class="nav-link" type="button" data-page="teacher-attendance" aria-controls="teacher-attendance-subnav" aria-expanded="false">Teacher Attendance</button>
             <div id="teacher-attendance-subnav" class="sub-navigation hidden" aria-label="Teacher attendance sections">
@@ -227,6 +234,112 @@
             <button id="add-teacher-button" class="button button-primary" type="button">Add teacher</button>
           </div>
           <div id="teacher-table" class="table-card"></div>
+        </section>
+
+        <section id="fee-collection-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Fee Collection</h1>
+            <p>Student payment record save karein aur WhatsApp par receipt message share karein.</p>
+          </div>
+          <div class="stats-grid finance-stats-grid">
+            <article class="stat-card"><strong id="fee-total-collected">₹0</strong><span>Total fee collected</span></article>
+            <article class="stat-card"><strong id="fee-month-collected">₹0</strong><span>Is month collected</span></article>
+            <article class="stat-card"><strong id="fee-today-collected">₹0</strong><span>Aaj collected</span></article>
+          </div>
+          <section class="content-card finance-form-card">
+            <h2>Record a fee payment</h2>
+            <form id="fee-payment-form" class="finance-form-grid">
+              <label>Student
+                <select id="fee-student" name="studentUserId" required>
+                  <option value="">Select student</option>
+                </select>
+              </label>
+              <label>Amount (₹)
+                <input name="amount" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" required>
+              </label>
+              <label>Fee type
+                <select name="feeType" required>
+                  <option value="Tuition">Tuition fee</option><option value="Admission">Admission fee</option>
+                  <option value="Exam">Exam fee</option><option value="Transport">Transport fee</option><option value="Other">Other</option>
+                </select>
+              </label>
+              <label>Fee month (optional)
+                <input name="feeMonth" type="month">
+              </label>
+              <label>Payment date
+                <input name="paidOn" type="date" required>
+              </label>
+              <label>Payment method
+                <select name="paymentMethod" required>
+                  <option value="Cash">Cash</option><option value="UPI">UPI</option>
+                  <option value="Bank transfer">Bank transfer</option><option value="Cheque">Cheque</option><option value="Other">Other</option>
+                </select>
+              </label>
+              <label class="finance-field-wide">Notes (optional)
+                <input name="notes" maxlength="500" placeholder="Transaction ID or extra details">
+              </label>
+              <p id="fee-payment-error" class="form-error finance-field-wide" role="alert"></p>
+              <div class="finance-field-wide finance-form-actions">
+                <button id="fee-payment-submit" class="button button-primary" type="submit">Record fee &amp; open WhatsApp</button>
+                <span id="fee-payment-result" class="success-message" role="status"></span>
+              </div>
+            </form>
+            <p class="finance-help">WhatsApp par receipt message khulega; bhejne ke liye WhatsApp mein Send dabayein. Student ka registered mobile use hoga.</p>
+          </section>
+          <section class="portal-history">
+            <h2>Recent fee payments</h2>
+            <div id="fee-payment-table" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="daily-expenses-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Daily Expenses</h1>
+            <p>School ke roz ke kharche date-wise record karein.</p>
+          </div>
+          <div class="stats-grid finance-stats-grid">
+            <article class="stat-card"><strong id="expense-today-total">₹0</strong><span>Aaj ka expense</span></article>
+            <article class="stat-card"><strong id="expense-month-total">₹0</strong><span>Is month ka expense</span></article>
+          </div>
+          <section class="content-card finance-form-card">
+            <h2>Add daily expense</h2>
+            <form id="daily-expense-form" class="finance-form-grid">
+              <label>Date
+                <input name="expenseDate" type="date" required>
+              </label>
+              <label>Category
+                <select name="category" required>
+                  <option value="Supplies">Supplies</option><option value="Salary">Salary</option>
+                  <option value="Transport">Transport</option><option value="Utilities">Utilities</option>
+                  <option value="Maintenance">Maintenance</option><option value="Other">Other</option>
+                </select>
+              </label>
+              <label class="finance-field-wide">Expense details
+                <input name="description" maxlength="160" placeholder="e.g. Classroom stationery" required>
+              </label>
+              <label>Amount (₹)
+                <input name="amount" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" required>
+              </label>
+              <label>Payment method
+                <select name="paymentMethod" required>
+                  <option value="Cash">Cash</option><option value="UPI">UPI</option>
+                  <option value="Bank transfer">Bank transfer</option><option value="Cheque">Cheque</option><option value="Other">Other</option>
+                </select>
+              </label>
+              <label class="finance-field-wide">Notes (optional)
+                <input name="notes" maxlength="500" placeholder="Vendor, bill number, or extra details">
+              </label>
+              <p id="daily-expense-error" class="form-error finance-field-wide" role="alert"></p>
+              <div class="finance-field-wide finance-form-actions">
+                <button class="button button-primary" type="submit">Save expense</button>
+                <span id="daily-expense-result" class="success-message" role="status"></span>
+              </div>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>Expense history</h2>
+            <div id="daily-expense-table" class="table-card"></div>
+          </section>
         </section>
 
         <section id="teacher-attendance-page" class="page-section hidden">
