@@ -330,6 +330,7 @@ input:focus, select:focus, textarea:focus { border-color: #eeb432; box-shadow: 0
 .fee-student-suggestion:last-child { border-bottom: 0; }
 .fee-student-suggestion:hover, .fee-student-suggestion:focus { background: #244333; }
 .fee-student-suggestion span { color: var(--muted); font-size: 10px; }
+.fee-student-empty { display: block; padding: 10px; color: var(--muted); font-size: 11px; }
 .finance-page .table-card th { color: #f2ca62; background: #14271f; text-align: center; }
 .finance-page .table-card td { background: #1b3025; text-align: center; }
 #fee-payment-table table { width: max-content; min-width: 100%; margin: 0 auto; text-align: center; }

@@ -332,12 +332,14 @@ function renderFeeStudentSuggestions(searchText = "") {
         `${student.fullName} ${student.studentId} ${student.classNumber}`.toLowerCase().includes(query)
       ).slice(0, 10)
     : [];
-  suggestions.innerHTML = matches.map((student) => `
+  suggestions.innerHTML = matches.length ? matches.map((student) => `
     <button class="fee-student-suggestion" type="button" role="option" data-fee-student-user-id="${student.id}">
       <strong>${escapeHtml(student.fullName)}</strong>
       <span>Class ${escapeHtml(student.classNumber)} · ${escapeHtml(student.studentId)}</span>
-    </button>`).join("");
-  suggestions.classList.toggle("hidden", matches.length === 0);
+    </button>`).join("") : query
+      ? '<span class="fee-student-empty">Is naam ya ID ka student nahi mila.</span>'
+      : "";
+  suggestions.classList.toggle("hidden", !query);
 }
 
 async function loadFeeCollection() {
@@ -346,6 +348,8 @@ async function loadFeeCollection() {
     request("/api/fee-payments")
   ]);
   currentFinanceStudents = students;
+  const studentSearch = document.querySelector("#fee-student-search");
+  if (studentSearch.value.trim()) renderFeeStudentSuggestions(studentSearch.value);
   document.querySelector("#fee-total-collected").textContent = formatSalary(totals.totalCollected);
   document.querySelector("#fee-month-collected").textContent = formatSalary(totals.monthCollected);
   document.querySelector("#fee-today-collected").textContent = formatSalary(totals.todayCollected);
@@ -2174,8 +2178,20 @@ document.querySelector("#report-filter").addEventListener("submit", (event) => {
 });
 
 document.querySelector("#fee-student-search").addEventListener("input", (event) => {
-  document.querySelector("#fee-student-id").value = "";
+  const searchText = event.currentTarget.value.trim().toLowerCase();
+  const exactMatches = currentFinanceStudents.filter((student) =>
+    student.fullName.toLowerCase() === searchText || student.studentId.toLowerCase() === searchText
+  );
+  document.querySelector("#fee-student-id").value = exactMatches.length === 1 ? exactMatches[0].id : "";
   renderFeeStudentSuggestions(event.currentTarget.value);
+});
+
+document.querySelector("#fee-student-search").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || document.querySelector("#fee-student-id").value) return;
+  const firstOption = document.querySelector("#fee-student-suggestions [data-fee-student-user-id]");
+  if (!firstOption) return;
+  event.preventDefault();
+  firstOption.click();
 });
 
 document.querySelector("#fee-student-search").addEventListener("focus", (event) => {
