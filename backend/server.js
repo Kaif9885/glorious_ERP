@@ -753,6 +753,10 @@ app.post("/api/fee-payments", requireAdmin, async (req, res) => {
 app.get("/api/daily-expenses", requireAdmin, async (req, res) => {
   const today = getSchoolDate();
   const month = today.slice(0, 7);
+  const monthStart = `${month}-01`;
+  const nextMonth = new Date(`${monthStart}T00:00:00Z`);
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 0);
+  const monthEnd = nextMonth.toISOString().slice(0, 10);
   const fromDate = typeof req.query.from === "string" ? req.query.from : "";
   const toDate = typeof req.query.to === "string" ? req.query.to : "";
   if ((fromDate && !isValidDate(fromDate)) || (toDate && !isValidDate(toDate)) ||
@@ -761,6 +765,7 @@ app.get("/api/daily-expenses", requireAdmin, async (req, res) => {
   }
   let historyQuery =
     `SELECT daily_expenses.id, daily_expenses.expense_date AS "expenseDate",
+            daily_expenses.expense_date_end AS "expenseDateEnd",
             daily_expenses.category, daily_expenses.description, daily_expenses.amount,
             daily_expenses.payment_method AS "paymentMethod",
             users.full_name AS "recordedBy"
@@ -769,7 +774,7 @@ app.get("/api/daily-expenses", requireAdmin, async (req, res) => {
      WHERE daily_expenses.school_code = ?`;
   const historyParams = [schoolCode];
   if (fromDate) {
-    historyQuery += " AND daily_expenses.expense_date >= ?";
+    historyQuery += " AND COALESCE(NULLIF(daily_expenses.expense_date_end, ''), daily_expenses.expense_date) >= ?";
     historyParams.push(fromDate);
   }
   if (toDate) {
@@ -777,24 +782,36 @@ app.get("/api/daily-expenses", requireAdmin, async (req, res) => {
     historyParams.push(toDate);
   }
   historyQuery += " ORDER BY daily_expenses.expense_date DESC, daily_expenses.id DESC LIMIT 500";
+  const effectiveEnd = "COALESCE(NULLIF(expense_date_end, ''), expense_date)::date";
   const [expenses, totals] = await Promise.all([
     db.prepare(historyQuery).all(...historyParams),
     db.prepare(
-      `SELECT COALESCE(SUM(CASE WHEN expense_date = ? THEN amount ELSE 0 END), 0) AS "todayTotal",
-              COALESCE(SUM(CASE WHEN LEFT(expense_date, 7) = ? THEN amount ELSE 0 END), 0) AS "monthTotal"
+      `SELECT COALESCE(SUM(CASE
+                WHEN expense_date::date <= ?::date AND ${effectiveEnd} >= ?::date
+                THEN amount / (${effectiveEnd} - expense_date::date + 1) ELSE 0 END), 0) AS "todayTotal",
+              COALESCE(SUM(CASE
+                WHEN expense_date::date <= ?::date AND ${effectiveEnd} >= ?::date
+                THEN amount * (LEAST(${effectiveEnd}, ?::date) - GREATEST(expense_date::date, ?::date) + 1)
+                     / (${effectiveEnd} - expense_date::date + 1)
+                ELSE 0 END), 0) AS "monthTotal"
        FROM daily_expenses WHERE school_code = ?`
-    ).get(today, month, schoolCode)
+    ).get(today, today, monthEnd, monthStart, monthEnd, monthStart, schoolCode)
   ]);
   res.json({ expenses, totals });
 });
 
 app.post("/api/daily-expenses", requireAdmin, async (req, res) => {
   const expenseDate = typeof req.body?.expenseDate === "string" ? req.body.expenseDate.trim() : "";
+  let expenseDateEnd = typeof req.body?.expenseDateEnd === "string" ? req.body.expenseDateEnd.trim() : "";
   const category = typeof req.body?.category === "string" ? req.body.category : "";
   const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
   const amount = Number(req.body?.amount);
   const paymentMethod = typeof req.body?.paymentMethod === "string" ? req.body.paymentMethod : "";
   if (!isValidDate(expenseDate)) return res.status(400).json({ error: "Choose a valid expense date." });
+  if (!expenseDateEnd) expenseDateEnd = expenseDate;
+  if (!isValidDate(expenseDateEnd) || expenseDateEnd < expenseDate) {
+    return res.status(400).json({ error: "Choose a valid date range; through date must be on or after the start date." });
+  }
   if (!expenseCategories.has(category) || !paymentMethods.has(paymentMethod)) {
     return res.status(400).json({ error: "Choose a valid expense category and payment method." });
   }
@@ -806,10 +823,10 @@ app.post("/api/daily-expenses", requireAdmin, async (req, res) => {
   }
   const result = await db.prepare(
     `INSERT INTO daily_expenses
-     (expense_date, category, description, amount, payment_method, created_by, school_code)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
+     (expense_date, expense_date_end, category, description, amount, payment_method, created_by, school_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
-    expenseDate, category, description, Number(amount.toFixed(2)), paymentMethod,
+    expenseDate, expenseDateEnd, category, description, Number(amount.toFixed(2)), paymentMethod,
     req.session.user.id, schoolCode
   );
   res.status(201).json({ message: "Daily expense recorded.", id: Number(result.lastInsertRowid) });

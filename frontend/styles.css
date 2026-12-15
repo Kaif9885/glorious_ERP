@@ -324,6 +324,15 @@ input:focus, select:focus, textarea:focus { border-color: #eeb432; box-shadow: 0
 .fee-type-options { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .fee-type-options label { display: inline-flex; align-items: center; gap: 6px; }
 .fee-type-options input { width: 16px; min-height: 16px; margin: 0; accent-color: var(--gold); }
+.fee-student-picker { position: relative; display: block; }
+.fee-student-suggestions { position: absolute; top: calc(100% + 4px); right: 0; left: 0; z-index: 4; max-height: 240px; overflow-y: auto; border: 1px solid #55725f; border-radius: 5px; background: #10251b; box-shadow: 0 10px 22px #0007; }
+.fee-student-suggestion { display: flex; width: 100%; min-height: 42px; flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--line); color: #f0f4f1; background: transparent; text-align: left; }
+.fee-student-suggestion:last-child { border-bottom: 0; }
+.fee-student-suggestion:hover, .fee-student-suggestion:focus { background: #244333; }
+.fee-student-suggestion span { color: var(--muted); font-size: 10px; }
+.finance-page .table-card th { color: #f2ca62; background: #14271f; text-align: center; }
+.finance-page .table-card td { background: #1b3025; text-align: center; }
+#fee-payment-table table { width: max-content; min-width: 100%; margin: 0 auto; text-align: center; }
 .finance-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .finance-form-actions .success-message { margin: 0; }
 .finance-form-actions a { color: #70ce9f; }

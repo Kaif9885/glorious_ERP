@@ -20,6 +20,7 @@ let driverPollingTimer = null;
 let editingReferralRewardId = null;
 let editingResignationReviewId = null;
 let currentFeePayments = [];
+let currentFinanceStudents = [];
 let toastTimer;
 
 async function loadSecurityCode() {
@@ -323,19 +324,28 @@ function renderFeePaymentTable(payments) {
   </table>`;
 }
 
+function renderFeeStudentSuggestions(searchText = "") {
+  const suggestions = document.querySelector("#fee-student-suggestions");
+  const query = searchText.trim().toLowerCase();
+  const matches = query
+    ? currentFinanceStudents.filter((student) =>
+        `${student.fullName} ${student.studentId} ${student.classNumber}`.toLowerCase().includes(query)
+      ).slice(0, 10)
+    : [];
+  suggestions.innerHTML = matches.map((student) => `
+    <button class="fee-student-suggestion" type="button" role="option" data-fee-student-user-id="${student.id}">
+      <strong>${escapeHtml(student.fullName)}</strong>
+      <span>Class ${escapeHtml(student.classNumber)} · ${escapeHtml(student.studentId)}</span>
+    </button>`).join("");
+  suggestions.classList.toggle("hidden", matches.length === 0);
+}
+
 async function loadFeeCollection() {
   const [{ students }, { payments, totals }] = await Promise.all([
     request("/api/finance/students"),
     request("/api/fee-payments")
   ]);
-  const studentSelect = document.querySelector("#fee-student");
-  const previousStudent = studentSelect.value;
-  studentSelect.innerHTML = '<option value="">Select student</option>' + students.map((student) =>
-    `<option value="${student.id}">${escapeHtml(student.studentId)} · ${escapeHtml(student.fullName)} · Class ${escapeHtml(student.classNumber)}</option>`
-  ).join("");
-  if (students.some((student) => String(student.id) === previousStudent)) {
-    studentSelect.value = previousStudent;
-  }
+  currentFinanceStudents = students;
   document.querySelector("#fee-total-collected").textContent = formatSalary(totals.totalCollected);
   document.querySelector("#fee-month-collected").textContent = formatSalary(totals.monthCollected);
   document.querySelector("#fee-today-collected").textContent = formatSalary(totals.todayCollected);
@@ -348,7 +358,9 @@ function renderDailyExpenses(expenses) {
     <thead><tr><th>Date</th><th>Category</th><th>Details</th><th>Amount</th><th>Payment method</th><th>Recorded by</th></tr></thead>
     <tbody>${expenses.map((expense) => `
       <tr>
-        <td>${escapeHtml(expense.expenseDate)}</td>
+        <td>${escapeHtml(expense.expenseDateEnd && expense.expenseDateEnd !== expense.expenseDate
+          ? `${expense.expenseDate} – ${expense.expenseDateEnd}`
+          : expense.expenseDate)}</td>
         <td>${escapeHtml(expense.category)}</td>
         <td>${escapeHtml(expense.description)}</td>
         <td>${escapeHtml(formatSalary(expense.amount))}</td>
@@ -2161,6 +2173,31 @@ document.querySelector("#report-filter").addEventListener("submit", (event) => {
   loadReport().catch((error) => showToast(error.message));
 });
 
+document.querySelector("#fee-student-search").addEventListener("input", (event) => {
+  document.querySelector("#fee-student-id").value = "";
+  renderFeeStudentSuggestions(event.currentTarget.value);
+});
+
+document.querySelector("#fee-student-search").addEventListener("focus", (event) => {
+  renderFeeStudentSuggestions(event.currentTarget.value);
+});
+
+document.querySelector("#fee-student-suggestions").addEventListener("click", (event) => {
+  const option = event.target.closest("[data-fee-student-user-id]");
+  if (!option) return;
+  const student = currentFinanceStudents.find((item) => String(item.id) === option.dataset.feeStudentUserId);
+  if (!student) return;
+  document.querySelector("#fee-student-search").value = student.fullName;
+  document.querySelector("#fee-student-id").value = student.id;
+  document.querySelector("#fee-student-suggestions").classList.add("hidden");
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".fee-student-picker")) {
+    document.querySelector("#fee-student-suggestions").classList.add("hidden");
+  }
+});
+
 document.querySelector("#fee-payment-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -2170,6 +2207,10 @@ document.querySelector("#fee-payment-form").addEventListener("submit", async (ev
   const data = new FormData(form);
   errorElement.textContent = "";
   resultElement.textContent = "";
+  if (!data.get("studentUserId")) {
+    errorElement.textContent = "List se student ka naam select karein.";
+    return;
+  }
   if (!data.getAll("feeTypes").length) {
     errorElement.textContent = "Fee type mein ek ya zyada options select karein.";
     return;
@@ -2241,6 +2282,7 @@ document.querySelector("#daily-expense-form").addEventListener("submit", async (
         category: data.get("category"),
         description: data.get("description"),
         amount: data.get("amount"),
+        expenseDateEnd: data.get("expenseDateEnd"),
         paymentMethod: data.get("paymentMethod")
       })
     });

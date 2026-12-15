@@ -143,7 +143,7 @@
           <button class="nav-link active" type="button" data-page="dashboard">Dashboard</button>
           <button class="nav-link" type="button" data-page="teachers">Teachers</button>
           <div id="finance-nav" class="nav-group">
-            <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">💰 Fee Collection</button>
+            <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">Fee Collection</button>
             <div id="finance-subnav" class="sub-navigation hidden" aria-label="Fee and expense sections">
               <button class="sub-nav-link active" type="button" data-finance-tab="fee-collection">💰 Fee Records</button>
               <button class="sub-nav-link" type="button" data-finance-tab="daily-expenses">⏳ Daily Expenses</button>
@@ -249,10 +249,12 @@
           <section class="content-card finance-form-card">
             <h2>💰 Record a fee payment</h2>
             <form id="fee-payment-form" class="finance-form-grid">
-              <label>Student
-                <select id="fee-student" name="studentUserId" required>
-                  <option value="">Select student</option>
-                </select>
+              <label class="finance-field-wide">Student name
+                <span class="fee-student-picker">
+                  <input id="fee-student-search" type="search" autocomplete="off" placeholder="Student name ya ID type karein" required>
+                  <input id="fee-student-id" name="studentUserId" type="hidden">
+                  <span id="fee-student-suggestions" class="fee-student-suggestions hidden" role="listbox"></span>
+                </span>
               </label>
               <label>Amount (₹)
                 <input name="amount" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" required>
@@ -308,9 +310,13 @@
           <section class="content-card finance-form-card">
             <h2>⏳ Add daily expense</h2>
             <form id="daily-expense-form" class="finance-form-grid">
-              <label>Date
+              <label>Expense date from
                 <input name="expenseDate" type="date" required>
               </label>
+              <label>Expense date through (optional)
+                <input name="expenseDateEnd" type="date" aria-describedby="expense-date-help">
+              </label>
+              <p id="expense-date-help" class="finance-help finance-field-wide">Single-day expense ke liye Through date khaali chhodein. Range ke liye amount poore period ka total hoga; purani dates bhi select kar sakte hain.</p>
               <label>Recorded by
                 <input id="expense-recorded-by" type="text" readonly>
               </label>
