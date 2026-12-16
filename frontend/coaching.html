@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10211a">
+    <title>Coaching Portal | Glorious</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app-shell coaching-shell">
+      <aside id="main-sidebar" class="sidebar">
+        <a class="brand" href="/coaching/dashboard" aria-label="Glorious Coaching Portal">
+          <img src="/assets/ghsc-logo-transparent.png" alt="">
+          <span><strong>Glorious</strong><small>Coaching Portal</small></span>
+        </a>
+        <nav id="main-navigation" class="navigation" aria-label="Coaching navigation">
+          <button class="nav-link active" type="button" data-coaching-page="teacher-attendance">Teacher Attendance</button>
+          <button class="nav-link" type="button" data-coaching-page="admin">Admin</button>
+          <div class="nav-group">
+            <button id="coaching-student-nav" class="nav-link" type="button" aria-expanded="false" aria-controls="coaching-student-subnav">Student</button>
+            <div id="coaching-student-subnav" class="sub-navigation hidden" aria-label="Student sections">
+              <button class="sub-nav-link active" type="button" data-coaching-page="student-attendance">My Attendance</button>
+              <button class="sub-nav-link" type="button" data-coaching-page="assignments">Assignment</button>
+              <button class="sub-nav-link" type="button" data-coaching-page="pyqs">PYQ</button>
+            </div>
+          </div>
+        </nav>
+      </aside>
+      <button id="navigation-backdrop" class="navigation-backdrop hidden" type="button" aria-label="Close navigation menu"></button>
+      <main class="main-content">
+        <header class="app-topbar">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="main-navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+          <strong id="mobile-admin-name">Coaching Administrator</strong>
+          <button id="coaching-logout" class="button button-secondary" type="button">Log out</button>
+        </header>
+        <section id="coaching-teacher-attendance-page" class="page-section">
+          <div class="page-heading"><h1>Teacher Attendance</h1><p>Coaching teachers ka date-wise check-in aur check-out record karein.</p></div>
+          <section class="content-card">
+            <h2>Record teacher attendance</h2>
+            <form id="coaching-teacher-attendance-form" class="form-stack coaching-form-grid">
+              <input name="type" type="hidden" value="teacher">
+              <label>Teacher<select name="personId" required><option value="">Select teacher</option></select></label>
+              <label>Date<input name="date" type="date" required></label>
+              <label>Status<select name="status"><option>Present</option><option>Absent</option></select></label>
+              <label>Check-in time<input name="checkIn" type="time"></label>
+              <label>Check-out time<input name="checkOut" type="time"></label>
+              <button class="button button-primary" type="submit">Save attendance</button>
+            </form>
+            <p class="form-error" data-form-error="teacher-attendance" role="alert"></p>
+            <p class="success-message" data-form-success="teacher-attendance" role="status"></p>
+          </section>
+          <section class="content-card coaching-records"><h2>Attendance history</h2><form id="coaching-teacher-attendance-filter" class="report-filter"><label>Month<input name="month" type="month" required></label><button class="button button-secondary" type="submit">Show records</button></form><div id="coaching-teacher-attendance-table" class="table-card"></div></section>
+        </section>
+
+        <section id="coaching-admin-page" class="page-section hidden">
+          <div class="page-heading"><h1>Coaching Admin</h1><p>Teachers aur students add karein; assignments aur PYQ publish karein.</p></div>
+          <div class="coaching-admin-grid">
+            <section class="content-card"><h2>Add new teacher</h2>
+              <form id="coaching-add-teacher-form" class="form-stack">
+                <input name="type" type="hidden" value="teacher">
+                <label>Teacher ID<input name="memberId" maxlength="30" required></label>
+                <label>Teacher name<input name="fullName" maxlength="100" required></label>
+                <label>Class / batch<input name="className" maxlength="40" required></label>
+                <label>Subject<input name="subject" maxlength="100"></label>
+                <label>Mobile number (optional)<input name="mobile" inputmode="numeric" maxlength="10"></label>
+                <button class="button button-primary" type="submit">Add teacher</button>
+              </form><p class="form-error" data-form-error="add-teacher" role="alert"></p><p class="success-message" data-form-success="add-teacher" role="status"></p>
+            </section>
+            <section class="content-card"><h2>Add new student</h2>
+              <form id="coaching-add-student-form" class="form-stack">
+                <input name="type" type="hidden" value="student">
+                <label>Student ID<input name="memberId" maxlength="30" required></label>
+                <label>Student name<input name="fullName" maxlength="100" required></label>
+                <label>Class / batch<input name="className" maxlength="40" required></label>
+                <label>Mobile number (optional)<input name="mobile" inputmode="numeric" maxlength="10"></label>
+                <button class="button button-primary" type="submit">Add student</button>
+              </form><p class="form-error" data-form-error="add-student" role="alert"></p><p class="success-message" data-form-success="add-student" role="status"></p>
+            </section>
+            <section class="content-card"><h2>Add assignment</h2>
+              <form id="coaching-add-assignment-form" class="form-stack">
+                <label>Title<input name="title" maxlength="120" required></label>
+                <label>Class / batch<input name="className" maxlength="40" required></label>
+                <label>Subject<input name="subject" maxlength="100"></label>
+                <label>Due date<input name="dueDate" type="date"></label>
+                <label>Details<textarea name="details" rows="3" maxlength="3000"></textarea></label>
+                <button class="button button-primary" type="submit">Publish assignment</button>
+              </form><p class="form-error" data-form-error="add-assignment" role="alert"></p><p class="success-message" data-form-success="add-assignment" role="status"></p>
+            </section>
+            <section class="content-card"><h2>Add previous year question (PYQ)</h2>
+              <form id="coaching-add-pyq-form" class="form-stack">
+                <label>Title<input name="title" maxlength="120" required></label>
+                <label>Class / batch<input name="className" maxlength="40" required></label>
+                <label>Subject<input name="subject" maxlength="100"></label>
+                <label>Exam year<input name="examYear" type="number" min="1990" max="2100" required></label>
+                <label>Question paper link (optional)<input name="fileUrl" type="url" placeholder="https://..."></label>
+                <label>Notes (optional)<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+                <button class="button button-primary" type="submit">Add PYQ</button>
+              </form><p class="form-error" data-form-error="add-pyq" role="alert"></p><p class="success-message" data-form-success="add-pyq" role="status"></p>
+            </section>
+          </div>
+          <section class="content-card coaching-records"><h2>Coaching teachers</h2><div id="coaching-teacher-list" class="table-card"></div></section>
+          <section class="content-card coaching-records"><h2>Coaching students</h2><div id="coaching-student-list" class="table-card"></div></section>
+        </section>
+
+        <section id="coaching-student-attendance-page" class="page-section hidden">
+          <div class="page-heading"><h1>Student · My Attendance</h1><p>Student select karke uski coaching attendance dekhein aur update karein.</p></div>
+          <section class="content-card"><form id="coaching-student-attendance-form" class="form-stack coaching-form-grid">
+            <input name="type" type="hidden" value="student">
+            <label>Student<select name="personId" required><option value="">Select student</option></select></label>
+            <label>Date<input name="date" type="date" required></label>
+            <label>Status<select name="status"><option>Present</option><option>Absent</option></select></label>
+            <button class="button button-primary" type="submit">Save attendance</button>
+          </form><p class="form-error" data-form-error="student-attendance" role="alert"></p><p class="success-message" data-form-success="student-attendance" role="status"></p></section>
+          <section class="content-card coaching-records"><form id="coaching-student-attendance-filter" class="report-filter"><label>Student<select name="personId" required><option value="">Select student</option></select></label><label>Month<input name="month" type="month" required></label><button class="button button-secondary" type="submit">Show attendance</button></form><div id="coaching-student-attendance-table" class="table-card"></div></section>
+        </section>
+
+        <section id="coaching-assignments-page" class="page-section hidden">
+          <div class="page-heading"><h1>Student · Assignment</h1><p>Selected student ki class/batch ke assignments.</p></div>
+          <section class="content-card"><label class="coaching-student-filter">Student<select data-student-class-filter><option value="">Select student</option></select></label><div id="coaching-assignment-list" class="coaching-item-list"></div></section>
+        </section>
+
+        <section id="coaching-pyqs-page" class="page-section hidden">
+          <div class="page-heading"><h1>Student · PYQ</h1><p>Selected student ki class/batch ke previous year questions.</p></div>
+          <section class="content-card"><label class="coaching-student-filter">Student<select data-student-class-filter><option value="">Select student</option></select></label><div id="coaching-pyq-list" class="coaching-item-list"></div></section>
+        </section>
+        <p id="coaching-page-error" class="form-error" role="alert"></p>
+      </main>
+    </div>
+    <script src="/ui.js"></script>
+    <script src="/coaching.js"></script>
+  </body>
+</html>

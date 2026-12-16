@@ -188,6 +188,16 @@ async function seedDemoAccounts() {
   await addDemoTeacher("T001", "Mrs. Kavita Joshi", "Maths", "10-A", "9811111111", 42000);
   await addDemoTeacher("T002", "Mr. Imran Khan", "Science", "9-A", "9822222222", 40000);
   await addDemoAccount("D001", "9876543212", "Demo Driver", "driver", "GHSC", "9876543212");
+  const coachingAdminId = process.env.COACHING_ADMIN_ID || "coachadmin";
+  const coachingAdminMobile = process.env.COACHING_ADMIN_MOBILE || "9876543213";
+  await addDemoAccount(
+    coachingAdminId,
+    coachingAdminMobile,
+    "Coaching Administrator",
+    "admin",
+    "GCC",
+    coachingAdminMobile
+  );
   await addDemoStudent();
   await db.prepare(
     `UPDATE users SET is_active = 0

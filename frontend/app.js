@@ -1063,7 +1063,8 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
     owner: { title: "Owner Login", label: "Owner ID", placeholder: "admin" },
     teacher: { title: "Teacher Login", label: "Teacher ID", placeholder: "For example, T001" },
     student: { title: "Student Login", label: "Student ID", placeholder: "For example, STU001" },
-    driver: { title: "Driver Login", label: "Driver ID", placeholder: "For example, D001" }
+    driver: { title: "Driver Login", label: "Driver ID", placeholder: "For example, D001" },
+    coaching: { title: "Coaching Admin Login", label: "Coaching Admin ID", placeholder: "coachadmin" }
   };
   const roleSelectPage = document.querySelector("#role-select-page");
   const roleInput = document.querySelector("#login-role");
@@ -1081,19 +1082,6 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
     const actionLabel = button.querySelector(".role-action");
     if (actionLabel) actionLabel.textContent = active ? "Selected" : "Select";
   });
-
-  if (role === "coaching") {
-    roleSelectPage?.classList.remove("hidden");
-    roleInput.value = "";
-    input.value = "";
-    selectedBadge.innerHTML = "";
-    fieldsContainer.classList.add("hidden");
-    loginError.textContent = "Coaching portal ka login abhi set up nahi hai. School administrator se Coaching account activate karwayein.";
-    if (updateHistory) {
-      window.history.pushState({ role }, "", "/?role=coaching");
-    }
-    return;
-  }
 
   if (!roleDetails) {
     roleSelectPage?.classList.remove("hidden");
@@ -1145,7 +1133,7 @@ loginForm.addEventListener("submit", async (event) => {
   loginError.textContent = "";
   const formData = new FormData(loginForm);
   const role = formData.get("role");
-  if (!["owner", "teacher", "student", "driver"].includes(role)) {
+  if (!["owner", "teacher", "student", "driver", "coaching"].includes(role)) {
     loginError.textContent = "Please select your role.";
     return;
   }
@@ -1162,7 +1150,7 @@ loginForm.addEventListener("submit", async (event) => {
       })
     });
     loginForm.reset();
-    window.location.assign(dashboardPathForRole(user.role));
+    window.location.assign(role === "coaching" ? "/coaching/dashboard" : dashboardPathForRole(user.role));
   } catch (error) {
     loginError.textContent = error.message;
     document.querySelector("#security-code-answer").value = "";

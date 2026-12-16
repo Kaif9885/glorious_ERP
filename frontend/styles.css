@@ -311,6 +311,21 @@ input:focus, select:focus, textarea:focus { border-color: #eeb432; box-shadow: 0
 .stat-card strong { color: #edf2ef; font-size: 21px; line-height: 1.2; }
 .stat-card span { margin-top: 2px; color: var(--muted); font-size: 9px; }
 .content-card { border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.coaching-shell .content-card { margin-top: 12px; padding: 14px; }
+.coaching-shell .content-card h2 { margin: 0 0 12px; padding: 10px 12px; border-radius: 5px; color: #f5e3b1; background: #293e33; font-size: 13px; }
+.coaching-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; }
+.coaching-form-grid label, .coaching-admin-grid label, .coaching-student-filter { display: grid; min-width: 0; gap: 5px; margin: 0; color: #c1ccc5; font-size: 11px; }
+.coaching-admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.coaching-records { margin-top: 12px; }
+.coaching-shell .report-filter { margin: 0 0 10px; }
+.coaching-shell .table-card { max-width: 100%; overflow-x: auto; }
+.coaching-item-list { display: grid; gap: 10px; margin-top: 12px; }
+.coaching-item { padding: 0 !important; border: 1px solid #355344; }
+.coaching-item h2 { margin-bottom: 8px !important; }
+.coaching-item p { margin: 8px 12px; color: #cbd6cf; font-size: 12px; line-height: 1.5; }
+.coaching-item a { display: inline-block; margin: 0 12px 12px; color: var(--gold); }
+.coaching-student-filter { max-width: 420px; }
+.coaching-shell [data-form-error]:not(:empty), .coaching-shell [data-form-success]:not(:empty) { margin-bottom: 0; }
 .finance-stats-grid { margin-bottom: 12px; }
 .finance-form-card { margin-top: 12px; padding: 14px; }
 .finance-page-heading { padding: 12px 14px; border: 1px solid #315743; border-left: 5px solid var(--gold); border-radius: 6px; background: #1b382a; }
@@ -499,9 +514,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 
 @media (max-width: 920px) {
   .role-selector { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coaching-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
+  .coaching-admin-grid { grid-template-columns: 1fr; }
+  .coaching-shell .main-content { padding-top: 8px; }
   .role-dashboard { grid-template-columns: 1fr; }
   .role-sidebar { position: relative; inset: auto; z-index: auto; width: 100%; height: auto; min-height: 0; padding: 10px 12px; border-right: 0; border-bottom: 1px solid #183027; box-shadow: none; transform: none; }
   .role-sidebar .brand { display: flex; }
@@ -528,6 +546,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 
 @media (max-width: 480px) {
+  .coaching-form-grid { grid-template-columns: 1fr; }
   .login-portal.has-role-selected .portal-hero { flex-direction: column; text-align: center; }
   .role-selector { grid-template-columns: 1fr; gap: 10px; }
   .role-option { flex-direction: row; justify-content: flex-start; text-align: left; padding: 14px; }
