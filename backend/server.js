@@ -341,6 +341,27 @@ async function requireCoachingAdmin(req, res, next) {
   next();
 }
 
+function requireCoachingRoles(allowedRoles) {
+  return async (req, res, next) => {
+    const user = req.session?.user;
+    if (!user || !allowedRoles.includes(user.role) || user.schoolCode !== "GCC") {
+      return res.status(401).json({ error: "Please sign in with your Coaching account." });
+    }
+    if (user.role === "coaching_admin" || user.role === "admin") {
+      const active = await db.prepare(
+        "SELECT id FROM users WHERE id = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1"
+      ).get(user.id);
+      if (!active) return res.status(401).json({ error: "This Coaching Admin account is no longer active." });
+    } else {
+      const active = await db.prepare(
+        "SELECT id FROM coaching_people WHERE id = ? AND person_type = ?"
+      ).get(user.personId, user.role === "coaching_teacher" ? "teacher" : "student");
+      if (!active) return res.status(401).json({ error: "This Coaching account is no longer active." });
+    }
+    next();
+  };
+}
+
 function requireAuthenticated(req, res, next) {
   if (!req.session.user) {
     return res.status(401).json({ error: "Please sign in to continue." });
@@ -581,17 +602,81 @@ app.post("/api/login", async (req, res, next) => {
   beginPortalSession(req, res, next, user, "user");
 });
 
-app.get("/api/coaching/people", requireCoachingAdmin, async (req, res) => {
+app.post("/api/coaching/login", async (req, res, next) => {
+  const role = typeof req.body?.role === "string" ? req.body.role : "";
+  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password.trim() : "";
+  if (!["admin", "teacher", "student"].includes(role) || !/^[A-Za-z0-9_-]{1,30}$/.test(username)) {
+    return res.status(400).json({ error: "Select Admin, Teacher, or Student and enter a valid ID." });
+  }
+  if (!/^[6-9]\d{9}$/.test(password)) {
+    return res.status(400).json({ error: "Password mein registered 10-digit mobile number dalein." });
+  }
+  if (!verifySecurityChallenge(req.body?.challengeId, req.body?.securityCode)) {
+    return res.status(400).json({ error: "Security code galat ya expire ho gaya. Naya code try karein." });
+  }
+  if (role === "admin") {
+    const expectedId = process.env.COACHING_ADMIN_ID || "coachadmin";
+    const admin = await db.prepare(
+      "SELECT * FROM users WHERE username = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1"
+    ).get(username);
+    if (
+      username !== expectedId || !admin || admin.phone !== password ||
+      !bcrypt.compareSync(password, admin.password_hash)
+    ) return res.status(401).json({ error: "Coaching Admin ID or password is incorrect." });
+    return beginPortalSession(req, res, next, admin, "user");
+  }
+
+  const person = await db.prepare(
+    `SELECT * FROM coaching_people WHERE person_type = ? AND member_id = ?`
+  ).get(role, username);
+  const passwordMatches = person && person.mobile === password && (
+    person.password_hash
+      ? bcrypt.compareSync(password, person.password_hash)
+      : true
+  );
+  if (!passwordMatches) return res.status(401).json({ error: `${role === "teacher" ? "Teacher" : "Student"} ID or password is incorrect.` });
+  if (!person.password_hash) {
+    await db.prepare("UPDATE coaching_people SET password_hash = ? WHERE id = ?")
+      .run(bcrypt.hashSync(password, 10), person.id);
+  }
+  req.session.regenerate((error) => {
+    if (error) return next(error);
+    req.session.user = {
+      id: person.id,
+      personId: person.id,
+      username: person.member_id,
+      fullName: person.full_name,
+      role: `coaching_${role}`,
+      schoolCode: "GCC",
+      className: person.class_name
+    };
+    req.session.save((saveError) => {
+      if (saveError) return next(saveError);
+      res.json({ user: req.session.user });
+    });
+  });
+});
+
+app.get("/api/coaching/me", requireCoachingRoles(["coaching_admin", "coaching_teacher", "coaching_student", "admin"]), async (req, res) => {
+  const user = req.session.user;
+  res.json({ user: { ...user, role: user.role === "admin" ? "coaching_admin" : user.role } });
+});
+
+app.get("/api/coaching/people", requireCoachingRoles(["coaching_admin", "coaching_teacher", "coaching_student", "admin"]), async (req, res) => {
   const type = req.query.type;
   if (type && !["teacher", "student"].includes(type)) {
     return res.status(400).json({ error: "Choose teacher or student." });
   }
+  const user = req.session.user;
+  const ownType = user.role === "coaching_teacher" ? "teacher" : user.role === "coaching_student" ? "student" : "";
+  if (ownType && type && ownType !== type) return res.json({ people: [] });
   const people = await db.prepare(
     `SELECT id, person_type AS "personType", member_id AS "memberId", full_name AS "fullName",
             class_name AS "className", subject, mobile
-     FROM coaching_people WHERE (? = '' OR person_type = ?)
+     FROM coaching_people WHERE (? = '' OR person_type = ?) AND (? = 0 OR id = ?)
      ORDER BY person_type, full_name`
-  ).all(type || "", type || "");
+  ).all(type || "", type || "", ownType ? user.personId : 0, ownType ? user.personId : 0);
   res.json({ people });
 });
 
@@ -608,14 +693,14 @@ app.post("/api/coaching/people", requireCoachingAdmin, async (req, res) => {
   if (!fullName || fullName.length > 100 || !className || className.length > 40) {
     return res.status(400).json({ error: "Enter the name and class/batch." });
   }
-  if (mobile && !/^[6-9]\d{9}$/.test(mobile)) {
-    return res.status(400).json({ error: "Enter a valid 10-digit mobile number, or leave it blank." });
+  if (!/^[6-9]\d{9}$/.test(mobile)) {
+    return res.status(400).json({ error: "Teacher/student login ke liye valid 10-digit mobile number required hai." });
   }
   try {
     await db.prepare(
-      `INSERT INTO coaching_people (person_type, member_id, full_name, class_name, subject, mobile, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(type, memberId, fullName, className, subject, mobile, req.session.user.id);
+      `INSERT INTO coaching_people (person_type, member_id, full_name, class_name, subject, mobile, password_hash, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(type, memberId, fullName, className, subject, mobile, bcrypt.hashSync(mobile, 10), req.session.user.id);
   } catch (error) {
     if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
       return res.status(409).json({ error: `This ${type} ID is already in use.` });
@@ -625,22 +710,27 @@ app.post("/api/coaching/people", requireCoachingAdmin, async (req, res) => {
   res.status(201).json({ message: `${type === "teacher" ? "Teacher" : "Student"} added.` });
 });
 
-app.get("/api/coaching/attendance", requireCoachingAdmin, async (req, res) => {
+app.get("/api/coaching/attendance", requireCoachingRoles(["coaching_admin", "coaching_teacher", "coaching_student", "admin"]), async (req, res) => {
   const type = req.query.type;
   const month = typeof req.query.month === "string" ? req.query.month : "";
   if (!["teacher", "student"].includes(type) || !/^\d{4}-\d{2}$/.test(month)) {
     return res.status(400).json({ error: "Choose a member type and month." });
   }
+  const user = req.session.user;
+  const ownType = user.role === "coaching_teacher" ? "teacher" : user.role === "coaching_student" ? "student" : "";
+  if (ownType && ownType !== type) return res.json({ records: [] });
+  const ownId = ownType ? user.personId : 0;
   const records = await db.prepare(
     `SELECT a.id, a.attendance_date AS date, a.check_in AS "checkIn", a.check_out AS "checkOut", a.status,
             p.member_id AS "memberId", p.full_name AS "fullName", p.class_name AS "className"
      FROM coaching_attendance a JOIN coaching_people p ON p.id = a.person_id
-     WHERE p.person_type = ? AND a.attendance_date LIKE ? ORDER BY a.attendance_date DESC, p.full_name`
-  ).all(type, `${month}-%`);
+     WHERE p.person_type = ? AND a.attendance_date LIKE ? AND (? = 0 OR p.id = ?)
+     ORDER BY a.attendance_date DESC, p.full_name`
+  ).all(type, `${month}-%`, ownId, ownId);
   res.json({ records });
 });
 
-app.post("/api/coaching/attendance", requireCoachingAdmin, async (req, res) => {
+app.post("/api/coaching/attendance", requireCoachingRoles(["coaching_admin", "coaching_teacher"]), async (req, res) => {
   const personId = Number(req.body?.personId);
   const date = typeof req.body?.date === "string" ? req.body.date : "";
   const type = typeof req.body?.type === "string" ? req.body.type : "";
@@ -652,6 +742,9 @@ app.post("/api/coaching/attendance", requireCoachingAdmin, async (req, res) => {
   }
   const person = await db.prepare("SELECT id FROM coaching_people WHERE id = ? AND person_type = ?").get(personId, type);
   if (!person) return res.status(404).json({ error: "Coaching member not found." });
+  if (req.session.user.role === "coaching_teacher" && (type !== "teacher" || personId !== req.session.user.personId)) {
+    return res.status(403).json({ error: "Teacher sirf apni attendance update kar sakte hain." });
+  }
   await db.prepare(
     `INSERT INTO coaching_attendance (person_id, attendance_date, check_in, check_out, status, created_by)
      VALUES (?, ?, ?, ?, ?, ?)
@@ -661,11 +754,13 @@ app.post("/api/coaching/attendance", requireCoachingAdmin, async (req, res) => {
   res.status(201).json({ message: "Attendance saved." });
 });
 
-app.get("/api/coaching/assignments", requireCoachingAdmin, async (req, res) => {
+app.get("/api/coaching/assignments", requireCoachingRoles(["coaching_admin", "coaching_teacher", "coaching_student", "admin"]), async (req, res) => {
+  const user = req.session.user;
+  const className = ["coaching_student", "coaching_teacher"].includes(user.role) ? user.className : "";
   const assignments = await db.prepare(
     `SELECT id, title, details, class_name AS "className", subject, due_date AS "dueDate", created_at AS "createdAt"
-     FROM coaching_assignments ORDER BY created_at DESC`
-  ).all();
+     FROM coaching_assignments WHERE (? = '' OR class_name = ?) ORDER BY created_at DESC`
+  ).all(className, className);
   res.json({ assignments });
 });
 
@@ -684,11 +779,13 @@ app.post("/api/coaching/assignments", requireCoachingAdmin, async (req, res) => 
   res.status(201).json({ message: "Assignment added." });
 });
 
-app.get("/api/coaching/pyqs", requireCoachingAdmin, async (req, res) => {
+app.get("/api/coaching/pyqs", requireCoachingRoles(["coaching_admin", "coaching_teacher", "coaching_student", "admin"]), async (req, res) => {
+  const user = req.session.user;
+  const className = ["coaching_student", "coaching_teacher"].includes(user.role) ? user.className : "";
   const pyqs = await db.prepare(
     `SELECT id, title, class_name AS "className", subject, exam_year AS "examYear", file_url AS "fileUrl", notes
-     FROM coaching_pyqs ORDER BY exam_year DESC, title`
-  ).all();
+     FROM coaching_pyqs WHERE (? = '' OR class_name = ?) ORDER BY exam_year DESC, title`
+  ).all(className, className);
   res.json({ pyqs });
 });
 
@@ -709,7 +806,7 @@ app.post("/api/coaching/pyqs", requireCoachingAdmin, async (req, res) => {
   res.status(201).json({ message: "PYQ added." });
 });
 
-app.post("/api/coaching/logout", requireCoachingAdmin, async (req, res, next) => {
+app.post("/api/coaching/logout", requireCoachingRoles(["coaching_admin", "coaching_teacher", "coaching_student", "admin"]), async (req, res, next) => {
   if (req.session.loginSessionId) {
     await db.prepare("UPDATE login_sessions SET logged_out_at = ? WHERE id = ? AND logged_out_at IS NULL")
       .run(new Date().toISOString(), req.session.loginSessionId);
@@ -3118,7 +3215,11 @@ app.get("/coaching", async (req, res) => {
     ).get(user.id);
     if (active) return res.redirect("/coaching/dashboard");
   }
-  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+  if (["coaching_teacher", "coaching_student"].includes(user?.role) && user.schoolCode === "GCC") {
+    const active = await db.prepare("SELECT id FROM coaching_people WHERE id = ?").get(user.personId);
+    if (active) return res.redirect("/coaching/dashboard");
+  }
+  res.sendFile(path.join(__dirname, "..", "frontend", "coaching-login.html"));
 });
 
 app.get("/teacher", async (req, res) => {
@@ -3159,12 +3260,12 @@ app.get("/owner/dashboard", requireRolePage("admin"), async (req, res) => {
 app.get("/coaching/dashboard", async (req, res) => {
   const user = req.session?.user;
   if (!user) return res.redirect("/coaching");
-  if (user.role !== "admin" || user.schoolCode !== "GCC") {
+  if (!["admin", "coaching_teacher", "coaching_student"].includes(user.role) || user.schoolCode !== "GCC") {
     return res.status(403).send(renderForbiddenPage(user.role));
   }
-  const active = await db.prepare(
-    "SELECT id FROM users WHERE id = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1"
-  ).get(user.id);
+  const active = user.role === "admin"
+    ? await db.prepare("SELECT id FROM users WHERE id = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1").get(user.id)
+    : await db.prepare("SELECT id FROM coaching_people WHERE id = ?").get(user.personId);
   if (!active) return res.redirect("/coaching");
   res.sendFile(path.join(__dirname, "..", "frontend", "coaching.html"));
 });

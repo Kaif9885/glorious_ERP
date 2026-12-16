@@ -1059,12 +1059,15 @@ function getRequestedRoleFromLocation() {
 }
 
 function selectLoginRole(role, { focusInput = false, updateHistory = false } = {}) {
+  if (role === "coaching") {
+    window.location.assign("/coaching");
+    return;
+  }
   const roleDetailsMap = {
     owner: { title: "Owner Login", label: "Owner ID", placeholder: "admin" },
     teacher: { title: "Teacher Login", label: "Teacher ID", placeholder: "For example, T001" },
     student: { title: "Student Login", label: "Student ID", placeholder: "For example, STU001" },
-    driver: { title: "Driver Login", label: "Driver ID", placeholder: "For example, D001" },
-    coaching: { title: "Coaching Admin Login", label: "Coaching Admin ID", placeholder: "coachadmin" }
+    driver: { title: "Driver Login", label: "Driver ID", placeholder: "For example, D001" }
   };
   const roleSelectPage = document.querySelector("#role-select-page");
   const roleInput = document.querySelector("#login-role");

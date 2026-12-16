@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+  <title id="title">Glorious GCC Coaching Centre</title>
+  <desc id="desc">A blue and gold technology themed circular coaching centre emblem.</desc>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="62%">
+      <stop offset="0" stop-color="#12374a"/>
+      <stop offset=".72" stop-color="#071c2a"/>
+      <stop offset="1" stop-color="#03111d"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#fff1b0"/>
+      <stop offset=".42" stop-color="#e8c36a"/>
+      <stop offset="1" stop-color="#8f6627"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#e0ffff"/>
+      <stop offset=".35" stop-color="#45d8f4"/>
+      <stop offset="1" stop-color="#147aab"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <path id="topArc" d="M 105 286 A 215 215 0 0 1 535 286"/>
+    <path id="bottomArc" d="M 104 378 A 218 218 0 0 0 536 378"/>
+  </defs>
+  <circle cx="320" cy="320" r="316" fill="url(#bg)"/>
+  <circle cx="320" cy="320" r="286" fill="none" stroke="url(#cyan)" stroke-width="5" opacity=".9"/>
+  <circle cx="320" cy="320" r="270" fill="none" stroke="#55d9f6" stroke-width="1.5" stroke-dasharray="3 8" opacity=".8"/>
+  <circle cx="320" cy="320" r="244" fill="none" stroke="url(#gold)" stroke-width="2" opacity=".8"/>
+  <circle cx="320" cy="320" r="224" fill="none" stroke="#3dbad7" stroke-width="2" stroke-dasharray="18 9 3 9" opacity=".75"/>
+
+  <g fill="none" stroke="url(#cyan)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".78">
+    <path d="M82 250h62l22-22h52M88 277h42l17-17h34M558 250h-62l-22-22h-52M552 277h-42l-17-17h-34"/>
+    <path d="M87 390h53l24 24h58M553 390h-53l-24 24h-58M116 454h64l24 24h40M524 454h-64l-24 24h-40"/>
+    <path d="M173 155v37l-22 22v24M467 155v37l22 22v24M174 486v-27l21-21v-22M466 486v-27l-21-21v-22"/>
+    <path d="M244 94v40l-18 18v28M396 94v40l18 18v28M246 548v-37l-18-18v-25M394 548v-37l18-18v-25"/>
+    <path d="M205 194h32m166 0h32M198 446h45m154 0h45"/>
+  </g>
+  <g fill="#9cefff" filter="url(#glow)">
+    <circle cx="166" cy="228" r="5"/><circle cx="474" cy="228" r="5"/>
+    <circle cx="164" cy="414" r="5"/><circle cx="476" cy="414" r="5"/>
+    <circle cx="226" cy="152" r="4"/><circle cx="414" cy="152" r="4"/>
+    <circle cx="228" cy="493" r="4"/><circle cx="412" cy="493" r="4"/>
+  </g>
+  <g fill="#f3d784" stroke="#fff0ad" stroke-width="1.5" filter="url(#glow)">
+    <circle cx="121" cy="183" r="8"/><circle cx="519" cy="183" r="8"/>
+    <circle cx="121" cy="457" r="8"/><circle cx="519" cy="457" r="8"/>
+    <circle cx="320" cy="69" r="7"/><circle cx="320" cy="571" r="7"/>
+  </g>
+
+  <text fill="url(#gold)" font-family="Georgia,serif" font-size="45" font-weight="700" letter-spacing="5">
+    <textPath href="#topArc" startOffset="50%" text-anchor="middle">GLORIOUS</textPath>
+  </text>
+  <g fill="none" stroke="url(#gold)" stroke-width="3" opacity=".85">
+    <path d="M126 309h388M136 376h368"/>
+  </g>
+  <text x="320" y="365" text-anchor="middle" fill="#061826" stroke="url(#gold)" stroke-width="3" paint-order="stroke" font-family="Arial,sans-serif" font-size="139" font-weight="900" letter-spacing="-8">GCC</text>
+  <text x="320" y="405" text-anchor="middle" fill="url(#cyan)" font-family="Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="8">LEARN · BUILD · ACHIEVE</text>
+  <text fill="#eef8fb" font-family="Arial,sans-serif" font-size="31" font-weight="800" letter-spacing="4">
+    <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">COACHING CENTRE</textPath>
+  </text>
+</svg>

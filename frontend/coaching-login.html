@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#071b29">
+    <title>Coaching Portal Login | Glorious</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="coaching-login-view">
+      <section class="coaching-login-card">
+        <a href="/" class="coaching-login-back">← School Portal</a>
+        <img class="coaching-login-logo" src="/assets/coaching-logo.svg" alt="Glorious GCC Coaching Centre logo">
+        <p class="hero-eyebrow">Glorious GCC Coaching Centre</p>
+        <h1>Coaching Portal</h1>
+        <p class="muted coaching-login-intro">Aage badhne ke liye apna portal role select karein.</p>
+        <div id="coaching-login-roles" class="coaching-login-roles" role="group" aria-label="Coaching portal role">
+          <button class="coaching-role-option" type="button" data-coaching-role="teacher"><strong>Teacher</strong><small>Teacher Attendance</small><span>Select</span></button>
+          <button class="coaching-role-option" type="button" data-coaching-role="admin"><strong>Admin</strong><small>Manage Coaching Portal</small><span>Select</span></button>
+          <button class="coaching-role-option" type="button" data-coaching-role="student"><strong>Student</strong><small>Attendance, Assignment &amp; PYQ</small><span>Select</span></button>
+        </div>
+        <form id="coaching-login-form" class="form-stack coaching-login-form hidden">
+          <input name="role" type="hidden" id="coaching-login-role">
+          <label id="coaching-login-id-label" for="coaching-login-id">Account ID</label>
+          <input id="coaching-login-id" name="username" maxlength="30" autocomplete="username" required>
+          <label for="coaching-login-password">Password (registered 10-digit mobile number)</label>
+          <input id="coaching-login-password" name="password" type="password" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="current-password" required>
+          <div class="security-code-title"><label for="coaching-security-answer">Security Code</label></div>
+          <div class="security-code-row">
+            <div class="security-challenge"><span id="coaching-security-question" aria-live="polite">Loading security code...</span><button id="coaching-security-refresh" class="security-code-refresh" type="button">Refresh</button></div>
+            <input id="coaching-security-answer" name="securityCode" inputmode="numeric" autocomplete="off" placeholder="Answer" required>
+          </div>
+          <input id="coaching-security-challenge-id" name="challengeId" type="hidden">
+          <button class="button button-primary" type="submit">Login</button>
+          <button id="coaching-login-back" class="button button-secondary" type="button">Choose another role</button>
+        </form>
+        <p id="coaching-login-error" class="form-error" role="alert"></p>
+      </section>
+    </main>
+    <script src="/coaching-login.js"></script>
+  </body>
+</html>

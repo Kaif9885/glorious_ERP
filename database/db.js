@@ -113,6 +113,7 @@ const db = {
       ALTER TABLE fee_payments DROP CONSTRAINT IF EXISTS fee_payments_fee_type_check;
       ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS fee_month_end TEXT NOT NULL DEFAULT '';
       ALTER TABLE daily_expenses ADD COLUMN IF NOT EXISTS expense_date_end TEXT NOT NULL DEFAULT '';
+      ALTER TABLE coaching_people ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
     `);
     await seedDemoAccounts();
   },

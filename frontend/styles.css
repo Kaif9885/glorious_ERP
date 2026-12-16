@@ -138,6 +138,7 @@ button { cursor: pointer; }
   transition: transform 240ms ease, border-color 240ms ease, box-shadow 240ms ease, background 240ms ease, color 240ms ease;
 }
 .role-logo svg { width: 36px; height: 36px; transition: transform 240ms ease; }
+.role-logo img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .login-portal.has-role-selected .role-option .role-logo { width: 44px; height: 44px; box-shadow: none; }
 .login-portal.has-role-selected .role-option .role-logo svg { width: 22px; height: 22px; }
 .role-logo-sm { width: 44px; height: 44px; box-shadow: none; }
@@ -250,6 +251,7 @@ input:focus, select:focus, textarea:focus { border-color: #eeb432; box-shadow: 0
 .security-code-refresh:hover { color: var(--gold); border-color: var(--gold); }
 .security-code-row > input { min-width: 0; }
 .app-shell { min-height: 100vh; }
+.coaching-shell .brand img { width: 42px; height: 42px; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 2; display: flex; width: 170px; flex-direction: column; padding: 16px 8px; border-right: 1px solid #183027; background: var(--sidebar); }
 .navigation-backdrop { position: fixed; inset: 0; z-index: 8; border: 0; background: #0009; }
 .sidebar .brand { min-height: 36px; padding: 0 8px; }
@@ -326,6 +328,24 @@ input:focus, select:focus, textarea:focus { border-color: #eeb432; box-shadow: 0
 .coaching-item a { display: inline-block; margin: 0 12px 12px; color: var(--gold); }
 .coaching-student-filter { max-width: 420px; }
 .coaching-shell [data-form-error]:not(:empty), .coaching-shell [data-form-success]:not(:empty) { margin-bottom: 0; }
+.coaching-admin-form { max-width: 620px; }
+.coaching-admin-form label { display: grid; gap: 5px; color: #c1ccc5; font-size: 11px; }
+.coaching-login-view { display: grid; min-height: 100vh; place-items: center; padding: 24px 16px; background: radial-gradient(circle at 50% 35%, #103348 0%, #071b29 52%, #03111d 100%); }
+.coaching-login-card { width: min(700px, 100%); padding: clamp(20px, 4vw, 34px); border: 1px solid #245269; border-radius: 16px; background: #081c29eF; box-shadow: 0 22px 70px #0008; text-align: center; }
+.coaching-login-back { display: block; margin-bottom: 8px; color: #8eddf2; text-align: left; text-decoration: none; font-size: 12px; }
+.coaching-login-logo { display: block; width: clamp(150px, 30vw, 220px); aspect-ratio: 1; margin: 0 auto 8px; object-fit: contain; }
+.coaching-login-card .hero-eyebrow { margin: 8px 0; color: #e9c873; }
+.coaching-login-card h1 { margin: 4px 0; color: #edf8fb; font-size: clamp(24px, 4vw, 34px); }
+.coaching-login-intro { margin: 8px 0 20px; }
+.coaching-login-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.coaching-role-option { display: flex; min-height: 132px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 10px; border: 1px solid #2b5265; border-radius: 12px; color: #e7f2f5; background: linear-gradient(160deg, #102c3c, #0a1d2a); }
+.coaching-role-option:hover, .coaching-role-option:focus-visible { border-color: #e6c26d; outline: none; box-shadow: 0 0 0 3px #dfbf6524; }
+.coaching-role-option strong { color: #f1d27f; font-size: 18px; }
+.coaching-role-option small { color: #a5bbc4; font-size: 11px; }
+.coaching-role-option span { margin-top: 4px; padding: 5px 15px; border: 1px solid #466272; border-radius: 999px; font-size: 11px; }
+.coaching-login-form { max-width: 430px; margin: 18px auto 0; padding: 18px; border: 1px solid #244354; border-radius: 10px; background: #0a202e; text-align: left; }
+.coaching-login-form label { color: #c7d7dd; font-size: 12px; }
+.coaching-login-form .button { width: 100%; }
 .finance-stats-grid { margin-bottom: 12px; }
 .finance-form-card { margin-top: 12px; padding: 14px; }
 .finance-page-heading { padding: 12px 14px; border: 1px solid #315743; border-left: 5px solid var(--gold); border-radius: 6px; background: #1b382a; }
@@ -546,6 +566,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 
 @media (max-width: 480px) {
+  .coaching-login-roles { grid-template-columns: 1fr; }
+  .coaching-role-option { min-height: 90px; }
   .coaching-form-grid { grid-template-columns: 1fr; }
   .login-portal.has-role-selected .portal-hero { flex-direction: column; text-align: center; }
   .role-selector { grid-template-columns: 1fr; gap: 10px; }

@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS coaching_people (
   class_name TEXT NOT NULL DEFAULT '',
   subject TEXT NOT NULL DEFAULT '',
   mobile TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL DEFAULT '',
   created_by INTEGER NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text),
   UNIQUE (person_type, member_id)
