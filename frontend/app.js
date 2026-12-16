@@ -1051,11 +1051,11 @@ function showApp(user) {
 
 function getRequestedRoleFromLocation() {
   const pathSegment = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
-  if (["owner", "teacher", "student", "driver"].includes(pathSegment)) {
+  if (["owner", "teacher", "student", "driver", "coaching"].includes(pathSegment)) {
     return pathSegment;
   }
   const queryRole = new URLSearchParams(window.location.search).get("role");
-  return ["owner", "teacher", "student", "driver"].includes(queryRole) ? queryRole : "";
+  return ["owner", "teacher", "student", "driver", "coaching"].includes(queryRole) ? queryRole : "";
 }
 
 function selectLoginRole(role, { focusInput = false, updateHistory = false } = {}) {
@@ -1081,6 +1081,19 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
     const actionLabel = button.querySelector(".role-action");
     if (actionLabel) actionLabel.textContent = active ? "Selected" : "Select";
   });
+
+  if (role === "coaching") {
+    roleSelectPage?.classList.remove("hidden");
+    roleInput.value = "";
+    input.value = "";
+    selectedBadge.innerHTML = "";
+    fieldsContainer.classList.add("hidden");
+    loginError.textContent = "Coaching portal ka login abhi set up nahi hai. School administrator se Coaching account activate karwayein.";
+    if (updateHistory) {
+      window.history.pushState({ role }, "", "/?role=coaching");
+    }
+    return;
+  }
 
   if (!roleDetails) {
     roleSelectPage?.classList.remove("hidden");
