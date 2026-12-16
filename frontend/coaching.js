@@ -35,8 +35,8 @@ function setCoachingMessage(key, message, isError = false) {
 }
 
 function setCoachingPage(page) {
-  const validPages = ["teacher-attendance", "add-teacher", "add-student", "student-attendance", "assignments", "pyqs"];
-  const selected = validPages.includes(page) ? page : "teacher-attendance";
+  const validPages = ["teacher-login-time", "teacher-attendance", "add-teacher", "add-student", "student-attendance", "assignments", "pyqs"];
+  const selected = validPages.includes(page) ? page : "teacher-login-time";
   document.querySelectorAll(".coaching-shell .page-section").forEach((section) => {
     section.classList.toggle("hidden", section.id !== `coaching-${selected}-page`);
   });
@@ -44,11 +44,14 @@ function setCoachingPage(page) {
     button.classList.toggle("active", button.dataset.coachingPage === selected);
   });
   const adminOpen = ["add-teacher", "add-student"].includes(selected);
+  const teacherOpen = ["teacher-login-time", "teacher-attendance"].includes(selected);
   const studentOpen = ["student-attendance", "assignments", "pyqs"].includes(selected);
   document.querySelector("#coaching-admin-subnav").classList.toggle("hidden", !adminOpen);
   document.querySelector("#coaching-admin-nav-button").classList.toggle("active", adminOpen);
   document.querySelector("#coaching-admin-nav-button").setAttribute("aria-expanded", String(adminOpen));
-  document.querySelector("#coaching-teacher-nav").classList.toggle("active", selected === "teacher-attendance");
+  document.querySelector("#coaching-teacher-subnav").classList.toggle("hidden", !teacherOpen);
+  document.querySelector("#coaching-teacher-nav").classList.toggle("active", teacherOpen);
+  document.querySelector("#coaching-teacher-nav").setAttribute("aria-expanded", String(teacherOpen));
   document.querySelector("#coaching-student-subnav").classList.toggle("hidden", !studentOpen);
   document.querySelector("#coaching-student-nav").classList.toggle("active", studentOpen);
   document.querySelector("#coaching-student-nav").setAttribute("aria-expanded", String(studentOpen));
@@ -57,12 +60,26 @@ function setCoachingPage(page) {
     document.querySelector("#navigation-backdrop").classList.add("hidden");
     document.querySelector("#menu-toggle").setAttribute("aria-expanded", "false");
   }
+  if (selected === "teacher-login-time") loadCoachingTodayTeacherAttendance();
   if (selected === "teacher-attendance") loadCoachingAttendance("teacher");
   if (selected === "add-teacher") loadCoachingPeople("teacher");
   if (selected === "add-student") loadCoachingPeople("student");
   if (selected === "student-attendance") loadCoachingAttendance("student");
   if (selected === "assignments") loadCoachingAssignments();
   if (selected === "pyqs") loadCoachingPyqs();
+}
+
+async function loadCoachingTodayTeacherAttendance() {
+  const table = document.querySelector("#coaching-teacher-today-table");
+  try {
+    const { records } = await coachingRequest(`/api/coaching/attendance?type=teacher&month=${encodeURIComponent(coachingCurrentMonth)}`);
+    const todayRecords = records.filter((record) => record.date === coachingToday);
+    table.innerHTML = todayRecords.length
+      ? `<table><thead><tr><th>Date</th><th>Teacher</th><th>ID</th><th>Class / batch</th><th>Status</th><th>Login time</th><th>Logout time</th></tr></thead><tbody>${todayRecords.map((record) => `<tr><td>${coachingEscape(record.date)}</td><td>${coachingEscape(record.fullName)}</td><td>${coachingEscape(record.memberId)}</td><td>${coachingEscape(record.className)}</td><td>${coachingEscape(record.status)}</td><td>${coachingEscape(record.checkIn || "—")}</td><td>${coachingEscape(record.checkOut || "—")}</td></tr>`).join("")}</tbody></table>`
+      : '<div class="table-empty">Aaj ka teacher login record abhi nahi mila.</div>';
+  } catch (error) {
+    table.innerHTML = `<div class="table-empty">${coachingEscape(error.message)}</div>`;
+  }
 }
 
 function fillCoachingSelect(select, people, placeholder) {
@@ -217,6 +234,9 @@ function toggleCoachingSubnav(button, subnavId) {
 document.querySelector("#coaching-student-nav").addEventListener("click", (event) => {
   toggleCoachingSubnav(event.currentTarget, "#coaching-student-subnav");
 });
+document.querySelector("#coaching-teacher-nav").addEventListener("click", (event) => {
+  toggleCoachingSubnav(event.currentTarget, "#coaching-teacher-subnav");
+});
 document.querySelector("#coaching-admin-nav-button").addEventListener("click", (event) => {
   toggleCoachingSubnav(event.currentTarget, "#coaching-admin-subnav");
 });
@@ -260,6 +280,7 @@ async function startCoachingPortal() {
   const isTeacher = user.role === "coaching_teacher";
   const isStudent = user.role === "coaching_student";
   document.querySelector("#coaching-admin-nav").classList.toggle("hidden", !isAdmin);
+  document.querySelector("#coaching-teacher-nav-group").classList.toggle("hidden", isStudent);
   document.querySelector("#coaching-student-nav-group").classList.toggle("hidden", isTeacher);
   document.querySelector("#coaching-teacher-nav").classList.toggle("hidden", isStudent);
   document.querySelectorAll(".coaching-admin-only").forEach((element) => element.classList.toggle("hidden", !isAdmin));
@@ -275,7 +296,7 @@ async function startCoachingPortal() {
     document.querySelector("#coaching-assignments-page .page-heading p").textContent = "Aapki class/batch ke assignments.";
     document.querySelector("#coaching-pyqs-page .page-heading p").textContent = "Aapki class/batch ke previous year questions.";
   }
-  setCoachingPage(isStudent ? "student-attendance" : "teacher-attendance");
+  setCoachingPage(isStudent ? "student-attendance" : "teacher-login-time");
 }
 
 startCoachingPortal().catch((error) => {

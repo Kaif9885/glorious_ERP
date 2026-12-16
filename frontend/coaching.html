@@ -12,15 +12,21 @@
       <aside id="main-sidebar" class="sidebar">
         <a class="brand coaching-brand" href="/coaching/dashboard" aria-label="Glorious Coaching Portal">
           <img src="/assets/coaching-logo.svg" alt="">
-          <span><strong>Glorious</strong><small>GCC Coaching Centre</small></span>
+          <span><strong>Glorious</strong><small>Coaching Centre</small></span>
         </a>
         <nav id="main-navigation" class="navigation" aria-label="Coaching navigation">
-          <button id="coaching-teacher-nav" class="nav-link active" type="button" data-coaching-page="teacher-attendance">Teacher Attendance</button>
           <div id="coaching-admin-nav" class="nav-group">
             <button id="coaching-admin-nav-button" class="nav-link" type="button" aria-expanded="false" aria-controls="coaching-admin-subnav">Admin</button>
             <div id="coaching-admin-subnav" class="sub-navigation hidden" aria-label="Admin sections">
               <button class="sub-nav-link" type="button" data-coaching-page="add-teacher">Add new teacher</button>
               <button class="sub-nav-link" type="button" data-coaching-page="add-student">Add new student</button>
+            </div>
+          </div>
+          <div id="coaching-teacher-nav-group" class="nav-group">
+            <button id="coaching-teacher-nav" class="nav-link" type="button" aria-expanded="false" aria-controls="coaching-teacher-subnav">Teacher</button>
+            <div id="coaching-teacher-subnav" class="sub-navigation hidden" aria-label="Teacher sections">
+              <button class="sub-nav-link" type="button" data-coaching-page="teacher-login-time">Teacher Login Time</button>
+              <button class="sub-nav-link" type="button" data-coaching-page="teacher-attendance">My Attendance</button>
             </div>
           </div>
           <div id="coaching-student-nav-group" class="nav-group">
@@ -40,10 +46,10 @@
           <strong id="mobile-admin-name">Coaching Portal</strong>
           <button id="coaching-logout" class="button button-secondary" type="button">Log out</button>
         </header>
-        <section id="coaching-teacher-attendance-page" class="page-section">
-          <div class="page-heading"><h1>Teacher Attendance</h1><p>Coaching teachers ka date-wise check-in aur check-out record karein.</p></div>
+        <section id="coaching-teacher-login-time-page" class="page-section hidden">
+          <div class="page-heading"><h1>Teacher Login Time</h1><p>Teacher login hote hi aaj ka login time record hota hai. Admin sabhi teachers ka record dekh sakta hai.</p></div>
           <section class="content-card">
-            <h2>Record teacher attendance</h2>
+            <h2>Teacher login and checkout</h2>
             <form id="coaching-teacher-attendance-form" class="form-stack coaching-form-grid">
               <input name="type" type="hidden" value="teacher">
               <label class="coaching-admin-only">Teacher<select name="personId" required><option value="">Select teacher</option></select></label>
@@ -56,6 +62,11 @@
             <p class="form-error" data-form-error="teacher-attendance" role="alert"></p>
             <p class="success-message" data-form-success="teacher-attendance" role="status"></p>
           </section>
+          <section class="content-card coaching-records"><h2>Today’s teacher login times</h2><div id="coaching-teacher-today-table" class="table-card"></div></section>
+        </section>
+
+        <section id="coaching-teacher-attendance-page" class="page-section hidden">
+          <div class="page-heading"><h1>My Attendance</h1><p>Apni coaching attendance aur login / checkout time dekhein.</p></div>
           <section class="content-card coaching-records"><h2>Attendance history</h2><form id="coaching-teacher-attendance-filter" class="report-filter"><label>Month<input name="month" type="month" required></label><button class="button button-secondary" type="submit">Show records</button></form><div id="coaching-teacher-attendance-table" class="table-card"></div></section>
         </section>
 
@@ -87,7 +98,7 @@
         </section>
 
         <section id="coaching-student-attendance-page" class="page-section hidden">
-          <div class="page-heading"><h1>Student · My Attendance</h1><p>Student select karke uski coaching attendance dekhein aur update karein.</p></div>
+          <div class="page-heading"><h1>Student · My Attendance</h1><p>Admin sabhi students ki attendance yahan dekh aur update kar sakta hai.</p></div>
           <section class="content-card"><form id="coaching-student-attendance-form" class="form-stack coaching-form-grid coaching-admin-only">
             <input name="type" type="hidden" value="student">
             <label>Student<select name="personId" required><option value="">Select student</option></select></label>

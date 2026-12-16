@@ -317,6 +317,15 @@ function getSchoolDate() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+function getSchoolTime() {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).format(new Date());
+}
+
 function isSunday(date) {
   return new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
 }
@@ -639,6 +648,15 @@ app.post("/api/coaching/login", async (req, res, next) => {
   if (!person.password_hash) {
     await db.prepare("UPDATE coaching_people SET password_hash = ? WHERE id = ?")
       .run(bcrypt.hashSync(password, 10), person.id);
+  }
+  if (role === "teacher") {
+    await db.prepare(
+      `INSERT INTO coaching_attendance (person_id, attendance_date, check_in, status, created_by)
+       VALUES (?, ?, ?, 'Present', ?)
+       ON CONFLICT (person_id, attendance_date) DO UPDATE SET
+         check_in = CASE WHEN coaching_attendance.check_in = '' THEN EXCLUDED.check_in ELSE coaching_attendance.check_in END,
+         status = 'Present'`
+    ).run(person.id, getSchoolDate(), getSchoolTime(), person.created_by);
   }
   req.session.regenerate((error) => {
     if (error) return next(error);
