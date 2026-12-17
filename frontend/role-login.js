@@ -11,7 +11,8 @@ const roleInputEl = document.querySelector("#login-role");
 
 function dashboardPathForRole(role) {
   return {
-    admin: "/owner/dashboard",
+    admin: "/admin/dashboard",
+    founder: "/founder/dashboard",
     teacher: "/teacher/dashboard",
     student: "/student/dashboard",
     driver: "/driver/dashboard"
@@ -94,7 +95,7 @@ if (loginForm) {
 }
 
 loadSecurityCode();
-if (roleInputEl?.value === "owner") {
+if (["admin", "founder"].includes(roleInputEl?.value)) {
   loginPasswordEl?.focus();
 } else {
   loginIdEl?.focus();

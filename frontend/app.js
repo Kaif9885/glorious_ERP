@@ -119,7 +119,8 @@ function formatSalary(value) {
 }
 
 function setPage(pageName) {
-  if (currentUser && currentUser.role !== "admin") return;
+  if (currentUser && !["admin", "founder"].includes(currentUser.role)) return;
+  if (currentUser?.role === "founder" && !["founder-login", "founder-attendance", "fee-collection", "daily-expenses"].includes(pageName)) return;
   const attendancePageNames = new Set([
     "teacher-attendance",
     "my-attendance",
@@ -131,6 +132,7 @@ function setPage(pageName) {
   const attendanceNavigationOpen = attendancePageNames.has(pageName);
   const mentorNavigationOpen = pageName === "teacher-mentors";
   const financeNavigationOpen = ["fee-collection", "daily-expenses"].includes(pageName);
+  const founderNavigationOpen = ["founder-login", "founder-attendance", "fee-collection", "daily-expenses"].includes(pageName);
   const pageId = pageName === "my-attendance"
     ? "teacher-attendance-page"
     : `${pageName}-page`;
@@ -165,6 +167,11 @@ function setPage(pageName) {
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
+  const founderNavigation = document.querySelector("#founder-nav");
+  founderNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !founderNavigationOpen);
+  const founderNavigationButton = founderNavigation.querySelector("#founder-nav-button");
+  founderNavigationButton.classList.toggle("active", founderNavigationOpen);
+  founderNavigationButton.setAttribute("aria-expanded", String(founderNavigationOpen));
   const attendanceNavigation = document.querySelector("#teacher-attendance-nav");
   const attendanceNavigationButton = attendanceNavigation.querySelector("[data-page]");
   attendanceNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !attendanceNavigationOpen);
@@ -185,6 +192,8 @@ function setPage(pageName) {
     teachers: loadTeachers,
     "fee-collection": loadFeeCollection,
     "daily-expenses": loadDailyExpenses,
+    "founder-login": loadFounderAttendance,
+    "founder-attendance": loadFounderAttendance,
     "teacher-attendance": loadActiveAttendance,
     "my-attendance": loadMyAttendance,
     "my-leave-balance": loadMyLeaveBalance,
@@ -211,6 +220,19 @@ function setPage(pageName) {
     }, 10000);
   }
   loaders[pageName]?.().catch((error) => showToast(error.message));
+}
+
+async function loadFounderAttendance() {
+  const month = document.querySelector("#founder-attendance-month").value || localDateInputValue().slice(0, 7);
+  const { current, records } = await request(`/api/founder/attendance?month=${encodeURIComponent(month)}`);
+  const loginCard = document.querySelector("#founder-current-login");
+  loginCard.innerHTML = current
+    ? `<p><strong>${escapeHtml(current.date)}</strong> · ${escapeHtml(current.day)}</p><p>Login time: <strong>${escapeHtml(formatTime(current.loginTime))}</strong></p><p>Logout time: <strong>${escapeHtml(current.logoutTime ? formatTime(current.logoutTime) : "Abhi logged in")}</strong></p>`
+    : '<div class="table-empty">Is session ka login record nahi mila.</div>';
+  const table = document.querySelector("#founder-attendance-table");
+  table.innerHTML = records.length
+    ? `<table><thead><tr><th>Date</th><th>Day</th><th>Login time</th><th>Logout time</th><th>Total time</th><th>Status</th></tr></thead><tbody>${records.map((record) => `<tr><td>${escapeHtml(formatDate(record.date))}</td><td>${escapeHtml(record.day)}</td><td>${escapeHtml(formatTime(record.loginTime))}</td><td>${escapeHtml(record.logoutTime ? formatTime(record.logoutTime) : "—")}</td><td>${escapeHtml(record.totalMinutes === null ? "In progress" : `${Math.floor(record.totalMinutes / 60)}h ${record.totalMinutes % 60}m`)}</td><td>${escapeHtml(record.status)}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="table-empty">Is month ka founder attendance record nahi mila.</div>';
 }
 
 function setMobileNavigationOpen(isOpen) {
@@ -1011,7 +1033,8 @@ function renderProfilePicture(imageSource) {
 
 function dashboardPathForRole(role) {
   return {
-    admin: "/owner/dashboard",
+    admin: "/admin/dashboard",
+    founder: "/founder/dashboard",
     teacher: "/teacher/dashboard",
     student: "/student/dashboard",
     driver: "/driver/dashboard"
@@ -1019,13 +1042,16 @@ function dashboardPathForRole(role) {
 }
 
 function showApp(user) {
-  if (!user || user.role !== "admin") {
+  if (!user || !["admin", "founder"].includes(user.role)) {
     window.location.replace(dashboardPathForRole(user?.role));
     return;
   }
   currentUser = user;
+  const isFounder = user.role === "founder";
   if (contactView) contactView.classList.add("hidden");
   appView.classList.remove("hidden");
+  document.querySelectorAll(".admin-only").forEach((element) => element.classList.toggle("hidden", isFounder));
+  document.querySelectorAll(".founder-only").forEach((element) => element.classList.toggle("hidden", !isFounder));
   document.querySelector("#admin-name").textContent = user.fullName;
   document.querySelector("#mobile-admin-name").textContent = user.fullName;
   document.querySelector("#admin-mobile").value = user.phone || "";
@@ -1046,16 +1072,17 @@ function showApp(user) {
     renderProfilePicture(null);
     showToast("Profile photo storage is unavailable; using the default icon.");
   }
-  setPage("dashboard");
+  document.querySelector("#founder-attendance-month").value = currentMonth;
+  setPage(isFounder ? "founder-login" : "dashboard");
 }
 
 function getRequestedRoleFromLocation() {
   const pathSegment = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
-  if (["owner", "teacher", "student", "driver", "coaching"].includes(pathSegment)) {
-    return pathSegment;
+  if (["admin", "owner", "founder", "teacher", "student", "driver", "coaching"].includes(pathSegment)) {
+    return pathSegment === "owner" ? "admin" : pathSegment;
   }
   const queryRole = new URLSearchParams(window.location.search).get("role");
-  return ["owner", "teacher", "student", "driver", "coaching"].includes(queryRole) ? queryRole : "";
+  return ["admin", "owner", "founder", "teacher", "student", "driver", "coaching"].includes(queryRole) ? (queryRole === "owner" ? "admin" : queryRole) : "";
 }
 
 function selectLoginRole(role, { focusInput = false, updateHistory = false } = {}) {
@@ -1064,7 +1091,8 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
     return;
   }
   const roleDetailsMap = {
-    owner: { title: "Owner Login", label: "Owner ID", placeholder: "admin" },
+    admin: { title: "Admin Login", label: "Admin ID", placeholder: "admin" },
+    founder: { title: "Founder Login", label: "Founder ID", placeholder: "founder" },
     teacher: { title: "Teacher Login", label: "Teacher ID", placeholder: "For example, T001" },
     student: { title: "Student Login", label: "Student ID", placeholder: "For example, STU001" },
     driver: { title: "Driver Login", label: "Driver ID", placeholder: "For example, D001" }
@@ -1105,7 +1133,7 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
   selectedBadge.innerHTML = activeButtonLogo ? activeButtonLogo.innerHTML : "";
   label.textContent = roleDetails.label;
   input.placeholder = roleDetails.placeholder;
-  input.value = role === "owner" ? "admin" : "";
+  input.value = role === "admin" ? "admin" : role === "founder" ? "founder" : "";
   loginError.textContent = "";
   fieldsContainer.classList.remove("hidden");
   if (updateHistory) {
@@ -1113,7 +1141,7 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
   }
 
   if (focusInput) {
-    if (role === "owner") {
+    if (role === "admin" || role === "founder") {
       document.querySelector("#login-password").focus();
     } else {
       input.focus();
@@ -1137,7 +1165,7 @@ if (loginForm) {
     if (loginError) loginError.textContent = "";
     const formData = new FormData(loginForm);
     const role = formData.get("role");
-    if (!["owner", "teacher", "student", "driver", "coaching"].includes(role)) {
+    if (!["admin", "founder", "teacher", "student", "driver", "coaching"].includes(role)) {
       if (loginError) loginError.textContent = "Please select your role.";
       return;
     }
@@ -1183,11 +1211,19 @@ document.querySelectorAll("[data-finance-tab]").forEach((button) => {
   button.addEventListener("click", () => setPage(button.dataset.financeTab));
 });
 
+document.querySelector("#founder-nav-button")?.addEventListener("click", (event) => {
+  const subnav = document.querySelector("#founder-subnav");
+  const isOpen = !subnav.classList.contains("hidden");
+  subnav.classList.toggle("hidden", isOpen);
+  event.currentTarget.setAttribute("aria-expanded", String(!isOpen));
+});
+
 async function logoutAdmin() {
   try {
-    await request("/api/logout", { method: "POST" });
+    const isFounder = currentUser?.role === "founder";
+    await request(isFounder ? "/api/founder/logout" : "/api/logout", { method: "POST" });
     currentUser = null;
-    window.location.assign("/owner");
+    window.location.assign(isFounder ? "/founder" : "/admin");
   } catch (error) {
     showToast(error.message);
   }
@@ -1979,6 +2015,11 @@ document.querySelector("#my-attendance-filter").addEventListener("submit", (even
   loadMyAttendance().catch((error) => showToast(error.message));
 });
 
+document.querySelector("#founder-attendance-filter").addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadFounderAttendance().catch((error) => showToast(error.message));
+});
+
 document.querySelector("#leave-request-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -2467,15 +2508,19 @@ document.querySelector("#daily-expense-form").elements.expenseDate.value = local
 
 const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
 const requestedRole = getRequestedRoleFromLocation();
-if (loginForm && currentPath !== "/owner/dashboard") {
+const isAdminDashboardPath = ["/admin/dashboard", "/owner/dashboard"].includes(currentPath);
+const isFounderDashboardPath = currentPath === "/founder/dashboard";
+const isDashboardPath = isAdminDashboardPath || isFounderDashboardPath;
+if (loginForm && !isDashboardPath) {
   selectLoginRole(requestedRole);
   loadSecurityCode();
 }
 
 request("/api/me")
   .then(({ user }) => {
-    if (currentPath === "/owner/dashboard") {
-      if (user.role === "admin") {
+    if (isDashboardPath) {
+      const expectedRole = isFounderDashboardPath ? "founder" : "admin";
+      if (user.role === expectedRole) {
         showApp(user);
       } else {
         window.location.replace(dashboardPathForRole(user.role));
@@ -2491,8 +2536,8 @@ request("/api/me")
     appView.classList.add("hidden");
   })
   .catch((error) => {
-    if (currentPath === "/owner/dashboard") {
-      window.location.replace("/owner");
+    if (isDashboardPath) {
+      window.location.replace(isFounderDashboardPath ? "/founder" : "/admin");
       return;
     }
     if (error.status !== 401 && loginError) {

@@ -389,6 +389,20 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function requireFinanceAccess(req, res, next) {
+  if (!req.session.user || !["admin", "founder"].includes(req.session.user.role) || req.session.user.schoolCode !== schoolCode) {
+    return res.status(401).json({ error: "Please sign in as an administrator or founder." });
+  }
+  next();
+}
+
+function requireFounder(req, res, next) {
+  if (req.session.user?.role !== "founder" || req.session.user.schoolCode !== schoolCode) {
+    return res.status(401).json({ error: "Please sign in as the founder." });
+  }
+  next();
+}
+
 async function requireCoachingAdmin(req, res, next) {
   const user = req.session?.user;
   if (user?.role !== "admin" || user.schoolCode !== "GCC") {
@@ -617,8 +631,8 @@ app.post("/api/login", async (req, res, next) => {
   const { role, username, password, challengeId, securityCode } = req.body || {};
   const normalizedUsername = typeof username === "string" ? username.trim() : "";
   const normalizedMobile = typeof password === "string" ? password.trim() : "";
-  if (!["owner", "teacher", "student", "driver", "coaching"].includes(role)) {
-    return res.status(400).json({ error: "Choose Owner, Teacher, Student, Driver, or Coaching." });
+  if (!["admin", "owner", "founder", "teacher", "student", "driver", "coaching"].includes(role)) {
+    return res.status(400).json({ error: "Choose Admin, Founder, Teacher, Student, Driver, or Coaching." });
   }
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedUsername)) {
     return res.status(400).json({ error: "Enter a valid ID for the selected role." });
@@ -631,7 +645,7 @@ app.post("/api/login", async (req, res, next) => {
   }
 
   let user;
-  if (role === "owner") {
+  if (role === "admin" || role === "owner") {
     user = await db.prepare(
       `SELECT * FROM users
        WHERE username = ? AND role = 'admin' AND school_code = ? AND is_active = 1`
@@ -641,11 +655,19 @@ app.post("/api/login", async (req, res, next) => {
     }
     if (!user.phone) {
       if (!bcrypt.compareSync(normalizedMobile, user.password_hash)) {
-        return res.status(401).json({ error: "Owner account is not set up for mobile-number login." });
+        return res.status(401).json({ error: "Admin account is not set up for mobile-number login." });
       }
       await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ? AND phone = ''")
         .run(normalizedMobile, bcrypt.hashSync(normalizedMobile, 10), user.id);
       user.phone = normalizedMobile;
+    }
+  } else if (role === "founder") {
+    user = await db.prepare(
+      `SELECT * FROM users
+       WHERE username = ? AND role = 'founder' AND school_code = ? AND is_active = 1`
+    ).get(normalizedUsername, schoolCode);
+    if (!user || user.phone !== normalizedMobile || !bcrypt.compareSync(normalizedMobile, user.password_hash)) {
+      return res.status(401).json({ error: "Founder ID or mobile password is incorrect." });
     }
   } else if (role === "coaching") {
     const coachingAdminId = process.env.COACHING_ADMIN_ID || "coachadmin";
@@ -940,11 +962,46 @@ app.put("/api/profile/mobile", requireAdmin, async (req, res) => {
   await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?")
     .run(normalizedMobile, bcrypt.hashSync(normalizedMobile, 10), owner.id);
   req.session.user.phone = normalizedMobile;
-  res.json({ message: "Owner mobile number saved.", phone: normalizedMobile });
+  res.json({ message: "Admin mobile number saved.", phone: normalizedMobile });
 });
 
 app.post("/api/logout", requireAdmin, async (req, res, next) => {
   await endPortalSession(req, res, next, "connect.sid");
+});
+
+app.post("/api/founder/logout", requireFounder, async (req, res, next) => {
+  await endPortalSession(req, res, next, "connect.sid");
+});
+
+app.get("/api/founder/attendance", requireFounder, async (req, res) => {
+  const month = typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month)
+    ? req.query.month
+    : getSchoolDate().slice(0, 7);
+  const sessions = await db.prepare(
+    `SELECT id, logged_in_at AS "loginTime", logged_out_at AS "logoutTime"
+     FROM login_sessions
+     WHERE user_id = ? AND school_code = ? AND role = 'founder'
+     ORDER BY logged_in_at DESC`
+  ).all(req.session.user.id, schoolCode);
+  const dateFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  });
+  const dayFormatter = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Kolkata", weekday: "long"
+  });
+  const records = sessions.map((session) => {
+    const date = dateFormatter.format(new Date(session.loginTime));
+    return {
+      ...session,
+      date,
+      day: dayFormatter.format(new Date(session.loginTime)),
+      totalMinutes: session.logoutTime
+        ? Math.max(0, Math.floor((Date.parse(session.logoutTime) - Date.parse(session.loginTime)) / 60000))
+        : null,
+      status: session.logoutTime ? "Completed" : "Logged in"
+    };
+  }).filter((record) => record.date.startsWith(month));
+  res.json({ current: records.find((record) => record.id === req.session.loginSessionId) || null, records });
 });
 
 app.get("/api/dashboard", requireAdmin, async (req, res) => {
@@ -985,7 +1042,7 @@ const feeTypes = new Set(["Tuition", "Admission", "Examination", "Transport", "O
 const expenseCategories = new Set(["Salary", "Transport", "Supplies", "Utilities", "Maintenance", "Other"]);
 const paymentMethods = new Set(["Cash", "UPI", "Bank transfer", "Cheque", "Other"]);
 
-app.get("/api/finance/students", requireAdmin, async (req, res) => {
+app.get("/api/finance/students", requireFinanceAccess, async (req, res) => {
   const students = await db.prepare(
     `SELECT students.user_id AS id, students.student_id AS "studentId",
             users.full_name AS "fullName", students.class_number AS "classNumber",
@@ -999,7 +1056,7 @@ app.get("/api/finance/students", requireAdmin, async (req, res) => {
   res.json({ students });
 });
 
-app.get("/api/fee-payments", requireAdmin, async (req, res) => {
+app.get("/api/fee-payments", requireFinanceAccess, async (req, res) => {
   const today = getSchoolDate();
   const month = today.slice(0, 7);
   const [payments, totals] = await Promise.all([
@@ -1030,7 +1087,7 @@ app.get("/api/fee-payments", requireAdmin, async (req, res) => {
   res.json({ payments, totals });
 });
 
-app.post("/api/fee-payments", requireAdmin, async (req, res) => {
+app.post("/api/fee-payments", requireFinanceAccess, async (req, res) => {
   const studentUserId = Number(req.body?.studentUserId);
   const amount = Number(req.body?.amount);
   const selectedFeeTypes = Array.isArray(req.body?.feeTypes)
@@ -1095,7 +1152,7 @@ app.post("/api/fee-payments", requireAdmin, async (req, res) => {
   });
 });
 
-app.get("/api/daily-expenses", requireAdmin, async (req, res) => {
+app.get("/api/daily-expenses", requireFinanceAccess, async (req, res) => {
   const today = getSchoolDate();
   const month = today.slice(0, 7);
   const monthStart = `${month}-01`;
@@ -1145,7 +1202,7 @@ app.get("/api/daily-expenses", requireAdmin, async (req, res) => {
   res.json({ expenses, totals });
 });
 
-app.post("/api/daily-expenses", requireAdmin, async (req, res) => {
+app.post("/api/daily-expenses", requireFinanceAccess, async (req, res) => {
   const expenseDate = typeof req.body?.expenseDate === "string" ? req.body.expenseDate.trim() : "";
   let expenseDateEnd = typeof req.body?.expenseDateEnd === "string" ? req.body.expenseDateEnd.trim() : "";
   const category = typeof req.body?.category === "string" ? req.body.category : "";
@@ -3206,7 +3263,8 @@ app.delete("/api/notices/:id", requireAdmin, async (req, res) => {
 
 function getDashboardPathForRole(role) {
   return {
-    admin: "/owner/dashboard",
+    admin: "/admin/dashboard",
+    founder: "/founder/dashboard",
     teacher: "/teacher/dashboard",
     student: "/student/dashboard",
     driver: "/driver/dashboard"
@@ -3215,7 +3273,8 @@ function getDashboardPathForRole(role) {
 
 function getLoginPathForRole(role) {
   return {
-    admin: "/owner",
+    admin: "/admin",
+    founder: "/founder",
     teacher: "/teacher",
     student: "/student",
     driver: "/driver"
@@ -3244,7 +3303,7 @@ async function isSessionActiveForRole(user, expectedRole) {
 
 function renderForbiddenPage(currentRole) {
   const safeDashboard = getDashboardPathForRole(currentRole);
-  const roleLabel = currentRole === "admin" ? "Owner" : currentRole;
+  const roleLabel = currentRole === "admin" ? "Admin" : currentRole;
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -3287,17 +3346,24 @@ function requireRolePage(expectedRole) {
 
 app.get("/", async (req, res) => {
   const roleParam = typeof req.query.role === "string" ? req.query.role.toLowerCase() : "";
-  if (["student", "teacher", "driver", "owner", "coaching"].includes(roleParam)) {
+  if (["student", "teacher", "driver", "admin", "founder", "owner", "coaching"].includes(roleParam)) {
     return res.redirect(`/${roleParam}`);
   }
   res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
 });
 
-app.get("/owner", async (req, res) => {
+app.get(["/admin", "/owner"], async (req, res) => {
   if (await isSessionActiveForRole(req.session?.user, "admin")) {
-    return res.redirect("/owner/dashboard");
+    return res.redirect("/admin/dashboard");
   }
   res.sendFile(path.join(__dirname, "..", "frontend", "owner-login.html"));
+});
+
+app.get("/founder", async (req, res) => {
+  if (await isSessionActiveForRole(req.session?.user, "founder")) {
+    return res.redirect("/founder/dashboard");
+  }
+  res.sendFile(path.join(__dirname, "..", "frontend", "founder-login.html"));
 });
 
 app.get("/coaching", async (req, res) => {
@@ -3346,7 +3412,11 @@ app.get("/driver", async (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "driver-login.html"));
 });
 
-app.get("/owner/dashboard", requireRolePage("admin"), async (req, res) => {
+app.get(["/admin/dashboard", "/owner/dashboard"], requireRolePage("admin"), async (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "frontend", "owner-dashboard.html"));
+});
+
+app.get("/founder/dashboard", requireRolePage("founder"), async (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "owner-dashboard.html"));
 });
 

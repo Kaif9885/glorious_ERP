@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#10211a">
-    <title>Owner Dashboard | Glorious High-Tech School</title>
+    <title>Admin Dashboard | Glorious High-Tech School</title>
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
@@ -15,16 +15,9 @@
           <span><strong>Glorious</strong><small>High-Tech School</small></span>
         </a>
         <nav id="main-navigation" class="navigation" aria-label="Main navigation">
-          <button class="nav-link active" type="button" data-page="dashboard">Dashboard</button>
-          <button class="nav-link" type="button" data-page="teachers">Teachers</button>
-          <div id="finance-nav" class="nav-group">
-            <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">Fee Collection</button>
-            <div id="finance-subnav" class="sub-navigation hidden" aria-label="Fee and expense sections">
-              <button class="sub-nav-link active" type="button" data-finance-tab="fee-collection">💰 Fee Records</button>
-              <button class="sub-nav-link" type="button" data-finance-tab="daily-expenses">⏳ Daily Expenses</button>
-            </div>
-          </div>
-          <div id="teacher-attendance-nav" class="nav-group">
+          <button class="nav-link active admin-only" type="button" data-page="dashboard">Dashboard</button>
+          <button class="nav-link admin-only" type="button" data-page="teachers">Teachers</button>
+          <div id="teacher-attendance-nav" class="nav-group admin-only">
             <button class="nav-link" type="button" data-page="teacher-attendance" aria-controls="teacher-attendance-subnav" aria-expanded="false">Teacher Attendance</button>
             <div id="teacher-attendance-subnav" class="sub-navigation hidden" aria-label="Teacher attendance sections">
               <button class="sub-nav-link active" type="button" data-attendance-tab="login" aria-current="page">Teacher Login</button>
@@ -35,17 +28,31 @@
               <button class="sub-nav-link" type="button" data-attendance-tab="resignation">Resign App</button>
             </div>
           </div>
-          <button class="nav-link" type="button" data-page="report">Teacher Attendance Report</button>
-          <div id="mentor-nav" class="nav-group">
+          <button class="nav-link admin-only" type="button" data-page="report">Teacher Attendance Report</button>
+          <div id="mentor-nav" class="nav-group admin-only">
             <button class="nav-link" type="button" data-page="teacher-mentors" aria-controls="mentor-subnav" aria-expanded="false">Mentor</button>
             <div id="mentor-subnav" class="sub-navigation hidden" aria-label="Mentor sections">
               <button class="sub-nav-link" type="button" data-mentor-tab="teacher-mentors">Teacher Mentors</button>
             </div>
           </div>
-          <button class="nav-link" type="button" data-page="drivers">Drivers</button>
-          <button class="nav-link" type="button" data-page="referrals">Referrals</button>
-          <button class="nav-link" type="button" data-page="resignations">Resignations</button>
-          <button class="nav-link" type="button" data-page="notices">Notices</button>
+          <button class="nav-link admin-only" type="button" data-page="drivers">Drivers</button>
+          <button class="nav-link admin-only" type="button" data-page="referrals">Referrals</button>
+          <button class="nav-link admin-only" type="button" data-page="resignations">Resignations</button>
+          <button class="nav-link admin-only" type="button" data-page="notices">Notices</button>
+          <div id="founder-nav" class="nav-group founder-only hidden">
+            <button id="founder-nav-button" class="nav-link" type="button" aria-controls="founder-subnav" aria-expanded="false">Founder</button>
+            <div id="founder-subnav" class="sub-navigation hidden" aria-label="Founder sections">
+              <button class="sub-nav-link" type="button" data-page="founder-login">Founder Login</button>
+              <button class="sub-nav-link" type="button" data-page="founder-attendance">My Attendance</button>
+              <div id="finance-nav" class="nav-group">
+                <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">Fee Collection</button>
+                <div id="finance-subnav" class="sub-navigation hidden" aria-label="Fee and expense sections">
+                  <button class="sub-nav-link active" type="button" data-finance-tab="fee-collection">Fee Records</button>
+                  <button class="sub-nav-link" type="button" data-finance-tab="daily-expenses">Daily Expenses</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </nav>
       </aside>
       <button id="navigation-backdrop" class="navigation-backdrop hidden" type="button" aria-label="Close navigation menu"></button>
@@ -66,7 +73,7 @@
                 </svg>
               </span>
             </button>
-            <div id="admin-profile-menu" class="profile-menu hidden" role="menu" aria-label="Administrator profile">
+            <div id="admin-profile-menu" class="profile-menu hidden" role="menu" aria-label="Account menu">
               <button id="profile-menu-profile" class="profile-menu-item" type="button" role="menuitem">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="8" r="3.5"></circle>
@@ -85,7 +92,7 @@
             </div>
           </div>
         </header>
-        <section id="dashboard-page" class="page-section">
+        <section id="dashboard-page" class="page-section admin-only">
           <div class="page-heading">
             <div class="school-dashboard-title">
               <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
@@ -103,7 +110,7 @@
           </section>
         </section>
 
-        <section id="teachers-page" class="page-section hidden">
+        <section id="teachers-page" class="page-section hidden admin-only">
           <div class="page-heading page-heading-row">
             <h1>Teachers</h1>
             <button id="add-teacher-button" class="button button-primary" type="button">Add teacher</button>
@@ -111,7 +118,7 @@
           <div id="teacher-table" class="table-card"></div>
         </section>
 
-        <section id="fee-collection-page" class="page-section hidden finance-page">
+        <section id="fee-collection-page" class="page-section hidden finance-page founder-only">
           <div class="page-heading finance-page-heading">
             <h1>💰 Fee Collection</h1>
             <p>Student payment record save karein aur WhatsApp par receipt message share karein.</p>
@@ -173,7 +180,7 @@
           </section>
         </section>
 
-        <section id="daily-expenses-page" class="page-section hidden finance-page">
+        <section id="daily-expenses-page" class="page-section hidden finance-page founder-only">
           <div class="page-heading finance-page-heading">
             <h1>⏳ Daily Expenses</h1>
             <p>School ke roz ke kharche date-wise record karein.</p>
@@ -235,7 +242,7 @@
           </section>
         </section>
 
-        <section id="teacher-attendance-page" class="page-section hidden">
+        <section id="teacher-attendance-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Attendance</h1>
             <p>Teacher login aur personal attendance.</p>
@@ -373,7 +380,7 @@
           </section>
         </section>
 
-        <section id="report-page" class="page-section hidden">
+        <section id="report-page" class="page-section hidden admin-only">
           <div class="page-heading"><h1>Teacher Attendance Report</h1></div>
           <form id="report-filter" class="report-filter content-card">
             <label for="report-month">Month</label>
@@ -399,7 +406,7 @@
           </section>
         </section>
 
-        <section id="teacher-mentors-page" class="page-section hidden">
+        <section id="teacher-mentors-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Mentors</h1>
             <p>Teacher ID aur class select karte hi mentor assign hoga, students dikhenge aur student form khulega.</p>
@@ -451,7 +458,7 @@
           </section>
         </section>
 
-        <section id="drivers-page" class="page-section hidden">
+        <section id="drivers-page" class="page-section hidden admin-only">
           <div class="page-heading page-heading-row">
             <h1>Drivers</h1>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -462,7 +469,7 @@
           <div id="driver-list" class="table-card"></div>
         </section>
 
-        <section id="referrals-page" class="page-section hidden">
+        <section id="referrals-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Referrals</h1>
             <p>Sabhi teachers ke referrals dekhein aur reward amount set karein.</p>
@@ -475,7 +482,7 @@
           <div id="admin-referral-list" class="table-card"></div>
         </section>
 
-        <section id="resignations-page" class="page-section hidden">
+        <section id="resignations-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Resignations</h1>
             <p>Sabhi teachers ki resignation requests dekhein aur status update karein.</p>
@@ -488,12 +495,37 @@
           <div id="admin-resignation-list" class="table-card"></div>
         </section>
 
-        <section id="notices-page" class="page-section hidden">
+        <section id="notices-page" class="page-section hidden admin-only">
           <div class="page-heading page-heading-row">
             <h1>Notices</h1>
             <button id="add-notice-button" class="button button-primary" type="button">New notice</button>
           </div>
           <div id="notice-list" class="notice-list"></div>
+        </section>
+
+        <section id="founder-login-page" class="page-section hidden founder-only">
+          <div class="page-heading">
+            <h1>Founder Login</h1>
+            <p>Aapka aaj ka login aur logout time yahan record hota hai.</p>
+          </div>
+          <section class="content-card">
+            <h2>Today’s login</h2>
+            <div id="founder-current-login" class="table-empty">Loading login record…</div>
+          </section>
+        </section>
+
+        <section id="founder-attendance-page" class="page-section hidden founder-only">
+          <div class="page-heading">
+            <h1>My Attendance</h1>
+            <p>Apne founder login, logout aur total working time ka record dekhein.</p>
+          </div>
+          <section class="content-card">
+            <form id="founder-attendance-filter" class="report-filter">
+              <label for="founder-attendance-month">Month<input id="founder-attendance-month" name="month" type="month" required></label>
+              <button class="button button-secondary" type="submit">Show records</button>
+            </form>
+            <div id="founder-attendance-table" class="table-card"></div>
+          </section>
         </section>
       </main>
     </div>
@@ -681,8 +713,8 @@
           </div>
           <input id="profile-picture-input" class="hidden" type="file" accept="image/png,image/jpeg,image/webp">
         </div>
-        <form id="admin-mobile-form" class="form-stack profile-mobile-form">
-          <label for="admin-mobile">Owner mobile number</label>
+        <form id="admin-mobile-form" class="form-stack profile-mobile-form admin-only">
+          <label for="admin-mobile">Admin mobile number</label>
           <input id="admin-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
           <label for="admin-mobile-password">Current 10-digit mobile password</label>
           <input id="admin-mobile-password" name="password" type="password" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="current-password" required>
