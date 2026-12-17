@@ -7,10 +7,23 @@ const bcrypt = require("bcryptjs");
 const db = require("../database/db");
 
 const app = express();
+app.set("trust proxy", 1);
 const port = process.env.PORT || 3000;
 const schoolCode = "GHSC";
 
 app.use(express.json());
+app.use("/api", (req, res, next) => {
+  const origin = req.headers.origin;
+  res.setHeader("Access-Control-Allow-Origin", origin || "*");
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Credentials", "true");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Client-Type");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
 app.use((req, res, next) => {
   if (req.method === "GET" && !req.path.startsWith("/assets/")) {
     res.setHeader("Cache-Control", "no-store");
@@ -60,6 +73,44 @@ app.use((req, res, next) => {
     sessionName = "connect.sid";
   }
   sessionMiddlewares[sessionName](req, res, next);
+});
+app.use("/api", async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!req.session.user && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.slice(7).trim();
+      if (token) {
+        const tokenRow = await db.prepare(
+          `SELECT mobile_tokens.token, mobile_tokens.login_session_id AS "loginSessionId",
+                  mobile_tokens.attendance_teacher_id AS "attendanceTeacherId",
+                  mobile_tokens.expires_at AS "expiresAt",
+                  users.id, users.username, users.full_name AS "fullName",
+                  users.role, users.school_code AS "schoolCode", users.phone
+           FROM mobile_tokens
+           JOIN users ON users.id = mobile_tokens.user_id
+           WHERE mobile_tokens.token = ? AND users.is_active = 1`
+        ).get(token);
+        if (tokenRow && tokenRow.expiresAt > new Date().toISOString()) {
+          req.session.user = {
+            id: tokenRow.id,
+            username: tokenRow.username,
+            fullName: tokenRow.fullName,
+            role: tokenRow.role,
+            schoolCode: tokenRow.schoolCode,
+            phone: tokenRow.phone
+          };
+          req.session.loginSessionId = tokenRow.loginSessionId;
+          if (tokenRow.attendanceTeacherId) {
+            req.session.attendanceTeacherId = tokenRow.attendanceTeacherId;
+          }
+          req.mobileToken = token;
+        }
+      }
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
 const securityChallenges = new Map();
@@ -477,6 +528,12 @@ async function endPortalSession(req, res, next, cookieName) {
       "UPDATE login_sessions SET logged_out_at = ? WHERE id = ? AND logged_out_at IS NULL"
     ).run(new Date().toISOString(), req.session.loginSessionId);
   }
+  if (req.mobileToken) {
+    await db.prepare("DELETE FROM mobile_tokens WHERE token = ?").run(req.mobileToken);
+    return req.session.destroy(() => {
+      res.json({ message: "Logged out." });
+    });
+  }
 
   req.session.destroy((error) => {
     if (error) return next(error);
@@ -486,6 +543,7 @@ async function endPortalSession(req, res, next, cookieName) {
 }
 
 function beginPortalSession(req, res, next, user, responseKey) {
+  const isMobileClient = req.headers["x-client-type"] === "mobile" || req.body?.client === "mobile";
   req.session.regenerate(async (sessionError) => {
     if (sessionError) return next(sessionError);
 
@@ -505,6 +563,17 @@ function beginPortalSession(req, res, next, user, responseKey) {
       };
       req.session.user = sessionUser;
       req.session.loginSessionId = Number(result.lastInsertRowid);
+
+      if (isMobileClient) {
+        const token = crypto.randomBytes(32).toString("hex");
+        const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+        await db.prepare(
+          `INSERT INTO mobile_tokens (token, user_id, login_session_id, role, school_code, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           RETURNING token`
+        ).run(token, user.id, req.session.loginSessionId, user.role, user.school_code, expiresAt);
+        return res.json({ [responseKey]: sessionUser, token });
+      }
 
       req.session.save(async (saveError) => {
         if (saveError) {
@@ -839,6 +908,9 @@ app.post("/api/coaching/logout", requireCoachingRoles(["coaching_admin", "coachi
 app.get("/api/me", requireAuthenticated, async (req, res) => {
   const active = await isSessionActiveForRole(req.session.user, req.session.user.role);
   if (!active) {
+    if (req.mobileToken) {
+      await db.prepare("DELETE FROM mobile_tokens WHERE token = ?").run(req.mobileToken);
+    }
     return req.session.destroy(() => {
       res.clearCookie("connect.sid");
       res.status(401).json({ error: "Please sign in to continue." });
@@ -872,17 +944,7 @@ app.put("/api/profile/mobile", requireAdmin, async (req, res) => {
 });
 
 app.post("/api/logout", requireAdmin, async (req, res, next) => {
-  if (req.session.loginSessionId) {
-    await db.prepare(
-      "UPDATE login_sessions SET logged_out_at = ? WHERE id = ? AND logged_out_at IS NULL"
-    ).run(new Date().toISOString(), req.session.loginSessionId);
-  }
-
-  req.session.destroy((error) => {
-    if (error) return next(error);
-    res.clearCookie("connect.sid");
-    res.json({ message: "Logged out." });
-  });
+  await endPortalSession(req, res, next, "connect.sid");
 });
 
 app.get("/api/dashboard", requireAdmin, async (req, res) => {
@@ -2565,6 +2627,11 @@ app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
      VALUES (?, ?, ?, 'Present')`
   ).run(teacher.id, today, checkIn);
   req.session.attendanceTeacherId = teacher.id;
+  if (req.mobileToken) {
+    await db.prepare(
+      "UPDATE mobile_tokens SET attendance_teacher_id = ? WHERE token = ?"
+    ).run(teacher.id, req.mobileToken);
+  }
 
   res.status(201).json({
     message: "Teacher login recorded.",
@@ -3218,11 +3285,19 @@ function requireRolePage(expectedRole) {
   };
 }
 
+app.get("/", async (req, res) => {
+  const roleParam = typeof req.query.role === "string" ? req.query.role.toLowerCase() : "";
+  if (["student", "teacher", "driver", "owner", "coaching"].includes(roleParam)) {
+    return res.redirect(`/${roleParam}`);
+  }
+  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+});
+
 app.get("/owner", async (req, res) => {
   if (await isSessionActiveForRole(req.session?.user, "admin")) {
     return res.redirect("/owner/dashboard");
   }
-  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+  res.sendFile(path.join(__dirname, "..", "frontend", "owner-login.html"));
 });
 
 app.get("/coaching", async (req, res) => {
@@ -3244,7 +3319,7 @@ app.get("/teacher", async (req, res) => {
   if (await isSessionActiveForRole(req.session?.user, "teacher")) {
     return res.redirect("/teacher/dashboard");
   }
-  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+  res.sendFile(path.join(__dirname, "..", "frontend", "teacher-login.html"));
 });
 
 app.get("/student", async (req, res) => {
@@ -3256,7 +3331,7 @@ app.get("/student", async (req, res) => {
   if (await isSessionActiveForRole(req.session?.user, "student")) {
     return res.redirect("/student/dashboard");
   }
-  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+  res.sendFile(path.join(__dirname, "..", "frontend", "student-login.html"));
 });
 
 app.get("/driver", async (req, res) => {
@@ -3268,11 +3343,11 @@ app.get("/driver", async (req, res) => {
   if (await isSessionActiveForRole(req.session?.user, "driver")) {
     return res.redirect("/driver/dashboard");
   }
-  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+  res.sendFile(path.join(__dirname, "..", "frontend", "driver-login.html"));
 });
 
 app.get("/owner/dashboard", requireRolePage("admin"), async (req, res) => {
-  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
+  res.sendFile(path.join(__dirname, "..", "frontend", "owner-dashboard.html"));
 });
 
 app.get("/coaching/dashboard", async (req, res) => {

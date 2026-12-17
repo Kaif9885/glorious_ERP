@@ -66,7 +66,10 @@ function prepare(sql) {
       const insert = /^\s*INSERT\s+INTO\s+([a-z_]+)/i.exec(statement);
       let query = statement;
       if (insert && !/\bRETURNING\b/i.test(statement)) {
-        const pk = ["students", "driver_locations", "driver_routes"].includes(insert[1].toLowerCase()) ? "user_id" : "id";
+        const table = insert[1].toLowerCase();
+        const pk = table === "mobile_tokens"
+          ? "token"
+          : ["students", "driver_locations", "driver_routes"].includes(table) ? "user_id" : "id";
         query += ` RETURNING ${pk}`;
       }
       const result = await getExecutor().query(query, values);

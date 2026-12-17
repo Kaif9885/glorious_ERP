@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Glorious High-Tech School",
+    "slug": "glorious-high-tech-school",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/ghsc-logo-transparent.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0e1e18",
+    "splash": {
+      "image": "./assets/ghsc-logo-transparent.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0e1e18"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Location is used to verify campus check-in/check-out and driver route tracking."
+      }
+    },
+    "android": {
+      "package": "com.gloriousschool.erp",
+      "adaptiveIcon": {
+        "backgroundColor": "#0e1e18",
+        "foregroundImage": "./assets/ghsc-logo-transparent.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/ghsc-logo-transparent.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Glorious High-Tech School to use your location for attendance check-in and driver route tracking."
+        }
+      ],
+      "expo-secure-store",
+      "expo-asset"
+    ]
+  }
+}

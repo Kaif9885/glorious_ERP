@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10211a">
+    <title>Student Login | Glorious High-Tech School</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="login-view">
+      <div class="login-portal login-page-wrap">
+        <a href="/" class="portal-back-link">← School Portal</a>
+        <form id="login-form" class="login-panel">
+          <input id="login-role" name="role" type="hidden" value="student">
+          <div class="login-panel-header">
+            <div class="login-panel-identity">
+              <span class="role-logo role-logo-sm" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 11h11a3 3 0 0 1 3 3v24a3 3 0 0 0-3-3H10V11Z"></path>
+                  <path d="M38 11H27a3 3 0 0 0-3 3v24a3 3 0 0 1 3-3h11V11Z"></path>
+                  <path d="M15 18h4"></path>
+                  <path d="M15 24h4"></path>
+                  <path d="M29 18h4"></path>
+                </svg>
+              </span>
+              <div>
+                <h1 class="login-panel-heading">Student Login</h1>
+                <p class="muted">Enter your ID, 10-digit mobile number, and security code.</p>
+              </div>
+            </div>
+          </div>
+          <div class="form-stack">
+            <label for="login-id">Student ID</label>
+            <input id="login-id" name="username" autocomplete="username" placeholder="For example, STU001" maxlength="30" required>
+            <label for="login-password">Password (10-digit mobile number)</label>
+            <input id="login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="Enter your 10-digit mobile number" title="Enter your registered 10-digit mobile number" required>
+            <div class="security-code-title">
+              <label for="security-code-answer">Security Code</label>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="10" width="16" height="11" rx="2"></rect>
+                <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+                <circle cx="12" cy="15.5" r="1"></circle>
+              </svg>
+            </div>
+            <div class="security-code-row">
+              <div class="security-challenge">
+                <span id="security-code-question" aria-live="polite">Loading security code...</span>
+                <button id="refresh-security-code" class="security-code-refresh" type="button" aria-label="Get a new security code">Refresh</button>
+              </div>
+              <input id="security-code-answer" name="securityCode" inputmode="numeric" autocomplete="off" placeholder="Answer" aria-label="Answer the security code question" required>
+            </div>
+            <input id="security-code-challenge-id" name="challengeId" type="hidden">
+            <p id="login-error" class="form-error login-portal-error" role="alert"></p>
+            <button id="login-submit-button" class="button button-primary login-submit-button" type="submit" data-default-label="Login">Login</button>
+          </div>
+        </form>
+      </div>
+    </main>
+    <script src="/ui.js"></script>
+    <script src="/role-login.js"></script>
+  </body>
+</html>

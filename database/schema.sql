@@ -239,6 +239,17 @@ CREATE TABLE IF NOT EXISTS driver_route_warnings (
   created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
 );
 
+CREATE TABLE IF NOT EXISTS mobile_tokens (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  login_session_id INTEGER REFERENCES login_sessions(id),
+  attendance_teacher_id INTEGER REFERENCES users(id),
+  role TEXT NOT NULL,
+  school_code TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+);
+
 CREATE INDEX IF NOT EXISTS attendance_date_idx ON attendance (attendance_date);
 CREATE INDEX IF NOT EXISTS login_sessions_user_time_idx ON login_sessions (user_id, logged_in_at);
 CREATE INDEX IF NOT EXISTS active_teacher_idx ON users (role, school_code, is_active);

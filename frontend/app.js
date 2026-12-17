@@ -1024,7 +1024,7 @@ function showApp(user) {
     return;
   }
   currentUser = user;
-  contactView.classList.add("hidden");
+  if (contactView) contactView.classList.add("hidden");
   appView.classList.remove("hidden");
   document.querySelector("#admin-name").textContent = user.fullName;
   document.querySelector("#mobile-admin-name").textContent = user.fullName;
@@ -1121,49 +1121,53 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
   }
 }
 
-document.querySelectorAll("[data-login-role]").forEach((button) => {
-  button.addEventListener("click", () => {
-    selectLoginRole(button.dataset.loginRole, { focusInput: true, updateHistory: true });
-  });
-});
-
-window.addEventListener("popstate", () => {
-  selectLoginRole(getRequestedRoleFromLocation(), { updateHistory: false });
-});
-
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  loginError.textContent = "";
-  const formData = new FormData(loginForm);
-  const role = formData.get("role");
-  if (!["owner", "teacher", "student", "driver", "coaching"].includes(role)) {
-    loginError.textContent = "Please select your role.";
-    return;
-  }
-
-  try {
-    const { user } = await request("/api/login", {
-      method: "POST",
-      body: JSON.stringify({
-        role,
-        username: formData.get("username"),
-        password: formData.get("password"),
-        securityCode: formData.get("securityCode"),
-        challengeId: formData.get("challengeId")
-      })
+if (loginForm) {
+  document.querySelectorAll("[data-login-role]").forEach((button) => {
+    button.addEventListener("click", () => {
+      selectLoginRole(button.dataset.loginRole, { focusInput: true, updateHistory: true });
     });
-    loginForm.reset();
-    window.location.assign(role === "coaching" ? "/coaching/dashboard" : dashboardPathForRole(user.role));
-  } catch (error) {
-    loginError.textContent = error.message;
-    document.querySelector("#security-code-answer").value = "";
-    await loadSecurityCode();
-  }
-});
+  });
 
-document.querySelector("#refresh-security-code").addEventListener("click", () => {
-  loginError.textContent = "";
-  document.querySelector("#security-code-answer").value = "";
+  window.addEventListener("popstate", () => {
+    selectLoginRole(getRequestedRoleFromLocation(), { updateHistory: false });
+  });
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (loginError) loginError.textContent = "";
+    const formData = new FormData(loginForm);
+    const role = formData.get("role");
+    if (!["owner", "teacher", "student", "driver", "coaching"].includes(role)) {
+      if (loginError) loginError.textContent = "Please select your role.";
+      return;
+    }
+
+    try {
+      const { user } = await request("/api/login", {
+        method: "POST",
+        body: JSON.stringify({
+          role,
+          username: formData.get("username"),
+          password: formData.get("password"),
+          securityCode: formData.get("securityCode"),
+          challengeId: formData.get("challengeId")
+        })
+      });
+      loginForm.reset();
+      window.location.assign(role === "coaching" ? "/coaching/dashboard" : dashboardPathForRole(user.role));
+    } catch (error) {
+      if (loginError) loginError.textContent = error.message;
+      const answerInput = document.querySelector("#security-code-answer");
+      if (answerInput) answerInput.value = "";
+      await loadSecurityCode();
+    }
+  });
+}
+
+document.querySelector("#refresh-security-code")?.addEventListener("click", () => {
+  if (loginError) loginError.textContent = "";
+  const answerInput = document.querySelector("#security-code-answer");
+  if (answerInput) answerInput.value = "";
   loadSecurityCode();
 });
 
@@ -2463,10 +2467,10 @@ document.querySelector("#daily-expense-form").elements.expenseDate.value = local
 
 const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
 const requestedRole = getRequestedRoleFromLocation();
-if (currentPath !== "/owner/dashboard") {
+if (loginForm && currentPath !== "/owner/dashboard") {
   selectLoginRole(requestedRole);
+  loadSecurityCode();
 }
-loadSecurityCode();
 
 request("/api/me")
   .then(({ user }) => {
@@ -2483,7 +2487,7 @@ request("/api/me")
       window.location.replace(dashboardPathForRole(user.role));
       return;
     }
-    contactView.classList.remove("hidden");
+    if (contactView) contactView.classList.remove("hidden");
     appView.classList.add("hidden");
   })
   .catch((error) => {
@@ -2491,9 +2495,9 @@ request("/api/me")
       window.location.replace("/owner");
       return;
     }
-    if (error.status !== 401) {
+    if (error.status !== 401 && loginError) {
       loginError.textContent = error.message;
     }
-    contactView.classList.remove("hidden");
+    if (contactView) contactView.classList.remove("hidden");
     appView.classList.add("hidden");
   });

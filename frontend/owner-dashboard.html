@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10211a">
+    <title>Owner Dashboard | Glorious High-Tech School</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div id="app-view" class="app-shell hidden">
+      <aside id="main-sidebar" class="sidebar">
+        <a class="brand" href="/" aria-label="Glorious High-Tech School">
+          <img src="/assets/ghsc-logo-transparent.png" alt="">
+          <span><strong>Glorious</strong><small>High-Tech School</small></span>
+        </a>
+        <nav id="main-navigation" class="navigation" aria-label="Main navigation">
+          <button class="nav-link active" type="button" data-page="dashboard">Dashboard</button>
+          <button class="nav-link" type="button" data-page="teachers">Teachers</button>
+          <div id="finance-nav" class="nav-group">
+            <button class="nav-link" type="button" data-page="fee-collection" aria-controls="finance-subnav" aria-expanded="false">Fee Collection</button>
+            <div id="finance-subnav" class="sub-navigation hidden" aria-label="Fee and expense sections">
+              <button class="sub-nav-link active" type="button" data-finance-tab="fee-collection">💰 Fee Records</button>
+              <button class="sub-nav-link" type="button" data-finance-tab="daily-expenses">⏳ Daily Expenses</button>
+            </div>
+          </div>
+          <div id="teacher-attendance-nav" class="nav-group">
+            <button class="nav-link" type="button" data-page="teacher-attendance" aria-controls="teacher-attendance-subnav" aria-expanded="false">Teacher Attendance</button>
+            <div id="teacher-attendance-subnav" class="sub-navigation hidden" aria-label="Teacher attendance sections">
+              <button class="sub-nav-link active" type="button" data-attendance-tab="login" aria-current="page">Teacher Login</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="my-attendance">My Attendance</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="my-leave-balance">My Leave Balance</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="leave-request">Leave Request</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="referral">Referral</button>
+              <button class="sub-nav-link" type="button" data-attendance-tab="resignation">Resign App</button>
+            </div>
+          </div>
+          <button class="nav-link" type="button" data-page="report">Teacher Attendance Report</button>
+          <div id="mentor-nav" class="nav-group">
+            <button class="nav-link" type="button" data-page="teacher-mentors" aria-controls="mentor-subnav" aria-expanded="false">Mentor</button>
+            <div id="mentor-subnav" class="sub-navigation hidden" aria-label="Mentor sections">
+              <button class="sub-nav-link" type="button" data-mentor-tab="teacher-mentors">Teacher Mentors</button>
+            </div>
+          </div>
+          <button class="nav-link" type="button" data-page="drivers">Drivers</button>
+          <button class="nav-link" type="button" data-page="referrals">Referrals</button>
+          <button class="nav-link" type="button" data-page="resignations">Resignations</button>
+          <button class="nav-link" type="button" data-page="notices">Notices</button>
+        </nav>
+      </aside>
+      <button id="navigation-backdrop" class="navigation-backdrop hidden" type="button" aria-label="Close navigation menu"></button>
+
+      <main class="main-content">
+        <header class="app-topbar">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="main-navigation" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
+          <span id="mobile-admin-name">School Administrator</span>
+          <div class="profile-menu-container">
+            <button id="profile-menu-toggle" class="profile-picture-button" type="button" aria-label="Open profile menu" aria-controls="admin-profile-menu" aria-expanded="false">
+              <img id="profile-picture" class="profile-picture hidden" alt="">
+              <span id="profile-picture-placeholder" class="profile-picture-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+              </span>
+            </button>
+            <div id="admin-profile-menu" class="profile-menu hidden" role="menu" aria-label="Administrator profile">
+              <button id="profile-menu-profile" class="profile-menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+                <span>My Profile</span>
+              </button>
+              <button id="logout-button" class="profile-menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 17l5-5-5-5"></path>
+                  <path d="M15 12H3"></path>
+                  <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"></path>
+                </svg>
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        </header>
+        <section id="dashboard-page" class="page-section">
+          <div class="page-heading">
+            <div class="school-dashboard-title">
+              <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
+              <div><h1>Glorious High-Tech School</h1><p>Dashboard</p></div>
+            </div>
+          </div>
+          <div class="stats-grid">
+            <article class="stat-card"><strong id="teacher-count">0</strong><span>Teachers</span></article>
+            <article class="stat-card"><strong id="present-count">0/0</strong><span>Teachers aaj present</span></article>
+            <article class="stat-card"><strong id="absent-count">0</strong><span>Teachers aaj absent</span></article>
+          </div>
+          <section class="content-card latest-notices">
+            <h2>Latest notices</h2>
+            <div id="dashboard-notices" class="notice-list"></div>
+          </section>
+        </section>
+
+        <section id="teachers-page" class="page-section hidden">
+          <div class="page-heading page-heading-row">
+            <h1>Teachers</h1>
+            <button id="add-teacher-button" class="button button-primary" type="button">Add teacher</button>
+          </div>
+          <div id="teacher-table" class="table-card"></div>
+        </section>
+
+        <section id="fee-collection-page" class="page-section hidden finance-page">
+          <div class="page-heading finance-page-heading">
+            <h1>💰 Fee Collection</h1>
+            <p>Student payment record save karein aur WhatsApp par receipt message share karein.</p>
+          </div>
+          <div class="stats-grid finance-stats-grid">
+            <article class="stat-card"><strong id="fee-total-collected">₹0</strong><span>Total fee collected</span></article>
+            <article class="stat-card"><strong id="fee-month-collected">₹0</strong><span>Is month collected</span></article>
+            <article class="stat-card"><strong id="fee-today-collected">₹0</strong><span>Aaj collected</span></article>
+          </div>
+          <section class="content-card finance-form-card">
+            <h2>💰 Record a fee payment</h2>
+            <form id="fee-payment-form" class="finance-form-grid">
+              <label class="finance-field-wide">Student name
+                <span class="fee-student-picker">
+                  <input id="fee-student-search" type="search" autocomplete="off" placeholder="Student name ya ID type karein" required>
+                  <input id="fee-student-id" name="studentUserId" type="hidden">
+                  <span id="fee-student-suggestions" class="fee-student-suggestions hidden" role="listbox"></span>
+                </span>
+              </label>
+              <label>Amount (₹)
+                <input name="amount" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" required>
+              </label>
+              <fieldset class="fee-type-fieldset finance-field-wide">
+                <legend>Fee type (select all fees paid)</legend>
+                <div class="fee-type-options">
+                  <label><input type="checkbox" name="feeTypes" value="Tuition"> Tuition fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Transport"> Transport fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Examination"> Examination fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Admission"> Admission fee</label>
+                  <label><input type="checkbox" name="feeTypes" value="Other"> Other</label>
+                </div>
+              </fieldset>
+              <label>Fee months from (optional)
+                <input name="feeMonth" type="month">
+              </label>
+              <label>Fee months through (optional)
+                <input name="feeMonthEnd" type="month">
+              </label>
+              <label>Payment date
+                <input name="paidOn" type="date" required>
+              </label>
+              <label>Payment method
+                <select name="paymentMethod" required>
+                  <option value="Cash">Cash</option><option value="UPI">UPI</option>
+                  <option value="Bank transfer">Bank transfer</option><option value="Cheque">Cheque</option><option value="Other">Other</option>
+                </select>
+              </label>
+              <p id="fee-payment-error" class="form-error finance-field-wide" role="alert"></p>
+              <div class="finance-field-wide finance-form-actions">
+                <button id="fee-payment-submit" class="button button-primary" type="submit">Record fee &amp; open WhatsApp</button>
+                <span id="fee-payment-result" class="success-message" role="status"></span>
+              </div>
+            </form>
+            <p class="finance-help">WhatsApp par receipt message khulega; bhejne ke liye WhatsApp mein Send dabayein. Student ka registered mobile use hoga.</p>
+          </section>
+          <section class="portal-history finance-history">
+            <h2>💰 Recent fee payments</h2>
+            <div id="fee-payment-table" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="daily-expenses-page" class="page-section hidden finance-page">
+          <div class="page-heading finance-page-heading">
+            <h1>⏳ Daily Expenses</h1>
+            <p>School ke roz ke kharche date-wise record karein.</p>
+          </div>
+          <div class="stats-grid finance-stats-grid">
+            <article class="stat-card"><strong id="expense-today-total">₹0</strong><span>Aaj ka expense</span></article>
+            <article class="stat-card"><strong id="expense-month-total">₹0</strong><span>Is month ka expense</span></article>
+          </div>
+          <section class="content-card finance-form-card">
+            <h2>⏳ Add daily expense</h2>
+            <form id="daily-expense-form" class="finance-form-grid">
+              <label>Expense date from
+                <input name="expenseDate" type="date" required>
+              </label>
+              <label>Expense date through (optional)
+                <input name="expenseDateEnd" type="date" aria-describedby="expense-date-help">
+              </label>
+              <p id="expense-date-help" class="finance-help finance-field-wide">Single-day expense ke liye Through date khaali chhodein. Range ke liye amount poore period ka total hoga; purani dates bhi select kar sakte hain.</p>
+              <label>Recorded by
+                <input id="expense-recorded-by" type="text" readonly>
+              </label>
+              <label>Category
+                <select name="category" required>
+                  <option value="Supplies">Supplies</option><option value="Salary">Salary</option>
+                  <option value="Transport">Transport</option><option value="Utilities">Utilities</option>
+                  <option value="Maintenance">Maintenance</option><option value="Other">Other</option>
+                </select>
+              </label>
+              <label class="finance-field-wide">Expense details
+                <input name="description" maxlength="160" placeholder="e.g. Classroom stationery" required>
+              </label>
+              <label>Amount (₹)
+                <input name="amount" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" required>
+              </label>
+              <label>Payment method
+                <select name="paymentMethod" required>
+                  <option value="Cash">Cash</option><option value="UPI">UPI</option>
+                  <option value="Bank transfer">Bank transfer</option><option value="Cheque">Cheque</option><option value="Other">Other</option>
+                </select>
+              </label>
+              <p id="daily-expense-error" class="form-error finance-field-wide" role="alert"></p>
+              <div class="finance-field-wide finance-form-actions">
+                <button class="button button-primary" type="submit">Save expense</button>
+                <span id="daily-expense-result" class="success-message" role="status"></span>
+              </div>
+            </form>
+          </section>
+          <section class="portal-history finance-history">
+            <h2>⏳ Expense history</h2>
+            <form id="expense-history-filter" class="report-filter content-card expense-history-filter">
+              <label for="expense-from-date">From</label>
+              <input id="expense-from-date" name="from" type="date">
+              <label for="expense-to-date">Through</label>
+              <input id="expense-to-date" name="to" type="date">
+              <button class="button button-primary" type="submit">Show dates</button>
+              <button id="expense-date-range-clear" class="button button-secondary" type="button">Show all</button>
+            </form>
+            <div id="daily-expense-table" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="teacher-attendance-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Attendance</h1>
+            <p>Teacher login aur personal attendance.</p>
+          </div>
+          <section id="teacher-login-tab" class="attendance-tab-panel">
+            <section class="content-card login-form-card">
+              <form id="teacher-login-form" class="form-stack">
+                <label for="attendance-teacher-id">School ID</label>
+                <input id="attendance-teacher-id" name="teacherId" autocomplete="username" required>
+                <label for="attendance-teacher-password">Password (10-digit mobile number)</label>
+                <input id="attendance-teacher-password" name="password" type="password" autocomplete="current-password" required>
+                <p id="teacher-login-error" class="form-error" role="alert"></p>
+                <button class="button button-primary" type="submit">Login</button>
+              </form>
+              <div id="teacher-login-success" class="success-message hidden" role="status"></div>
+            </section>
+            <section class="active-attendance">
+              <h2>Teachers currently logged in</h2>
+              <div id="active-attendance-table" class="table-card"></div>
+            </section>
+          </section>
+          <section id="my-attendance-tab" class="attendance-tab-panel hidden">
+            <section class="content-card my-attendance-card">
+              <h2 id="my-attendance-title">My Attendance</h2>
+              <p id="my-attendance-description" class="muted">Teacher Login se sign in karne ke baad apna record dekhein.</p>
+              <form id="my-attendance-filter" class="report-filter">
+                <label for="my-attendance-month">Month</label>
+                <input id="my-attendance-month" type="month" required>
+                <button class="button button-primary" type="submit">Show attendance</button>
+              </form>
+            </section>
+            <div id="my-attendance-table" class="table-card">
+              <div class="table-empty">Teacher Login se sign in karke yahan attendance dekhein.</div>
+            </div>
+          </section>
+        </section>
+
+        <section id="my-leave-balance-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>My Leave Balance</h1>
+            <p id="leave-balance-context">Teacher Login se sign in karne ke baad apna leave record dekhein.</p>
+          </div>
+          <div class="stats-grid leave-balance-grid">
+            <article class="stat-card"><strong>Not set</strong><span>Earned Leave</span></article>
+            <article class="stat-card"><strong>Not set</strong><span>Casual Leave</span></article>
+            <article class="stat-card"><strong>Not set</strong><span>Sick Leave</span></article>
+            <article class="stat-card"><strong>Not set</strong><span>Unpaid Leave</span></article>
+          </div>
+          <p class="portal-note">School ne abhi leave entitlements configure nahi kiye hain. Neeche aapke requests aur status dikhte hain.</p>
+          <div class="stats-grid leave-request-stats">
+            <article class="stat-card"><strong id="leave-approved-count">0</strong><span>Approved requests</span></article>
+            <article class="stat-card"><strong id="leave-pending-count">0</strong><span>Pending requests</span></article>
+            <article class="stat-card"><strong id="leave-rejected-count">0</strong><span>Rejected requests</span></article>
+          </div>
+          <section class="portal-history">
+            <h2>My leave requests</h2>
+            <div id="leave-balance-history" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="leave-request-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Leave Request</h1>
+            <p id="leave-request-context">Teacher Login se sign in karke leave request bhejein.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <form id="leave-request-form" class="form-stack">
+              <label for="leave-request-teacher-id">Teacher ID</label>
+              <input id="leave-request-teacher-id" name="teacherId" data-teacher-id readonly required>
+              <label for="leave-from-date">From date</label>
+              <input id="leave-from-date" name="fromDate" type="date" required>
+              <label for="leave-to-date">To date</label>
+              <input id="leave-to-date" name="toDate" type="date" required>
+              <label for="leave-reason">Reason</label>
+              <textarea id="leave-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+              <p id="leave-request-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Submit leave request</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>My leave requests</h2>
+            <div id="leave-request-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="referral-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Referral</h1>
+            <p id="referral-context">Teacher Login se sign in karke referral bhejein.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <form id="referral-form" class="form-stack">
+              <label for="referral-teacher-id">Teacher ID</label>
+              <input id="referral-teacher-id" name="teacherId" data-teacher-id readonly required>
+              <label for="referral-name">Referred person's name</label>
+              <input id="referral-name" name="name" maxlength="100" required>
+              <label for="referral-mobile">Mobile number</label>
+              <input id="referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+              <label for="referral-position">Class</label>
+              <input id="referral-position" name="position" maxlength="100" required>
+              <label for="referral-notes">Details</label>
+              <textarea id="referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
+              <p id="referral-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Submit referral</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>My referrals</h2>
+            <div id="referral-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="resignation-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Resign App</h1>
+            <p id="resignation-context">Minimum 30 days ka notice period required hai.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <form id="resignation-form" class="form-stack">
+              <label for="resignation-teacher-id">Teacher ID</label>
+              <input id="resignation-teacher-id" name="teacherId" data-teacher-id readonly required>
+              <label for="resignation-notice-date">Notice date</label>
+              <input id="resignation-notice-date" name="noticeDate" type="date" readonly required>
+              <label for="resignation-last-date">Last working date (minimum 30 days notice)</label>
+              <input id="resignation-last-date" name="lastWorkingDate" type="date" required>
+              <label for="resignation-reason">Reason</label>
+              <textarea id="resignation-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+              <p id="resignation-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Submit resignation</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <h2>My resignation requests</h2>
+            <div id="resignation-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="report-page" class="page-section hidden">
+          <div class="page-heading"><h1>Teacher Attendance Report</h1></div>
+          <form id="report-filter" class="report-filter content-card">
+            <label for="report-month">Month</label>
+            <input id="report-month" type="month" required>
+            <label for="report-teacher">Teacher</label>
+            <select id="report-teacher">
+              <option value="all">Sab teachers</option>
+            </select>
+            <button class="button button-primary" type="submit">Show report</button>
+          </form>
+          <div class="stats-grid report-stats">
+            <article class="stat-card"><strong id="report-present">0</strong><span>Total Present</span></article>
+            <article class="stat-card"><strong id="report-absent">0</strong><span>Total Absent</span></article>
+            <article class="stat-card"><strong id="report-average">0%</strong><span>Average attendance</span></article>
+          </div>
+          <section class="content-card report-section">
+            <h2 id="teacher-summary-title">Teacher wise summary</h2>
+            <div id="teacher-summary-table" class="table-card-inner"></div>
+          </section>
+          <section class="content-card report-section">
+            <h2>Daily report</h2>
+            <div id="daily-report-table" class="table-card-inner"></div>
+          </section>
+        </section>
+
+        <section id="teacher-mentors-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Mentors</h1>
+            <p>Teacher ID aur class select karte hi mentor assign hoga, students dikhenge aur student form khulega.</p>
+          </div>
+          <section class="content-card portal-form-card">
+            <div class="form-stack">
+              <label for="mentor-teacher-id">Teacher ID</label>
+              <select id="mentor-teacher-id" name="teacherId" required>
+                <option value="">Select teacher</option>
+              </select>
+              <label for="mentor-class-number">Class</label>
+              <select id="mentor-class-number" name="classNumber" required>
+                <option value="">Select class</option>
+                <option value="1">Class 1</option><option value="2">Class 2</option>
+                <option value="3">Class 3</option><option value="4">Class 4</option>
+                <option value="5">Class 5</option><option value="6">Class 6</option>
+                <option value="7">Class 7</option><option value="8">Class 8</option>
+                <option value="9">Class 9</option><option value="10">Class 10</option>
+              </select>
+              <p id="mentor-assignment-error" class="form-error" role="alert"></p>
+            </div>
+          </section>
+          <section id="assigned-class-students" class="content-card portal-section hidden">
+            <div class="page-heading">
+              <h2 id="assigned-class-title">Class students</h2>
+              <p id="assigned-class-mentor" class="muted"></p>
+            </div>
+            <div id="assigned-student-list" class="table-card"></div>
+            <form id="assigned-student-form" class="form-stack assigned-student-form">
+              <h3>Add student</h3>
+              <label for="assigned-student-name">Student name</label>
+              <input id="assigned-student-name" name="firstName" maxlength="100" required>
+              <label for="assigned-student-id">Student ID (automatic)</label>
+              <input id="assigned-student-id" name="studentId" readonly>
+              <label for="assigned-student-roll">Roll number (automatic)</label>
+              <input id="assigned-student-roll" name="rollNumber" readonly>
+              <label for="assigned-student-mobile">Student mobile number (password)</label>
+              <input id="assigned-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+              <p id="assigned-student-error" class="form-error" role="alert"></p>
+              <button class="button button-primary" type="submit">Add student</button>
+            </form>
+          </section>
+          <section class="portal-history">
+            <div class="page-heading-row">
+              <h2>Class mentor assignments</h2>
+              <a class="button button-secondary portal-link-button" href="/mentor" target="_blank" rel="noopener">Open mentor portal</a>
+            </div>
+            <div id="teacher-mentor-list" class="table-card"></div>
+          </section>
+        </section>
+
+        <section id="drivers-page" class="page-section hidden">
+          <div class="page-heading page-heading-row">
+            <h1>Drivers</h1>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="refresh-driver-locations" class="button button-secondary" type="button">Refresh locations</button>
+              <button id="add-driver-button" class="button button-primary" type="button">Add driver</button>
+            </div>
+          </div>
+          <div id="driver-list" class="table-card"></div>
+        </section>
+
+        <section id="referrals-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Referrals</h1>
+            <p>Sabhi teachers ke referrals dekhein aur reward amount set karein.</p>
+          </div>
+          <div class="stats-grid portal-summary">
+            <article class="stat-card"><strong id="admin-referral-total">0</strong><span>Total referrals</span></article>
+            <article class="stat-card"><strong id="admin-referral-pending">0</strong><span>Pending review</span></article>
+            <article class="stat-card"><strong id="admin-referral-reward-total">₹0</strong><span>Total reward amount</span></article>
+          </div>
+          <div id="admin-referral-list" class="table-card"></div>
+        </section>
+
+        <section id="resignations-page" class="page-section hidden">
+          <div class="page-heading">
+            <h1>Teacher Resignations</h1>
+            <p>Sabhi teachers ki resignation requests dekhein aur status update karein.</p>
+          </div>
+          <div class="stats-grid portal-summary">
+            <article class="stat-card"><strong id="admin-resignation-total">0</strong><span>Total requests</span></article>
+            <article class="stat-card"><strong id="admin-resignation-pending">0</strong><span>Pending review</span></article>
+            <article class="stat-card"><strong id="admin-resignation-approved">0</strong><span>Approved</span></article>
+          </div>
+          <div id="admin-resignation-list" class="table-card"></div>
+        </section>
+
+        <section id="notices-page" class="page-section hidden">
+          <div class="page-heading page-heading-row">
+            <h1>Notices</h1>
+            <button id="add-notice-button" class="button button-primary" type="button">New notice</button>
+          </div>
+          <div id="notice-list" class="notice-list"></div>
+        </section>
+      </main>
+    </div>
+
+    <div id="teacher-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-modal-title">
+        <h2 id="teacher-modal-title">Naya teacher</h2>
+        <form id="teacher-form" class="form-stack">
+          <label for="teacher-name">Naam</label>
+          <input id="teacher-name" name="fullName" maxlength="100" required>
+          <label for="teacher-id">School ID (jaise T003)</label>
+          <input id="teacher-id" name="username" maxlength="30" required>
+          <label for="teacher-subject">Subject</label>
+          <input id="teacher-subject" name="subject" maxlength="100" required>
+          <label for="teacher-class">Class teacher of</label>
+          <select id="teacher-class" name="classTeacher" required>
+            <option value="">Select class</option>
+            <option>6-A</option><option>7-A</option><option>8-A</option>
+            <option>9-A</option><option>10-A</option><option>11-A</option><option>12-A</option>
+          </select>
+          <label for="teacher-phone">Phone</label>
+          <input id="teacher-phone" name="phone" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="teacher-salary">Salary (₹)</label>
+          <input id="teacher-salary" name="salary" type="number" min="0" step="1" required>
+          <p id="teacher-form-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-teacher-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="driver-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="driver-modal-title">
+        <h2 id="driver-modal-title">Naya driver</h2>
+        <form id="driver-form" class="form-stack">
+          <label for="driver-name">Driver name</label>
+          <input id="driver-name" name="fullName" maxlength="100" required>
+          <label for="driver-id">Driver ID</label>
+          <input id="driver-id" name="driverId" maxlength="30" placeholder="D001" required>
+          <label for="driver-mobile">Mobile number</label>
+          <input id="driver-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <p id="driver-form-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-driver-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="driver-map-modal" class="modal-backdrop hidden">
+      <section class="modal-card" style="width:min(640px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-map-modal-title">
+        <h2 id="driver-map-modal-title">Driver Live Location</h2>
+        <p id="driver-map-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <iframe id="driver-map-frame" style="width:100%;height:300px;border:1px solid var(--line);border-radius:6px;background:#102019;" title="Driver location map"></iframe>
+        <div class="modal-actions" style="margin-top:12px;justify-content:space-between;align-items:center;">
+          <a id="driver-google-maps-link" class="button button-primary portal-link-button" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
+          <div style="display:flex;gap:8px;">
+            <button id="driver-map-refresh" class="button button-secondary" type="button">Refresh</button>
+            <button id="close-driver-map-button" class="button button-secondary" type="button">Close</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="driver-route-modal" class="modal-backdrop hidden">
+      <section class="modal-card" style="width:min(480px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-route-modal-title">
+        <h2 id="driver-route-modal-title">Set Driver Route</h2>
+        <p id="driver-route-driver-label" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <form id="driver-route-form" class="form-stack">
+          <label for="driver-route-name">Route name</label>
+          <input id="driver-route-name" name="routeName" maxlength="100" placeholder="For example, Route 1 - Main Road to School" required>
+          <label for="driver-route-tolerance">Allowed off-route distance (meters)</label>
+          <input id="driver-route-tolerance" name="toleranceMeters" type="number" min="20" max="5000" step="1" value="150" required>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <label for="driver-route-waypoints" style="margin:0;">Route stops (one "latitude, longitude" per line)</label>
+            <button id="append-current-gps-waypoint" class="security-code-refresh" type="button">Add current GPS</button>
+          </div>
+          <textarea id="driver-route-waypoints" name="waypoints" rows="5" placeholder="28.6139, 77.2090&#10;28.6160, 77.2120&#10;28.6200, 77.2150" required></textarea>
+          <p id="driver-route-error" class="form-error" role="alert"></p>
+          <div class="modal-actions" style="justify-content:space-between;">
+            <div style="display:flex;gap:8px;">
+              <button class="button button-primary" type="submit">Save route</button>
+              <button id="cancel-driver-route-button" class="button button-secondary" type="button">Cancel</button>
+            </div>
+            <button id="clear-driver-route-button" class="button button-secondary" type="button" style="color:var(--red);">Clear route</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="driver-warnings-modal" class="modal-backdrop hidden">
+      <section class="modal-card" style="width:min(680px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-warnings-modal-title">
+        <h2 id="driver-warnings-modal-title">Off-Route Warnings</h2>
+        <p id="driver-warnings-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <div id="driver-warnings-table" class="table-card" style="max-height:320px;overflow-y:auto;"></div>
+        <div class="modal-actions" style="margin-top:12px;justify-content:space-between;">
+          <button id="acknowledge-driver-warnings-button" class="button button-primary" type="button">Acknowledge all</button>
+          <button id="close-driver-warnings-button" class="button button-secondary" type="button">Close</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="referral-reward-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="referral-reward-modal-title">
+        <h2 id="referral-reward-modal-title">Referral reward</h2>
+        <p id="referral-reward-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <form id="referral-reward-form" class="form-stack">
+          <label for="referral-reward-status">Status</label>
+          <select id="referral-reward-status" name="rewardStatus" required>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="paid">Paid</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <label for="referral-reward-amount">Reward amount (₹)</label>
+          <input id="referral-reward-amount" name="rewardAmount" type="number" min="0" step="1" value="0" required>
+          <label for="referral-reward-notes">Admin notes</label>
+          <textarea id="referral-reward-notes" name="rewardNotes" rows="3" maxlength="500"></textarea>
+          <p id="referral-reward-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-referral-reward-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="resignation-review-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resignation-review-modal-title">
+        <h2 id="resignation-review-modal-title">Resignation review</h2>
+        <p id="resignation-review-summary" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
+        <form id="resignation-review-form" class="form-stack">
+          <label for="resignation-review-status">Status</label>
+          <select id="resignation-review-status" name="status" required>
+            <option value="pending_md">Pending Managing Director</option>
+            <option value="pending_principal">Pending Principal (MD Approved)</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <p id="resignation-review-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-resignation-review-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="notice-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="notice-modal-title">
+        <h2 id="notice-modal-title">Notice</h2>
+        <form id="notice-form" class="form-stack">
+          <label for="notice-title">Title</label>
+          <input id="notice-title" name="title" maxlength="100" required>
+          <label for="notice-message">Message</label>
+          <textarea id="notice-message" name="message" rows="4" maxlength="1000" required></textarea>
+          <p id="notice-form-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save</button>
+            <button id="cancel-notice-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="profile-modal" class="modal-backdrop hidden">
+      <section class="modal-card profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+        <h2 id="profile-modal-title">My Profile</h2>
+        <div class="profile-row">
+          <button id="profile-picture-button" class="profile-picture-button profile-modal-picture-button" type="button" aria-label="Upload profile picture" title="Tap icon to add photo">
+            <img id="profile-modal-picture" class="profile-picture hidden" alt="">
+            <span id="profile-modal-picture-placeholder" class="profile-picture-placeholder" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3.5"></circle>
+                <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+              </svg>
+            </span>
+          </button>
+          <div class="profile-details">
+            <span id="admin-name">School Administrator</span>
+            <span class="profile-photo-help">Tap icon to add photo</span>
+          </div>
+          <input id="profile-picture-input" class="hidden" type="file" accept="image/png,image/jpeg,image/webp">
+        </div>
+        <form id="admin-mobile-form" class="form-stack profile-mobile-form">
+          <label for="admin-mobile">Owner mobile number</label>
+          <input id="admin-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="admin-mobile-password">Current 10-digit mobile password</label>
+          <input id="admin-mobile-password" name="password" type="password" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="current-password" required>
+          <p id="admin-mobile-error" class="form-error" role="alert"></p>
+          <button class="button button-primary" type="submit">Save mobile number</button>
+        </form>
+        <div class="modal-actions">
+          <button id="close-profile-modal-button" class="button button-secondary" type="button">Close</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script src="/ui.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

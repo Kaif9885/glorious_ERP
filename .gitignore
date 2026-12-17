@@ -3,3 +3,10 @@ database/*.sqlite
 database/*.sqlite-shm
 database/*.sqlite-wal
 .env
+.env*.local
+mobile/.expo/
+mobile/dist/
+mobile/.expo-verify-dist/
+mobile/*.apk
+mobile/*.aab
+mobile/.env
