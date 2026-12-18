@@ -2258,6 +2258,103 @@ app.patch("/api/mentor/students/:studentId/mobile", requireMentor, async (req, r
   res.json({ message: "Student mobile number saved." });
 });
 
+app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
+  const studentUserId = Number(req.params.studentId);
+  if (!Number.isSafeInteger(studentUserId) || studentUserId < 1) {
+    return res.status(400).json({ error: "Choose a valid student." });
+  }
+  const { firstName, studentId, rollNumber, mobile } = req.body || {};
+  const normalizedName = typeof firstName === "string" ? firstName.trim() : "";
+  const normalizedStudentId = typeof studentId === "string" ? studentId.trim() : "";
+  const normalizedRollNumber = typeof rollNumber === "string" ? rollNumber.trim() : "";
+  const normalizedMobile = typeof mobile === "string" ? mobile.trim() : "";
+
+  if (!normalizedName || normalizedName.length > 100) {
+    return res.status(400).json({ error: "Enter the student's first name (100 characters or fewer)." });
+  }
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedStudentId)) {
+    return res.status(400).json({ error: "Student ID can use letters, numbers, - or _." });
+  }
+  if (!/^[A-Za-z0-9_-]{1,20}$/.test(normalizedRollNumber)) {
+    return res.status(400).json({ error: "Roll number can use letters, numbers, - or _." });
+  }
+  if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
+    return res.status(400).json({ error: "Enter the student's valid 10-digit mobile number." });
+  }
+
+  const existing = await db.prepare(
+    `SELECT students.user_id, students.class_number AS "classNumber"
+     FROM students
+     JOIN users ON users.id = students.user_id
+     JOIN teacher_mentors
+       ON teacher_mentors.class_number = students.class_number
+       AND teacher_mentors.school_code = students.school_code
+     WHERE students.user_id = ? AND students.school_code = ?
+       AND users.role = 'student' AND users.is_active = 1
+       AND teacher_mentors.teacher_user_id = ?`
+  ).get(studentUserId, schoolCode, req.session.user.id);
+  if (!existing) {
+    return res.status(404).json({ error: "Student was not found in your assigned classes." });
+  }
+
+  const duplicateStudentId = await db.prepare(
+    "SELECT user_id FROM students WHERE student_id = ? AND school_code = ? AND user_id != ?"
+  ).get(normalizedStudentId, schoolCode, studentUserId);
+  const duplicateUserId = await db.prepare(
+    "SELECT id FROM users WHERE username = ? AND school_code = ? AND id != ?"
+  ).get(normalizedStudentId, schoolCode, studentUserId);
+  if (duplicateStudentId || duplicateUserId) {
+    return res.status(409).json({ error: "This Student ID is already in use." });
+  }
+
+  const duplicateRoll = await db.prepare(
+    `SELECT user_id FROM students
+     WHERE roll_number = ? AND class_number = ? AND school_code = ? AND user_id != ?`
+  ).get(normalizedRollNumber, existing.classNumber, schoolCode, studentUserId);
+  if (duplicateRoll) {
+    return res.status(409).json({ error: "This roll number is already in use in this class." });
+  }
+
+  const duplicateMobile = await db.prepare(
+    `SELECT id FROM users
+     WHERE phone = ? AND role = 'student' AND school_code = ? AND is_active = 1 AND id != ?`
+  ).get(normalizedMobile, schoolCode, studentUserId);
+  if (duplicateMobile) {
+    return res.status(409).json({ error: "This mobile number is already used by another student account." });
+  }
+
+  const updateStudent = db.transaction(async () => {
+    await db.prepare(
+      `UPDATE users
+       SET username = ?, full_name = ?, phone = ?, password_hash = ?
+       WHERE id = ? AND school_code = ?`
+    ).run(
+      normalizedStudentId,
+      normalizedName,
+      normalizedMobile,
+      bcrypt.hashSync(normalizedMobile, 10),
+      studentUserId,
+      schoolCode
+    );
+    await db.prepare(
+      `UPDATE students
+       SET student_id = ?, roll_number = ?
+       WHERE user_id = ? AND school_code = ?`
+    ).run(normalizedStudentId, normalizedRollNumber, studentUserId, schoolCode);
+  });
+
+  try {
+    await updateStudent();
+  } catch (error) {
+    if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
+      return res.status(409).json({ error: "Student ID or roll number is already in use." });
+    }
+    throw error;
+  }
+
+  res.json({ message: "Student details updated." });
+});
+
 app.post("/api/mentor/attendance", requireMentor, async (req, res) => {
   const { classNumber, records } = req.body || {};
   const normalizedClassNumber = Number(classNumber);
@@ -2319,6 +2416,115 @@ app.post("/api/mentor/attendance", requireMentor, async (req, res) => {
   await saveAttendance();
 
   res.json({ message: `Class ${normalizedClassNumber} attendance saved for ${today}.`, today });
+});
+
+app.get("/api/mentor/classes/:classNumber/attendance-history", requireMentor, async (req, res) => {
+  const classNumber = Number(req.params.classNumber);
+  if (!Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10) {
+    return res.status(400).json({ error: "Choose a class from Class 1 to Class 10." });
+  }
+
+  const assignment = await db.prepare(
+    `SELECT id FROM teacher_mentors
+     WHERE teacher_user_id = ? AND class_number = ? AND school_code = ?`
+  ).get(req.session.user.id, classNumber, schoolCode);
+  if (!assignment) {
+    return res.status(403).json({ error: "You can only view attendance history for your assigned class." });
+  }
+
+  const month = req.query.month === undefined
+    ? getSchoolDate().slice(0, 7)
+    : String(req.query.month);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    return res.status(400).json({ error: "Choose a valid attendance month." });
+  }
+
+  const studentUserIdParam = req.query.studentUserId === undefined
+    ? "all"
+    : String(req.query.studentUserId);
+  if (studentUserIdParam !== "all" && !/^\d+$/.test(studentUserIdParam)) {
+    return res.status(400).json({ error: "Choose a valid student." });
+  }
+  const filterStudentId = studentUserIdParam === "all" ? null : Number(studentUserIdParam);
+
+  const students = await db.prepare(
+    `SELECT users.id AS "userId", users.full_name AS "firstName",
+            students.student_id AS "studentId", students.roll_number AS "rollNumber"
+     FROM students
+     JOIN users ON users.id = students.user_id
+     WHERE students.class_number = ? AND students.school_code = ? AND users.is_active = 1
+     ORDER BY students.roll_number`
+  ).all(classNumber, schoolCode);
+
+  if (filterStudentId !== null && !students.some((s) => s.userId === filterStudentId)) {
+    return res.status(404).json({ error: "Student was not found in this class." });
+  }
+
+  const firstDate = `${month}-01`;
+  const lastDate = `${month}-31`;
+  const allMonthRecords = month > getSchoolDate().slice(0, 7)
+    ? []
+    : await db.prepare(
+        `SELECT student_attendance.attendance_date AS date,
+                student_attendance.status,
+                users.id AS "userId",
+                users.full_name AS "firstName",
+                students.student_id AS "studentId",
+                students.roll_number AS "rollNumber"
+         FROM student_attendance
+         JOIN students ON students.user_id = student_attendance.student_user_id
+         JOIN users ON users.id = students.user_id
+         WHERE students.class_number = ? AND students.school_code = ? AND users.is_active = 1
+           AND student_attendance.attendance_date BETWEEN ? AND ?
+         ORDER BY student_attendance.attendance_date DESC, students.roll_number`
+      ).all(classNumber, schoolCode, firstDate, lastDate);
+
+  const countsByStudent = new Map();
+  for (const r of allMonthRecords) {
+    const entry = countsByStudent.get(r.userId) || { present: 0, absent: 0 };
+    if (r.status === "Present") entry.present += 1;
+    else if (r.status === "Absent") entry.absent += 1;
+    countsByStudent.set(r.userId, entry);
+  }
+
+  const targetStudents = filterStudentId === null
+    ? students
+    : students.filter((s) => s.userId === filterStudentId);
+
+  const summary = targetStudents.map((s) => {
+    const c = countsByStudent.get(s.userId) || { present: 0, absent: 0 };
+    const marked = c.present + c.absent;
+    return {
+      userId: s.userId,
+      firstName: s.firstName,
+      studentId: s.studentId,
+      rollNumber: s.rollNumber,
+      present: c.present,
+      absent: c.absent,
+      marked,
+      percentage: marked ? Math.round((c.present / marked) * 100) : 0
+    };
+  });
+
+  const records = filterStudentId === null
+    ? allMonthRecords
+    : allMonthRecords.filter((r) => r.userId === filterStudentId);
+
+  const present = records.filter((r) => r.status === "Present").length;
+  const absent = records.filter((r) => r.status === "Absent").length;
+
+  res.json({
+    classNumber,
+    month,
+    students,
+    summary,
+    records,
+    totals: {
+      present,
+      absent,
+      marked: records.length
+    }
+  });
 });
 
 app.post("/api/student/login", async (req, res) => {

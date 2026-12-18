@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { apiRequest } from "../api/client";
 import {
   AppModal,
@@ -31,15 +32,17 @@ import {
 } from "../utils/format";
 
 const NAV_ITEMS = [
-  { key: "hdr-att", label: "Teacher Attendance", groupHeader: true },
+  { key: "hdr-att", label: "Teacher", groupHeader: true },
   { key: "checkin", label: "Teacher Check-in", icon: "location-outline", indent: true },
   { key: "my-attendance", label: "My Attendance", icon: "calendar-outline", indent: true },
-  { key: "leave-balance", label: "My Leave Balance", icon: "stats-chart-outline", indent: true },
-  { key: "leave-request", label: "Leave Request", icon: "document-text-outline", indent: true },
+  { key: "leave", label: "Leave", icon: "document-text-outline", indent: true },
   { key: "referral", label: "Referral", icon: "heart-outline", indent: true },
   { key: "resignation", label: "Resign App", icon: "create-outline", indent: true },
-  { key: "hdr-school", label: "Academics & School", groupHeader: true },
-  { key: "mentor", label: "Mentor & Student Attendance", icon: "people-outline" },
+  { key: "hdr-student", label: "Student", groupHeader: true },
+  { key: "mentor-student-list", label: "Student List", icon: "people-outline", indent: true },
+  { key: "mentor-add-attendance", label: "Add Attendance", icon: "checkmark-done-outline", indent: true },
+  { key: "mentor-student-attendance", label: "Student Attendance", icon: "calendar-outline", indent: true },
+  { key: "hdr-school", label: "School", groupHeader: true },
   { key: "notices", label: "Notices", icon: "megaphone-outline" },
   { key: "profile", label: "View Profile", icon: "person-circle-outline" }
 ];
@@ -80,6 +83,7 @@ export default function TeacherDashboard({ user, onLogout }) {
     requests: [],
     summary: { approved: 0, pending: 0, rejected: 0 }
   });
+  const [leaveModalVisible, setLeaveModalVisible] = useState(false);
   const [leaveForm, setLeaveForm] = useState({ fromDate: "", toDate: "", reason: "" });
 
   const [referralData, setReferralData] = useState({
@@ -102,17 +106,25 @@ export default function TeacherDashboard({ user, onLogout }) {
 
   const [classes, setClasses] = useState([]);
   const [selectedClass, setSelectedClass] = useState(null);
+  const [historyMonth, setHistoryMonth] = useState(currentMonthString());
+  const [historyStudentId, setHistoryStudentId] = useState("all");
+  const [mentorHistory, setMentorHistory] = useState({
+    students: [],
+    summary: [],
+    records: [],
+    totals: { present: 0, absent: 0, marked: 0 }
+  });
   const [students, setStudents] = useState([]);
   const [attendanceMap, setAttendanceMap] = useState({});
   const [addStudentVisible, setAddStudentVisible] = useState(false);
+  const [editingStudentUserId, setEditingStudentUserId] = useState(null);
+  const [studentSearch, setStudentSearch] = useState("");
   const [studentForm, setStudentForm] = useState({
     firstName: "",
     studentId: "",
     rollNumber: "",
     mobile: ""
   });
-  const [mobileModalStudent, setMobileModalStudent] = useState(null);
-  const [mobileInput, setMobileInput] = useState("");
 
   const [notices, setNotices] = useState([]);
 
@@ -201,13 +213,41 @@ export default function TeacherDashboard({ user, onLogout }) {
       setStudents(list);
       const nextMap = {};
       list.forEach((item) => {
-        nextMap[item.userId] = item.attendanceStatus === "Absent" ? "Absent" : "Present";
+        nextMap[item.userId] = item.attendanceStatus === "Present" ? "Present" : "Absent";
       });
       setAttendanceMap(nextMap);
     } catch (err) {
       showBanner(err.message, "error");
     }
   }, []);
+
+  const loadClassHistory = useCallback(
+    async (classNumber, targetMonth = historyMonth, targetStudentId = historyStudentId) => {
+      if (!classNumber) {
+        setMentorHistory({
+          students: [],
+          summary: [],
+          records: [],
+          totals: { present: 0, absent: 0, marked: 0 }
+        });
+        return;
+      }
+      try {
+        const res = await apiRequest(
+          `/api/mentor/classes/${classNumber}/attendance-history?month=${targetMonth}&studentUserId=${targetStudentId}`
+        );
+        setMentorHistory({
+          students: res.students || [],
+          summary: res.summary || [],
+          records: res.records || [],
+          totals: res.totals || { present: 0, absent: 0, marked: 0 }
+        });
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    },
+    [historyMonth, historyStudentId]
+  );
 
   useEffect(() => {
     loadCore();
@@ -216,18 +256,24 @@ export default function TeacherDashboard({ user, onLogout }) {
   useEffect(() => {
     if (selectedClass) {
       loadClassStudents(selectedClass);
+      loadClassHistory(selectedClass, historyMonth, historyStudentId);
     }
-  }, [selectedClass, loadClassStudents]);
+  }, [selectedClass, historyMonth, historyStudentId, loadClassStudents, loadClassHistory]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await loadCore();
-      if (selectedClass) await loadClassStudents(selectedClass);
+      if (selectedClass) {
+        await Promise.all([
+          loadClassStudents(selectedClass),
+          loadClassHistory(selectedClass, historyMonth, historyStudentId)
+        ]);
+      }
     } finally {
       setRefreshing(false);
     }
-  }, [loadCore, loadClassStudents, selectedClass]);
+  }, [loadCore, loadClassStudents, loadClassHistory, selectedClass, historyMonth, historyStudentId]);
 
   const handleCheckInOut = async (action) => {
     setBusy(true);
@@ -262,7 +308,8 @@ export default function TeacherDashboard({ user, onLogout }) {
           reason: leaveForm.reason.trim()
         })
       });
-      setLeaveForm({ fromDate: "", toDate: "", reason: "" });
+      setLeaveForm({ fromDate: today || "", toDate: today || "", reason: "" });
+      setLeaveModalVisible(false);
       showBanner(res.message || "Leave request submitted.", "success");
       await loadCore();
     } catch (err) {
@@ -395,12 +442,32 @@ export default function TeacherDashboard({ user, onLogout }) {
     ]);
   };
 
-  const handleAddStudent = async () => {
+  const openStudentModal = (student = null) => {
+    if (student) {
+      setEditingStudentUserId(student.userId);
+      setStudentForm({
+        firstName: student.firstName || "",
+        studentId: student.studentId || "",
+        rollNumber: student.rollNumber || "",
+        mobile: student.mobile || ""
+      });
+    } else {
+      setEditingStudentUserId(null);
+      setStudentForm({ firstName: "", studentId: "", rollNumber: "", mobile: "" });
+    }
+    setAddStudentVisible(true);
+  };
+
+  const handleSaveStudent = async () => {
     if (!selectedClass) return;
     setBusy(true);
     try {
-      const res = await apiRequest("/api/mentor/students", {
-        method: "POST",
+      const path = editingStudentUserId
+        ? `/api/mentor/students/${editingStudentUserId}`
+        : "/api/mentor/students";
+      const method = editingStudentUserId ? "PUT" : "POST";
+      const res = await apiRequest(path, {
+        method,
         body: JSON.stringify({
           firstName: studentForm.firstName.trim(),
           studentId: studentForm.studentId.trim(),
@@ -410,30 +477,10 @@ export default function TeacherDashboard({ user, onLogout }) {
         })
       });
       setAddStudentVisible(false);
+      setEditingStudentUserId(null);
       setStudentForm({ firstName: "", studentId: "", rollNumber: "", mobile: "" });
-      showBanner(res.message || "Student added.", "success");
+      showBanner(res.message || "Student saved.", "success");
       await Promise.all([loadCore(), loadClassStudents(selectedClass)]);
-    } catch (err) {
-      showBanner(err.message, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleUpdateStudentMobile = async () => {
-    if (!mobileModalStudent) return;
-    setBusy(true);
-    try {
-      const res = await apiRequest(
-        `/api/mentor/students/${mobileModalStudent.userId}/mobile`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ mobile: mobileInput.trim() })
-        }
-      );
-      setMobileModalStudent(null);
-      showBanner(res.message || "Mobile updated.", "success");
-      await loadClassStudents(selectedClass);
     } catch (err) {
       showBanner(err.message, "error");
     } finally {
@@ -454,7 +501,10 @@ export default function TeacherDashboard({ user, onLogout }) {
         body: JSON.stringify({ classNumber: selectedClass, records })
       });
       showBanner(res.message || "Student attendance saved.", "success");
-      await loadClassStudents(selectedClass);
+      await Promise.all([
+        loadClassStudents(selectedClass),
+        loadClassHistory(selectedClass, historyMonth, historyStudentId)
+      ]);
     } catch (err) {
       showBanner(err.message, "error");
     } finally {
@@ -593,7 +643,7 @@ export default function TeacherDashboard({ user, onLogout }) {
         </View>
       )}
 
-      {activeKey === "leave-balance" && (
+      {activeKey === "leave" && (
         <View style={styles.stack}>
           <View style={ui.statGrid}>
             <View style={ui.statCard}>
@@ -609,6 +659,20 @@ export default function TeacherDashboard({ user, onLogout }) {
               <Text style={ui.statLabel}>Rejected</Text>
             </View>
           </View>
+
+          <TouchableOpacity
+            style={ui.primaryButton}
+            onPress={() => {
+              setLeaveForm((prev) => ({
+                fromDate: prev.fromDate || today || "",
+                toDate: prev.toDate || today || "",
+                reason: ""
+              }));
+              setLeaveModalVisible(true);
+            }}
+          >
+            <Text style={ui.primaryButtonText}>+ Apply Leave</Text>
+          </TouchableOpacity>
 
           <View style={ui.card}>
             <Text style={ui.sectionTitle}>Leave History</Text>
@@ -635,83 +699,6 @@ export default function TeacherDashboard({ user, onLogout }) {
               ))
             )}
           </View>
-        </View>
-      )}
-
-      {activeKey === "leave-request" && (
-        <View style={ui.card}>
-          <Text style={ui.pageTitle}>Apply for Leave</Text>
-          <Text style={ui.muted}>Submit your leave request for MD & Principal review.</Text>
-
-          {today ? (
-            <View style={ui.rowWrap}>
-              {[
-                { label: "Today", from: today, to: today },
-                {
-                  label: "Tomorrow",
-                  from: addDaysToDate(today, 1),
-                  to: addDaysToDate(today, 1)
-                },
-                {
-                  label: "2 Days",
-                  from: today,
-                  to: addDaysToDate(today, 1)
-                }
-              ].map((preset) => (
-                <TouchableOpacity
-                  key={preset.label}
-                  style={[ui.secondaryButton, styles.smallChip]}
-                  onPress={() =>
-                    setLeaveForm((p) => ({
-                      ...p,
-                      fromDate: preset.from,
-                      toDate: preset.to
-                    }))
-                  }
-                >
-                  <Text style={ui.secondaryButtonText}>{preset.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null}
-
-          <Text style={ui.label}>From Date (YYYY-MM-DD)</Text>
-          <TextInput
-            style={ui.input}
-            placeholder="e.g. 2026-12-20"
-            placeholderTextColor={colors.muted}
-            value={leaveForm.fromDate}
-            onChangeText={(v) => setLeaveForm((p) => ({ ...p, fromDate: v }))}
-          />
-
-          <Text style={ui.label}>To Date (YYYY-MM-DD)</Text>
-          <TextInput
-            style={ui.input}
-            placeholder="e.g. 2026-12-22"
-            placeholderTextColor={colors.muted}
-            value={leaveForm.toDate}
-            onChangeText={(v) => setLeaveForm((p) => ({ ...p, toDate: v }))}
-          />
-
-          <Text style={ui.label}>Reason</Text>
-          <TextInput
-            style={[ui.input, ui.multiline]}
-            multiline
-            placeholder="Enter reason for leave..."
-            placeholderTextColor={colors.muted}
-            value={leaveForm.reason}
-            onChangeText={(v) => setLeaveForm((p) => ({ ...p, reason: v }))}
-          />
-
-          <TouchableOpacity
-            style={[ui.primaryButton, busy && styles.disabled]}
-            disabled={busy}
-            onPress={handleSubmitLeave}
-          >
-            <Text style={ui.primaryButtonText}>
-              {busy ? "Submitting..." : "Submit Leave Request"}
-            </Text>
-          </TouchableOpacity>
         </View>
       )}
 
@@ -841,11 +828,11 @@ export default function TeacherDashboard({ user, onLogout }) {
         </View>
       )}
 
-      {activeKey === "mentor" && (
+      {activeKey === "mentor-student-list" && (
         <View style={styles.stack}>
           {classes.length === 0 ? (
             <View style={ui.card}>
-              <Text style={ui.sectionTitle}>Mentor Class</Text>
+              <Text style={ui.sectionTitle}>Student List</Text>
               <Text style={ui.muted}>
                 No mentor class is currently assigned to your account. Contact school admin.
               </Text>
@@ -858,18 +845,13 @@ export default function TeacherDashboard({ user, onLogout }) {
                   return (
                     <TouchableOpacity
                       key={cls.classNumber}
-                      style={[
-                        ui.secondaryButton,
-                        active && styles.chipActive
-                      ]}
-                      onPress={() => setSelectedClass(cls.classNumber)}
+                      style={[ui.secondaryButton, active && styles.chipActive]}
+                      onPress={() => {
+                        setHistoryStudentId("all");
+                        setSelectedClass(cls.classNumber);
+                      }}
                     >
-                      <Text
-                        style={[
-                          ui.secondaryButtonText,
-                          active && styles.chipActiveText
-                        ]}
-                      >
+                      <Text style={[ui.secondaryButtonText, active && styles.chipActiveText]}>
                         Class {cls.classNumber} ({cls.studentCount})
                       </Text>
                     </TouchableOpacity>
@@ -877,40 +859,113 @@ export default function TeacherDashboard({ user, onLogout }) {
                 })}
               </View>
 
-              <View style={styles.btnRow}>
-                <TouchableOpacity
-                  style={[ui.secondaryButton, styles.flex1]}
-                  onPress={() => setAddStudentVisible(true)}
-                >
-                  <Text style={ui.secondaryButtonText}>+ Add Student</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    ui.primaryButton,
-                    styles.flex1,
-                    (busy || students.length === 0) && styles.disabled
-                  ]}
-                  disabled={busy || students.length === 0}
-                  onPress={handleSaveStudentAttendance}
-                >
-                  <Text style={ui.primaryButtonText}>Save Attendance</Text>
-                </TouchableOpacity>
+              <TouchableOpacity
+                style={ui.primaryButton}
+                onPress={() => openStudentModal(null)}
+              >
+                <Text style={ui.primaryButtonText}>+ Add Student</Text>
+              </TouchableOpacity>
+
+              <View style={ui.card}>
+                <Text style={ui.sectionTitle}>Class {selectedClass} Student List</Text>
+                <TextInput
+                  style={ui.input}
+                  placeholder="Search student by name, ID, roll, or mobile..."
+                  placeholderTextColor={colors.muted}
+                  value={studentSearch}
+                  onChangeText={setStudentSearch}
+                />
+                {(() => {
+                  const q = studentSearch.trim().toLowerCase();
+                  const filteredStudents = q
+                    ? students.filter((st) =>
+                        `${st.firstName} ${st.studentId} ${st.rollNumber} ${st.mobile || ""}`
+                          .toLowerCase()
+                          .includes(q)
+                      )
+                    : students;
+                  if (filteredStudents.length === 0) {
+                    return (
+                      <Text style={ui.muted}>
+                        {students.length === 0
+                          ? `No students enrolled in Class ${selectedClass}.`
+                          : "No students match your search."}
+                      </Text>
+                    );
+                  }
+                  return filteredStudents.map((st) => (
+                    <View key={st.userId} style={ui.subCard}>
+                      <View style={ui.rowBetween}>
+                        <View style={styles.flex1}>
+                          <Text style={styles.rowTitle}>{st.firstName}</Text>
+                          <Text style={ui.muted}>
+                            ID: {st.studentId} • Roll: {st.rollNumber} • Mobile: {st.mobile || "-"}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[ui.secondaryButton, styles.smallChip]}
+                          onPress={() => openStudentModal(st)}
+                        >
+                          <Text style={ui.secondaryButtonText}>Edit</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ));
+                })()}
+              </View>
+            </>
+          )}
+        </View>
+      )}
+
+      {activeKey === "mentor-add-attendance" && (
+        <View style={styles.stack}>
+          {classes.length === 0 ? (
+            <View style={ui.card}>
+              <Text style={ui.sectionTitle}>Add Attendance</Text>
+              <Text style={ui.muted}>
+                No mentor class is currently assigned to your account. Contact school admin.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View style={ui.rowWrap}>
+                {classes.map((cls) => {
+                  const active = cls.classNumber === selectedClass;
+                  return (
+                    <TouchableOpacity
+                      key={cls.classNumber}
+                      style={[ui.secondaryButton, active && styles.chipActive]}
+                      onPress={() => {
+                        setHistoryStudentId("all");
+                        setSelectedClass(cls.classNumber);
+                      }}
+                    >
+                      <Text style={[ui.secondaryButtonText, active && styles.chipActiveText]}>
+                        Class {cls.classNumber} ({cls.studentCount})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
               <View style={ui.card}>
                 <View style={ui.rowBetween}>
                   <Text style={ui.sectionTitle}>
-                    Class {selectedClass} Students ({formatDate(today)})
+                    Class {selectedClass} Attendance ({formatDate(today)})
                   </Text>
                   {students.length > 0 ? (
                     <Text style={ui.goldLinkText}>
-                      {students.filter((st) => (attendanceMap[st.userId] || "Present") === "Present").length}{" "}
+                      {students.filter((st) => attendanceMap[st.userId] === "Present").length}{" "}
                       Present /{" "}
-                      {students.filter((st) => attendanceMap[st.userId] === "Absent").length}{" "}
+                      {students.filter((st) => attendanceMap[st.userId] !== "Present").length}{" "}
                       Absent
                     </Text>
                   ) : null}
                 </View>
+                <Text style={ui.muted}>
+                  Tick the box to mark a student Present, leave unchecked for Absent, then save attendance.
+                </Text>
                 {students.length > 0 ? (
                   <View style={ui.rowWrap}>
                     <TouchableOpacity
@@ -943,63 +998,209 @@ export default function TeacherDashboard({ user, onLogout }) {
                   <Text style={ui.muted}>No students enrolled in Class {selectedClass}.</Text>
                 ) : (
                   students.map((st) => {
-                    const status = attendanceMap[st.userId] || "Present";
+                    const isPresent = attendanceMap[st.userId] === "Present";
                     return (
-                      <View key={st.userId} style={ui.subCard}>
-                        <Text style={styles.rowTitle}>{st.firstName}</Text>
-                        <Text style={ui.muted}>
-                          ID: {st.studentId} • Roll: {st.rollNumber} • Mobile: {st.mobile || "-"}
-                        </Text>
-                        <View style={ui.rowWrap}>
-                          {["Present", "Absent"].map((choice) => {
-                            const selected = status === choice;
-                            return (
-                              <TouchableOpacity
-                                key={choice}
-                                style={[
-                                  ui.secondaryButton,
-                                  styles.smallChip,
-                                  selected &&
-                                    (choice === "Present"
-                                      ? styles.presentChip
-                                      : styles.absentChip)
-                                ]}
-                                onPress={() =>
-                                  setAttendanceMap((prev) => ({
-                                    ...prev,
-                                    [st.userId]: choice
-                                  }))
-                                }
-                              >
-                                <Text
-                                  style={{
-                                    color: selected
-                                      ? choice === "Present"
-                                        ? colors.green
-                                        : colors.red
-                                      : colors.ink,
-                                    fontWeight: "700",
-                                    fontSize: 12
-                                  }}
-                                >
-                                  {choice}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                          <TouchableOpacity
-                            style={[ui.secondaryButton, styles.smallChip]}
-                            onPress={() => {
-                              setMobileModalStudent(st);
-                              setMobileInput(st.mobile || "");
-                            }}
-                          >
-                            <Text style={ui.secondaryButtonText}>Edit Mobile</Text>
-                          </TouchableOpacity>
+                      <TouchableOpacity
+                        key={st.userId}
+                        style={ui.subCard}
+                        activeOpacity={0.75}
+                        onPress={() =>
+                          setAttendanceMap((prev) => ({
+                            ...prev,
+                            [st.userId]: isPresent ? "Absent" : "Present"
+                          }))
+                        }
+                      >
+                        <View style={ui.rowBetween}>
+                          <View style={styles.flex1}>
+                            <Text style={styles.rowTitle}>{st.firstName}</Text>
+                            <Text style={ui.muted}>
+                              ID: {st.studentId} • Roll: {st.rollNumber}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <Ionicons
+                              name={isPresent ? "checkbox" : "square-outline"}
+                              size={24}
+                              color={isPresent ? colors.gold : colors.muted}
+                            />
+                            <Text
+                              style={{
+                                color: isPresent ? colors.green : colors.muted,
+                                fontWeight: "700",
+                                fontSize: 12
+                              }}
+                            >
+                              Present
+                            </Text>
+                          </View>
                         </View>
-                      </View>
+                      </TouchableOpacity>
                     );
                   })
+                )}
+              </View>
+
+              <View style={styles.btnRow}>
+                <TouchableOpacity
+                  style={[
+                    ui.primaryButton,
+                    styles.flex1,
+                    (busy || students.length === 0) && styles.disabled
+                  ]}
+                  disabled={busy || students.length === 0}
+                  onPress={handleSaveStudentAttendance}
+                >
+                  <Text style={ui.primaryButtonText}>Save Attendance</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </View>
+      )}
+
+      {activeKey === "mentor-student-attendance" && (
+        <View style={styles.stack}>
+          {classes.length === 0 ? (
+            <View style={ui.card}>
+              <Text style={ui.sectionTitle}>Student Attendance</Text>
+              <Text style={ui.muted}>
+                No mentor class is currently assigned to your account. Contact school admin.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View style={ui.rowWrap}>
+                {classes.map((cls) => {
+                  const active = cls.classNumber === selectedClass;
+                  return (
+                    <TouchableOpacity
+                      key={cls.classNumber}
+                      style={[ui.secondaryButton, active && styles.chipActive]}
+                      onPress={() => {
+                        setHistoryStudentId("all");
+                        setSelectedClass(cls.classNumber);
+                      }}
+                    >
+                      <Text style={[ui.secondaryButtonText, active && styles.chipActiveText]}>
+                        Class {cls.classNumber} ({cls.studentCount})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <MonthSelector
+                month={historyMonth}
+                onChange={(next) => setHistoryMonth(next)}
+              />
+              {mentorHistory.students.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={ui.rowWrap}>
+                    <TouchableOpacity
+                      style={[
+                        ui.secondaryButton,
+                        styles.smallChip,
+                        historyStudentId === "all" && styles.chipActive
+                      ]}
+                      onPress={() => setHistoryStudentId("all")}
+                    >
+                      <Text
+                        style={[
+                          ui.secondaryButtonText,
+                          historyStudentId === "all" && styles.chipActiveText
+                        ]}
+                      >
+                        All Students
+                      </Text>
+                    </TouchableOpacity>
+                    {mentorHistory.students.map((st) => {
+                      const active = String(st.userId) === String(historyStudentId);
+                      return (
+                        <TouchableOpacity
+                          key={st.userId}
+                          style={[
+                            ui.secondaryButton,
+                            styles.smallChip,
+                            active && styles.chipActive
+                          ]}
+                          onPress={() => setHistoryStudentId(String(st.userId))}
+                        >
+                          <Text
+                            style={[
+                              ui.secondaryButtonText,
+                              active && styles.chipActiveText
+                            ]}
+                          >
+                            {st.firstName} ({st.rollNumber})
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              ) : null}
+
+              <View style={ui.statGrid}>
+                <View style={ui.statCard}>
+                  <Text style={ui.statValue}>{mentorHistory.totals.present}</Text>
+                  <Text style={ui.statLabel}>Present</Text>
+                </View>
+                <View style={ui.statCard}>
+                  <Text style={ui.statValue}>{mentorHistory.totals.absent}</Text>
+                  <Text style={ui.statLabel}>Absent</Text>
+                </View>
+                <View style={ui.statCard}>
+                  <Text style={ui.statValue}>{mentorHistory.totals.marked}</Text>
+                  <Text style={ui.statLabel}>Marked</Text>
+                </View>
+              </View>
+
+              <View style={ui.card}>
+                <Text style={ui.sectionTitle}>Monthly Student Summary</Text>
+                {mentorHistory.summary.length === 0 ? (
+                  <Text style={ui.muted}>No students found for this class.</Text>
+                ) : (
+                  mentorHistory.summary.map((row) => (
+                    <View key={row.userId} style={ui.subCard}>
+                      <View style={ui.rowBetween}>
+                        <Text style={styles.rowTitle}>
+                          {row.firstName} (Roll {row.rollNumber})
+                        </Text>
+                        <StatusPill
+                          label={`${row.percentage}%`}
+                          tone={row.percentage >= 75 ? "success" : "warning"}
+                        />
+                      </View>
+                      <Text style={ui.muted}>
+                        ID: {row.studentId} • Present: {row.present} • Absent: {row.absent} • Marked: {row.marked}
+                      </Text>
+                    </View>
+                  ))
+                )}
+              </View>
+
+              <View style={ui.card}>
+                <Text style={ui.sectionTitle}>Daily Attendance Records</Text>
+                {mentorHistory.records.length === 0 ? (
+                  <Text style={ui.muted}>No student attendance marked in this month.</Text>
+                ) : (
+                  mentorHistory.records.map((rec, idx) => (
+                    <View key={`${rec.date}-${rec.userId}-${idx}`} style={ui.subCard}>
+                      <View style={ui.rowBetween}>
+                        <Text style={styles.rowTitle}>
+                          {rec.firstName} • {formatDate(rec.date)}
+                        </Text>
+                        <StatusPill
+                          label={rec.status}
+                          tone={rec.status === "Present" ? "success" : "danger"}
+                        />
+                      </View>
+                      <Text style={ui.muted}>
+                        ID: {rec.studentId} • Roll: {rec.rollNumber}
+                      </Text>
+                    </View>
+                  ))
                 )}
               </View>
             </>
@@ -1065,6 +1266,78 @@ export default function TeacherDashboard({ user, onLogout }) {
         </View>
       )}
       </ScrollView>
+
+      <AppModal
+        visible={leaveModalVisible}
+        title="Apply for Leave"
+        onClose={() => setLeaveModalVisible(false)}
+      >
+        {today ? (
+          <View style={ui.rowWrap}>
+            {[
+              { label: "Today", from: today, to: today },
+              {
+                label: "Tomorrow",
+                from: addDaysToDate(today, 1),
+                to: addDaysToDate(today, 1)
+              },
+              {
+                label: "2 Days",
+                from: today,
+                to: addDaysToDate(today, 1)
+              }
+            ].map((preset) => (
+              <TouchableOpacity
+                key={preset.label}
+                style={[ui.secondaryButton, styles.smallChip]}
+                onPress={() =>
+                  setLeaveForm((p) => ({
+                    ...p,
+                    fromDate: preset.from,
+                    toDate: preset.to
+                  }))
+                }
+              >
+                <Text style={ui.secondaryButtonText}>{preset.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
+        <Text style={ui.label}>From Date (YYYY-MM-DD)</Text>
+        <TextInput
+          style={ui.input}
+          placeholder="e.g. 2026-12-20"
+          placeholderTextColor={colors.muted}
+          value={leaveForm.fromDate}
+          onChangeText={(v) => setLeaveForm((p) => ({ ...p, fromDate: v }))}
+        />
+        <Text style={ui.label}>To Date (YYYY-MM-DD)</Text>
+        <TextInput
+          style={ui.input}
+          placeholder="e.g. 2026-12-22"
+          placeholderTextColor={colors.muted}
+          value={leaveForm.toDate}
+          onChangeText={(v) => setLeaveForm((p) => ({ ...p, toDate: v }))}
+        />
+        <Text style={ui.label}>Reason</Text>
+        <TextInput
+          style={[ui.input, ui.multiline]}
+          multiline
+          placeholder="Enter reason for leave..."
+          placeholderTextColor={colors.muted}
+          value={leaveForm.reason}
+          onChangeText={(v) => setLeaveForm((p) => ({ ...p, reason: v }))}
+        />
+        <TouchableOpacity
+          style={[ui.primaryButton, busy && styles.disabled]}
+          disabled={busy}
+          onPress={handleSubmitLeave}
+        >
+          <Text style={ui.primaryButtonText}>
+            {busy ? "Submitting..." : "Submit Leave Request"}
+          </Text>
+        </TouchableOpacity>
+      </AppModal>
 
       <AppModal
         visible={referralModalVisible}
@@ -1148,8 +1421,15 @@ export default function TeacherDashboard({ user, onLogout }) {
 
       <AppModal
         visible={addStudentVisible}
-        title={`Add Student to Class ${selectedClass || ""}`}
-        onClose={() => setAddStudentVisible(false)}
+        title={
+          editingStudentUserId
+            ? "Edit Student"
+            : `Add Student to Class ${selectedClass || ""}`
+        }
+        onClose={() => {
+          setAddStudentVisible(false);
+          setEditingStudentUserId(null);
+        }}
       >
         <Text style={ui.label}>Student First Name</Text>
         <TextInput
@@ -1189,33 +1469,11 @@ export default function TeacherDashboard({ user, onLogout }) {
         <TouchableOpacity
           style={[ui.primaryButton, busy && styles.disabled]}
           disabled={busy}
-          onPress={handleAddStudent}
+          onPress={handleSaveStudent}
         >
-          <Text style={ui.primaryButtonText}>{busy ? "Adding..." : "Add Student"}</Text>
-        </TouchableOpacity>
-      </AppModal>
-
-      <AppModal
-        visible={Boolean(mobileModalStudent)}
-        title={`Edit Mobile (${mobileModalStudent?.firstName || ""})`}
-        onClose={() => setMobileModalStudent(null)}
-      >
-        <Text style={ui.label}>10-Digit Mobile Number</Text>
-        <TextInput
-          style={ui.input}
-          keyboardType="phone-pad"
-          maxLength={10}
-          placeholder="10-digit mobile"
-          placeholderTextColor={colors.muted}
-          value={mobileInput}
-          onChangeText={setMobileInput}
-        />
-        <TouchableOpacity
-          style={[ui.primaryButton, busy && styles.disabled]}
-          disabled={busy}
-          onPress={handleUpdateStudentMobile}
-        >
-          <Text style={ui.primaryButtonText}>{busy ? "Saving..." : "Update Mobile"}</Text>
+          <Text style={ui.primaryButtonText}>
+            {busy ? "Saving..." : editingStudentUserId ? "Save Changes" : "Add Student"}
+          </Text>
         </TouchableOpacity>
       </AppModal>
     </PortalShell>
