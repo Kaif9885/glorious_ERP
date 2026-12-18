@@ -57,11 +57,14 @@ const sessionMiddlewares = {
   "coaching.sid": sessionMiddleware("coaching.sid"),
   "mentor.sid": sessionMiddleware("mentor.sid"),
   "student.sid": sessionMiddleware("student.sid"),
-  "driver.sid": sessionMiddleware("driver.sid")
+  "driver.sid": sessionMiddleware("driver.sid"),
+  "developer.sid": sessionMiddleware("developer.sid")
 };
 app.use((req, res, next) => {
   let sessionName = "connect.sid";
-  if (req.path === "/api/login") {
+  if (req.path === "/developer" || req.path.startsWith("/api/developer/")) {
+    sessionName = "developer.sid";
+  } else if (req.path === "/api/login") {
     sessionName = roleLoginSessions[req.body?.role] || "connect.sid";
   } else if (req.path.startsWith("/api/coaching/") || req.path === "/coaching" || req.path === "/coaching/dashboard") {
     sessionName = "coaching.sid";
@@ -84,7 +87,7 @@ app.use("/api", async (req, res, next) => {
           `SELECT mobile_tokens.token, mobile_tokens.login_session_id AS "loginSessionId",
                   mobile_tokens.attendance_teacher_id AS "attendanceTeacherId",
                   mobile_tokens.expires_at AS "expiresAt",
-                  users.id, users.username, users.full_name AS "fullName",
+                  users.id, users.userid, users.name AS "fullName",
                   users.role, users.school_code AS "schoolCode", users.phone
            FROM mobile_tokens
            JOIN users ON users.id = mobile_tokens.user_id
@@ -93,7 +96,7 @@ app.use("/api", async (req, res, next) => {
         if (tokenRow && tokenRow.expiresAt > new Date().toISOString()) {
           req.session.user = {
             id: tokenRow.id,
-            username: tokenRow.username,
+            username: tokenRow.userid,
             fullName: tokenRow.fullName,
             role: tokenRow.role,
             schoolCode: tokenRow.schoolCode,
@@ -463,10 +466,8 @@ async function requireStudent(req, res, next) {
     return res.status(401).json({ error: "Please sign in with your mobile number and password." });
   }
   const activeStudent = await db.prepare(
-    `SELECT users.id FROM users
-     JOIN students ON students.user_id = users.id
-     WHERE users.id = ? AND users.role = 'student'
-       AND users.school_code = ? AND users.is_active = 1`
+    `SELECT id FROM students
+     WHERE id = ? AND school_code = ? AND is_active = 1`
   ).get(req.session.user.id, schoolCode);
   if (!activeStudent) {
     return res.status(401).json({ error: "This student account is no longer active." });
@@ -525,7 +526,7 @@ async function getAttendanceTeacher(req) {
   if (!teacherId) return null;
 
   return await db.prepare(
-    `SELECT id, username, full_name AS "fullName"
+    `SELECT id, userid AS "username", name AS "fullName"
      FROM users WHERE id = ? AND role = 'teacher' AND school_code = ?`
   ).get(teacherId, schoolCode) || null;
 }
@@ -563,17 +564,21 @@ function beginPortalSession(req, res, next, user, responseKey) {
 
     try {
       const loggedInAt = new Date().toISOString();
+      const isStudent = user.role === "student";
       const result = await db.prepare(
-        `INSERT INTO login_sessions (user_id, school_code, role, logged_in_at)
-         VALUES (?, ?, ?, ?)`
+        isStudent
+          ? `INSERT INTO login_sessions (student_id, school_code, role, logged_in_at)
+             VALUES (?, ?, ?, ?)`
+          : `INSERT INTO login_sessions (user_id, school_code, role, logged_in_at)
+             VALUES (?, ?, ?, ?)`
       ).run(user.id, user.school_code, user.role, loggedInAt);
       const sessionUser = {
         id: user.id,
-        username: user.username,
-        fullName: user.full_name,
+        username: user.userid || user.student_id,
+        fullName: user.name || user.full_name,
         role: user.role,
         schoolCode: user.school_code,
-        phone: user.phone
+        phone: user.phone || user.mobile_no
       };
       req.session.user = sessionUser;
       req.session.loginSessionId = Number(result.lastInsertRowid);
@@ -582,7 +587,7 @@ function beginPortalSession(req, res, next, user, responseKey) {
         const token = crypto.randomBytes(32).toString("hex");
         const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
         await db.prepare(
-          `INSERT INTO mobile_tokens (token, user_id, login_session_id, role, school_code, expires_at)
+          `INSERT INTO mobile_tokens (token, ${isStudent ? "student_id" : "user_id"}, login_session_id, role, school_code, expires_at)
            VALUES (?, ?, ?, ?, ?, ?)
            RETURNING token`
         ).run(token, user.id, req.session.loginSessionId, user.role, user.school_code, expiresAt);
@@ -627,6 +632,84 @@ app.post("/api/security-code", async (req, res) => {
   res.json(createSecurityChallenge());
 });
 
+function requireDeveloper(req, res, next) {
+  if (req.session.developerAuthenticated !== true) {
+    return res.status(401).json({ error: "Sign in to the developer portal." });
+  }
+  next();
+}
+
+app.post("/api/developer/login", (req, res) => {
+  const expectedUsername = process.env.DEVELOPER_USERNAME;
+  const expectedPassword = process.env.DEVELOPER_PASSWORD;
+  if (!expectedUsername || !expectedPassword) {
+    return res.status(503).json({ error: "Developer login is not configured. Set DEVELOPER_USERNAME and DEVELOPER_PASSWORD in the server environment." });
+  }
+
+  const username = typeof req.body?.username === "string" ? req.body.username : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const usernameBuffer = Buffer.from(username);
+  const passwordBuffer = Buffer.from(password);
+  const expectedUsernameBuffer = Buffer.from(expectedUsername);
+  const expectedPasswordBuffer = Buffer.from(expectedPassword);
+  const usernameMatches = usernameBuffer.length === expectedUsernameBuffer.length && crypto.timingSafeEqual(usernameBuffer, expectedUsernameBuffer);
+  const passwordMatches = passwordBuffer.length === expectedPasswordBuffer.length && crypto.timingSafeEqual(passwordBuffer, expectedPasswordBuffer);
+  if (!usernameMatches || !passwordMatches) {
+    return res.status(401).json({ error: "Username or password is incorrect." });
+  }
+
+  req.session.regenerate((error) => {
+    if (error) return res.status(500).json({ error: "Could not start a developer session." });
+    req.session.developerAuthenticated = true;
+    req.session.save((saveError) => {
+      if (saveError) return res.status(500).json({ error: "Could not start a developer session." });
+      res.json({ authenticated: true });
+    });
+  });
+});
+
+app.get("/api/developer/me", (req, res) => {
+  res.json({ authenticated: req.session.developerAuthenticated === true });
+});
+
+app.post("/api/developer/logout", requireDeveloper, (req, res) => {
+  req.session.destroy((error) => {
+    if (error) return res.status(500).json({ error: "Could not end the developer session." });
+    res.clearCookie("developer.sid", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+    res.json({ authenticated: false });
+  });
+});
+
+app.get("/api/developer/students", requireDeveloper, async (req, res) => {
+  const students = await db.prepare(
+    `SELECT students.id, students.student_id AS "studentId", students.name AS "fullName",
+            students.class_number AS "classNumber", students.roll_number AS "rollNumber",
+            students.mobile_no AS "phone", students.is_active AS "isActive"
+     FROM students
+     WHERE students.school_code = ?
+     ORDER BY students.class_number, students.roll_number, students.name`
+  ).all(schoolCode);
+  res.json({ students });
+});
+
+app.get("/api/developer/teachers", requireDeveloper, async (req, res) => {
+  const teachers = await db.prepare(
+    `SELECT id, userid AS "username", name AS "fullName", subject, class_teacher AS "classTeacher",
+            phone, salary, is_active AS "isActive"
+     FROM users WHERE role = 'teacher' AND school_code = ? ORDER BY name`
+  ).all(schoolCode);
+  res.json({ teachers });
+});
+
+app.get("/api/developer/users", requireDeveloper, async (req, res) => {
+  const users = await db.prepare(
+    `SELECT id, userid AS "username", name AS "fullName", role, phone, is_active AS "isActive"
+     FROM users WHERE role IN ('admin', 'founder', 'principal', 'director', 'managing_director')
+       AND school_code = ? ORDER BY role, name`
+  ).all(schoolCode);
+  res.json({ users });
+});
+
 app.post("/api/login", async (req, res, next) => {
   const { role, username, password, challengeId, securityCode } = req.body || {};
   const normalizedUsername = typeof username === "string" ? username.trim() : "";
@@ -653,7 +736,7 @@ app.post("/api/login", async (req, res, next) => {
   if (role === "admin" || role === "owner") {
     user = await db.prepare(
       `SELECT * FROM users
-       WHERE username = ? AND role = 'admin' AND school_code = ? AND is_active = 1`
+       WHERE userid = ? AND role = 'admin' AND school_code = ? AND is_active = 1`
     ).get(normalizedUsername, schoolCode);
     if (!user || (user.phone && user.phone !== normalizedMobile)) {
       return res.status(401).json({ error: "Mobile number or password is incorrect." });
@@ -669,7 +752,7 @@ app.post("/api/login", async (req, res, next) => {
   } else if (role === "founder") {
     user = await db.prepare(
       `SELECT * FROM users
-       WHERE username = ? AND role = 'founder' AND school_code = ? AND is_active = 1`
+       WHERE userid = ? AND role = 'founder' AND school_code = ? AND is_active = 1`
     ).get(normalizedUsername, schoolCode);
     if (!user || user.phone !== normalizedMobile || !bcrypt.compareSync(normalizedMobile, user.password_hash)) {
       return res.status(401).json({ error: "Founder ID or mobile password is incorrect." });
@@ -678,21 +761,20 @@ app.post("/api/login", async (req, res, next) => {
     const coachingAdminId = process.env.COACHING_ADMIN_ID || "coachadmin";
     user = await db.prepare(
       `SELECT * FROM users
-       WHERE username = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1`
+       WHERE userid = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1`
     ).get(normalizedUsername);
     if (
-      !user || user.username !== coachingAdminId ||
+      !user || user.userid !== coachingAdminId ||
       user.phone !== normalizedMobile || !bcrypt.compareSync(normalizedMobile, user.password_hash)
     ) {
       return res.status(401).json({ error: "Coaching ID or mobile password is incorrect." });
     }
   } else if (role === "student") {
     const matches = await db.prepare(
-      `SELECT users.*, students.student_id, students.roll_number, students.class_number
-       FROM users
-       JOIN students ON students.user_id = users.id
-       WHERE students.student_id = ? AND users.role = 'student'
-         AND users.school_code = ? AND users.is_active = 1`
+      `SELECT id, student_id, name, roll_number, class_number, mobile_no,
+              password_hash, school_code, is_active
+       FROM students
+       WHERE student_id = ? AND school_code = ? AND is_active = 1`
     ).all(normalizedUsername, schoolCode);
     if (
       matches.length !== 1 ||
@@ -703,14 +785,25 @@ app.post("/api/login", async (req, res, next) => {
     }
     user = matches[0];
   } else {
-    const matches = await db.prepare(
-      `SELECT * FROM users
-       WHERE phone = ? AND role = ? AND username = ? AND school_code = ? AND is_active = 1`
-    ).all(normalizedMobile, role, normalizedUsername, schoolCode);
+    const userQuery = role === "student"
+      ? `SELECT id, student_id, name, roll_number, class_number, mobile_no,
+                password_hash, school_code, is_active
+         FROM students
+         WHERE mobile_no = ? AND student_id = ? AND school_code = ? AND is_active = 1`
+      : `SELECT * FROM users
+         WHERE phone = ? AND role = ? AND userid = ? AND school_code = ? AND is_active = 1`;
+    const matches = role === "student"
+      ? await db.prepare(userQuery).all(normalizedMobile, normalizedUsername, schoolCode)
+      : await db.prepare(userQuery).all(normalizedMobile, role, normalizedUsername, schoolCode);
     if (matches.length !== 1) {
       return res.status(401).json({ error: "Mobile number or password is incorrect." });
     }
     user = matches[0];
+    if (role === "student") {
+      user.role = "student";
+      user.userid = user.student_id;
+      user.phone = user.mobile_no;
+    }
   }
 
   beginPortalSession(req, res, next, user, "user");
@@ -895,11 +988,9 @@ app.post("/api/student/change-password/verify", async (req, res) => {
   }
 
   const matches = await db.prepare(
-    `SELECT users.id, users.password_hash
-     FROM users
-     JOIN students ON students.user_id = users.id
-     WHERE students.student_id = ? AND users.role = 'student'
-       AND users.school_code = ? AND users.is_active = 1`
+    `SELECT id, password_hash
+     FROM students
+     WHERE student_id = ? AND school_code = ? AND is_active = 1`
   ).all(normalizedStudentId, schoolCode);
 
   if (
@@ -938,11 +1029,9 @@ app.post("/api/student/change-password", async (req, res) => {
   }
 
   const matches = await db.prepare(
-    `SELECT users.id, users.password_hash
-     FROM users
-     JOIN students ON students.user_id = users.id
-     WHERE students.student_id = ? AND users.role = 'student'
-       AND users.school_code = ? AND users.is_active = 1`
+    `SELECT id, password_hash
+     FROM students
+     WHERE student_id = ? AND school_code = ? AND is_active = 1`
   ).all(normalizedStudentId, schoolCode);
 
   if (
@@ -955,14 +1044,14 @@ app.post("/api/student/change-password", async (req, res) => {
 
   const savePasswordAndSecurity = db.transaction(async () => {
     await db.prepare(
-      "UPDATE users SET password_hash = ? WHERE id = ? AND school_code = ?"
+      "UPDATE students SET password_hash = ? WHERE id = ? AND school_code = ?"
     ).run(bcrypt.hashSync(normalizedNewPassword, 10), matches[0].id, schoolCode);
 
     await db.prepare(
       `INSERT INTO student_security_answers
-         (user_id, dob, favourite_color, favourite_teacher, favourite_food, favourite_hobby, updated_at)
+         (student_id, dob, favourite_color, favourite_teacher, favourite_food, favourite_hobby, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id) DO UPDATE SET
+       ON CONFLICT (student_id) DO UPDATE SET
          dob = EXCLUDED.dob,
          favourite_color = EXCLUDED.favourite_color,
          favourite_teacher = EXCLUDED.favourite_teacher,
@@ -995,11 +1084,9 @@ app.post("/api/student/forgot-password/check", async (req, res) => {
 
   const matches = await db.prepare(
     `SELECT students.student_id, ssa.dob
-     FROM users
-     JOIN students ON students.user_id = users.id
-     LEFT JOIN student_security_answers ssa ON ssa.user_id = users.id
-     WHERE students.student_id = ? AND users.role = 'student'
-       AND users.school_code = ? AND users.is_active = 1`
+     FROM students
+     LEFT JOIN student_security_answers ssa ON ssa.student_id = students.id
+     WHERE students.student_id = ? AND students.school_code = ? AND students.is_active = 1`
   ).all(normalizedStudentId, schoolCode);
 
   if (matches.length !== 1) {
@@ -1032,14 +1119,12 @@ app.post("/api/student/forgot-password/verify", async (req, res) => {
   }
 
   const matches = await db.prepare(
-    `SELECT users.id, students.student_id,
+    `SELECT students.id, students.student_id,
             ssa.dob, ssa.favourite_color, ssa.favourite_teacher,
             ssa.favourite_food, ssa.favourite_hobby
-     FROM users
-     JOIN students ON students.user_id = users.id
-     LEFT JOIN student_security_answers ssa ON ssa.user_id = users.id
-     WHERE students.student_id = ? AND users.role = 'student'
-       AND users.school_code = ? AND users.is_active = 1`
+     FROM students
+     LEFT JOIN student_security_answers ssa ON ssa.student_id = students.id
+     WHERE students.student_id = ? AND students.school_code = ? AND students.is_active = 1`
   ).all(normalizedStudentId, schoolCode);
 
   if (matches.length !== 1) {
@@ -1121,7 +1206,7 @@ app.post("/api/coaching/login", async (req, res, next) => {
   if (role === "admin") {
     const expectedId = process.env.COACHING_ADMIN_ID || "coachadmin";
     const admin = await db.prepare(
-      "SELECT * FROM users WHERE username = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1"
+      "SELECT * FROM users WHERE userid = ? AND role = 'admin' AND school_code = 'GCC' AND is_active = 1"
     ).get(username);
     if (
       username !== expectedId || !admin || admin.phone !== password ||
@@ -1431,11 +1516,11 @@ app.get("/api/dashboard", requireAdmin, async (req, res) => {
 
 app.get("/api/teachers", requireAdmin, async (req, res) => {
   const teachers = await db.prepare(
-    `SELECT id, username, full_name AS "fullName", subject,
+    `SELECT id, userid AS "username", name AS "fullName", subject,
             class_teacher AS "classTeacher", phone, salary
      FROM users
      WHERE role = 'teacher' AND school_code = ? AND is_active = 1
-     ORDER BY username`
+     ORDER BY userid`
   ).all(schoolCode);
 
   res.json({ teachers });
@@ -1447,15 +1532,13 @@ const paymentMethods = new Set(["Cash", "UPI", "Bank transfer", "Cheque", "Other
 
 app.get("/api/finance/students", requireFinanceAccess, async (req, res) => {
   const students = await db.prepare(
-    `SELECT students.user_id AS id, students.student_id AS "studentId",
-            users.full_name AS "fullName", students.class_number AS "classNumber",
-            users.phone AS phone
+    `SELECT students.id AS id, students.student_id AS "studentId",
+            students.name AS "fullName", students.class_number AS "classNumber",
+            students.mobile_no AS phone
      FROM students
-     JOIN users ON users.id = students.user_id
-     WHERE students.school_code = ? AND users.school_code = ?
-       AND users.role = 'student' AND users.is_active = 1
-     ORDER BY students.class_number, users.full_name`
-  ).all(schoolCode, schoolCode);
+     WHERE students.school_code = ? AND students.is_active = 1
+     ORDER BY students.class_number, students.name`
+  ).all(schoolCode);
   res.json({ students });
 });
 
@@ -1464,9 +1547,9 @@ app.get("/api/fee-payments", requireFinanceAccess, async (req, res) => {
   const month = today.slice(0, 7);
   const [payments, totals] = await Promise.all([
     db.prepare(
-      `SELECT fee_payments.id, fee_payments.student_user_id AS "studentUserId",
-              students.student_id AS "studentId", users.full_name AS "studentName",
-              students.class_number AS "classNumber", users.phone AS phone,
+      `SELECT fee_payments.id, fee_payments.student_id AS "studentUserId",
+              students.student_id AS "studentId", students.name AS "studentName",
+              students.class_number AS "classNumber", students.mobile_no AS phone,
               fee_payments.amount, fee_payments.fee_type AS "feeTypes",
               fee_payments.fee_month AS "feeMonth", fee_payments.fee_month_end AS "feeMonthEnd",
               fee_payments.paid_on AS "paidOn",
@@ -1474,8 +1557,8 @@ app.get("/api/fee-payments", requireFinanceAccess, async (req, res) => {
               fee_payments.received_by AS "receivedBy",
               'GHSC-FEE-' || LPAD(fee_payments.id::text, 6, '0') AS "receiptNumber"
        FROM fee_payments
-       JOIN students ON students.user_id = fee_payments.student_user_id
-       JOIN users ON users.id = students.user_id
+       JOIN students ON students.id = fee_payments.student_id
+
        WHERE fee_payments.school_code = ?
        ORDER BY fee_payments.paid_on DESC, fee_payments.id DESC
        LIMIT 500`
@@ -1520,17 +1603,17 @@ app.post("/api/fee-payments", requireFinanceAccess, async (req, res) => {
     return res.status(400).json({ error: "Choose a valid payment date." });
   }
   const student = await db.prepare(
-    `SELECT students.student_id AS "studentId", users.full_name AS "studentName",
-            students.class_number AS "classNumber", users.phone AS phone
-     FROM students JOIN users ON users.id = students.user_id
-     WHERE students.user_id = ? AND students.school_code = ?
-       AND users.school_code = ? AND users.role = 'student' AND users.is_active = 1`
-  ).get(studentUserId, schoolCode, schoolCode);
+    `SELECT students.student_id AS "studentId", students.name AS "studentName",
+            students.class_number AS "classNumber", students.mobile_no AS phone
+     FROM students
+     WHERE students.id = ? AND students.school_code = ?
+       AND students.is_active = 1`
+  ).get(studentUserId, schoolCode);
   if (!student) return res.status(404).json({ error: "Student record was not found." });
 
   const result = await db.prepare(
     `INSERT INTO fee_payments
-     (student_user_id, amount, fee_type, fee_month, fee_month_end, paid_on,
+     (student_id, amount, fee_type, fee_month, fee_month_end, paid_on,
       payment_method, received_by, school_code)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
@@ -1573,7 +1656,7 @@ app.get("/api/daily-expenses", requireFinanceAccess, async (req, res) => {
             daily_expenses.expense_date_end AS "expenseDateEnd",
             daily_expenses.category, daily_expenses.description, daily_expenses.amount,
             daily_expenses.payment_method AS "paymentMethod",
-            users.full_name AS "recordedBy"
+            users.name AS "recordedBy"
      FROM daily_expenses
      JOIN users ON users.id = daily_expenses.created_by
      WHERE daily_expenses.school_code = ?`;
@@ -1696,7 +1779,7 @@ app.post("/api/teachers", requireAdmin, async (req, res) => {
   }
 
   const existingTeacher = await db.prepare(
-    "SELECT id FROM users WHERE username = ? AND school_code = ? AND is_active = 1"
+    "SELECT id FROM users WHERE userid = ? AND school_code = ? AND is_active = 1"
   ).get(normalizedId, schoolCode);
   if (existingTeacher) {
     return res.status(409).json({ error: "This School ID is already in use." });
@@ -1705,7 +1788,7 @@ app.post("/api/teachers", requireAdmin, async (req, res) => {
   const passwordHash = bcrypt.hashSync(normalizedPhone, 10);
   await db.prepare(
     `INSERT INTO users
-     (username, password_hash, full_name, role, school_code, subject, class_teacher, phone, salary)
+     (userid, password_hash, name, role, school_code, subject, class_teacher, phone, salary)
      VALUES (?, ?, ?, 'teacher', ?, ?, ?, ?, ?)`
   ).run(
     normalizedId,
@@ -1757,7 +1840,7 @@ app.put("/api/teachers/:id", requireAdmin, async (req, res) => {
   }
 
   const duplicateId = await db.prepare(
-    "SELECT id FROM users WHERE username = ? AND school_code = ? AND id <> ?"
+    "SELECT id FROM users WHERE userid = ? AND school_code = ? AND id <> ?"
   ).get(normalizedId, schoolCode, teacherId);
   if (duplicateId) {
     return res.status(409).json({ error: "This School ID is already in use." });
@@ -1766,7 +1849,7 @@ app.put("/api/teachers/:id", requireAdmin, async (req, res) => {
   const passwordHash = bcrypt.hashSync(normalizedPhone, 10);
   await db.prepare(
     `UPDATE users
-     SET username = ?, password_hash = ?, full_name = ?,
+     SET userid = ?, password_hash = ?, name = ?,
          subject = ?, class_teacher = ?, phone = ?, salary = ?
      WHERE id = ? AND role = 'teacher' AND school_code = ?`
   ).run(
@@ -1804,7 +1887,7 @@ app.delete("/api/teachers/:id", requireAdmin, async (req, res) => {
 
 app.get("/api/drivers", requireAdmin, async (req, res) => {
   const drivers = await db.prepare(
-    `SELECT users.id, users.username AS "driverId", users.full_name AS "fullName",
+    `SELECT users.id, users.userid AS "driverId", users.name AS "fullName",
             users.phone, driver_locations.latitude, driver_locations.longitude,
             driver_locations.accuracy_meters AS "accuracyMeters",
             driver_locations.route_note AS "routeNote",
@@ -1833,7 +1916,7 @@ app.get("/api/drivers", requireAdmin, async (req, res) => {
        GROUP BY user_id
      ) AS warn ON warn.user_id = users.id
      WHERE users.role = 'driver' AND users.school_code = ? AND users.is_active = 1
-     ORDER BY users.full_name`
+     ORDER BY users.name`
   ).all(schoolCode, schoolCode);
   res.json({
     drivers: drivers.map((driver) => {
@@ -1968,7 +2051,7 @@ app.post("/api/drivers", requireAdmin, async (req, res) => {
   }
 
   const usernameOwner = await db.prepare(
-    "SELECT id FROM users WHERE username = ? AND school_code = ?"
+    "SELECT id FROM users WHERE userid = ? AND school_code = ?"
   ).get(normalizedDriverId, schoolCode);
   if (usernameOwner && usernameOwner.id !== existingDriver?.id) {
     return res.status(409).json({ error: "Could not create a unique driver account for this mobile number." });
@@ -1977,12 +2060,12 @@ app.post("/api/drivers", requireAdmin, async (req, res) => {
   if (existingDriver) {
     await db.prepare(
       `UPDATE users
-       SET username = ?, full_name = ?, password_hash = ?, is_active = 1
+       SET userid = ?, name = ?, password_hash = ?, is_active = 1
        WHERE id = ?`
     ).run(normalizedDriverId, normalizedName, passwordHash, existingDriver.id);
   } else {
     await db.prepare(
-      `INSERT INTO users (username, password_hash, full_name, role, school_code, phone)
+      `INSERT INTO users (userid, password_hash, name, role, school_code, phone)
        VALUES (?, ?, ?, 'driver', ?, ?)`
     ).run(normalizedDriverId, passwordHash, normalizedName, schoolCode, normalizedMobile);
   }
@@ -2017,7 +2100,7 @@ app.put("/api/drivers/:id", requireAdmin, async (req, res) => {
   }
 
   const duplicateId = await db.prepare(
-    "SELECT id FROM users WHERE username = ? AND school_code = ? AND id <> ?"
+    "SELECT id FROM users WHERE userid = ? AND school_code = ? AND id <> ?"
   ).get(normalizedDriverId, schoolCode, driverId);
   if (duplicateId) {
     return res.status(409).json({ error: "This Driver ID is already in use." });
@@ -2026,7 +2109,7 @@ app.put("/api/drivers/:id", requireAdmin, async (req, res) => {
   const passwordHash = bcrypt.hashSync(normalizedMobile, 10);
   await db.prepare(
     `UPDATE users
-     SET username = ?, password_hash = ?, full_name = ?, phone = ?
+     SET userid = ?, password_hash = ?, name = ?, phone = ?
      WHERE id = ? AND role = 'driver' AND school_code = ?`
   ).run(normalizedDriverId, passwordHash, normalizedName, normalizedMobile, driverId, schoolCode);
 
@@ -2060,7 +2143,7 @@ async function getNextStudentIdentifiers(classNumber) {
   const usedStudentIds = new Set((await db.prepare(
     `SELECT student_id AS identifier FROM students WHERE school_code = ?
      UNION
-     SELECT username AS identifier FROM users WHERE school_code = ?`
+     SELECT userid AS identifier FROM users WHERE school_code = ?`
   ).all(schoolCode, schoolCode)).map((row) => row.identifier));
   let studentSequence = 1;
   let studentId;
@@ -2083,22 +2166,19 @@ async function getNextStudentIdentifiers(classNumber) {
 
 async function createStudentAccount({ studentId, rollNumber, firstName, mobile, classNumber }) {
   const passwordHash = bcrypt.hashSync(mobile, 10);
-  const user = await db.prepare(
-    `INSERT INTO users (username, password_hash, full_name, role, school_code, phone)
-     VALUES (?, ?, ?, 'student', ?, ?)`
-  ).run(studentId, passwordHash, firstName, schoolCode, mobile);
-  await db.prepare(
-    `INSERT INTO students (user_id, student_id, roll_number, class_number, school_code)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(Number(user.lastInsertRowid), studentId, rollNumber, classNumber, schoolCode);
-  return Number(user.lastInsertRowid);
+  const student = await db.prepare(
+    `INSERT INTO students
+     (student_id, name, roll_number, class_number, mobile_no, password_hash, school_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(studentId, firstName, rollNumber, classNumber, mobile, passwordHash, schoolCode);
+  return Number(student.lastInsertRowid);
 }
 
 app.get("/api/mentors", requireAdmin, async (req, res) => {
   const mentors = await db.prepare(
     `SELECT teacher_mentors.id, teacher_mentors.class_number AS "classNumber",
-            users.username AS "teacherId", users.full_name AS "teacherName",
-            COUNT(students.user_id) AS "studentCount"
+            users.userid AS "teacherId", users.name AS "teacherName",
+            COUNT(students.id) AS "studentCount"
      FROM teacher_mentors
      JOIN users ON users.id = teacher_mentors.teacher_user_id
      LEFT JOIN students
@@ -2106,7 +2186,7 @@ app.get("/api/mentors", requireAdmin, async (req, res) => {
        AND students.school_code = teacher_mentors.school_code
      WHERE teacher_mentors.school_code = ? AND users.is_active = 1
      GROUP BY teacher_mentors.id, teacher_mentors.class_number,
-              users.username, users.full_name
+              users.userid, users.name
      ORDER BY teacher_mentors.class_number`
   ).all(schoolCode);
 
@@ -2119,7 +2199,7 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => 
     return res.status(400).json({ error: "Choose a class from Class 1 to Class 10." });
   }
   const mentor = await db.prepare(
-    `SELECT users.username AS "teacherId", users.full_name AS "teacherName"
+    `SELECT users.userid AS "teacherId", users.name AS "teacherName"
      FROM teacher_mentors
      JOIN users ON users.id = teacher_mentors.teacher_user_id
      WHERE teacher_mentors.class_number = ? AND teacher_mentors.school_code = ?
@@ -2129,12 +2209,11 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => 
     return res.status(404).json({ error: "Assign an active teacher to this class first." });
   }
   const students = await db.prepare(
-    `SELECT users.full_name AS "firstName", students.student_id AS "studentId",
+    `SELECT students.name AS "firstName", students.student_id AS "studentId",
             students.roll_number AS "rollNumber"
      FROM students
-     JOIN users ON users.id = students.user_id
      WHERE students.class_number = ? AND students.school_code = ?
-       AND users.role = 'student' AND users.is_active = 1
+       AND students.is_active = 1
      ORDER BY students.roll_number`
   ).all(classNumber, schoolCode);
   res.json({
@@ -2159,7 +2238,7 @@ app.post("/api/mentors", requireAdmin, async (req, res) => {
 
   const teacher = await db.prepare(
     `SELECT id FROM users
-     WHERE username = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
+     WHERE userid = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(normalizedTeacherId, schoolCode);
   if (!teacher) {
     return res.status(404).json({ error: "Active teacher was not found." });
@@ -2204,8 +2283,8 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, async (req, res) =>
     return res.status(404).json({ error: "Assign a teacher to this class first." });
   }
   const duplicateMobile = await db.prepare(
-    `SELECT id FROM users
-     WHERE phone = ? AND role = 'student' AND school_code = ? AND is_active = 1`
+    `SELECT id FROM students
+     WHERE mobile_no = ? AND school_code = ? AND is_active = 1`
   ).get(mobile, schoolCode);
   if (duplicateMobile) {
     return res.status(409).json({ error: "This mobile number is already used by another student account." });
@@ -2242,7 +2321,7 @@ app.post("/api/mentor/login", async (req, res) => {
 
 app.get("/api/mentor/me", requireMentor, async (req, res) => {
   const teacher = await db.prepare(
-    `SELECT username AS "teacherId", full_name AS "fullName", subject,
+    `SELECT userid AS "teacherId", name AS "fullName", subject,
             class_teacher AS "classTeacher", phone, salary,
             school_code AS "schoolCode"
      FROM users WHERE id = ? AND school_code = ? AND role = 'teacher'`
@@ -2562,7 +2641,7 @@ app.get("/api/mentor/notices", requireMentor, async (req, res) => {
 app.get("/api/mentor/classes", requireMentor, async (req, res) => {
   const classes = await db.prepare(
     `SELECT teacher_mentors.class_number AS "classNumber",
-            COUNT(students.user_id) AS "studentCount"
+            COUNT(students.id) AS "studentCount"
      FROM teacher_mentors
      LEFT JOIN students
        ON students.class_number = teacher_mentors.class_number
@@ -2608,23 +2687,23 @@ app.post("/api/mentor/students", requireMentor, async (req, res) => {
   }
 
   const duplicateStudentId = await db.prepare(
-    "SELECT user_id FROM students WHERE student_id = ? AND school_code = ?"
+    "SELECT id FROM students WHERE student_id = ? AND school_code = ?"
   ).get(normalizedStudentId, schoolCode);
   const duplicateUserId = await db.prepare(
-    "SELECT id FROM users WHERE username = ? AND school_code = ?"
+    "SELECT id FROM students WHERE student_id = ? AND school_code = ?"
   ).get(normalizedStudentId, schoolCode);
   if (duplicateStudentId || duplicateUserId) {
     return res.status(409).json({ error: "This Student ID is already in use." });
   }
   const duplicateRollNumber = await db.prepare(
-    `SELECT user_id FROM students
+    `SELECT id FROM students
      WHERE roll_number = ? AND class_number = ? AND school_code = ?`
   ).get(normalizedRollNumber, normalizedClassNumber, schoolCode);
   if (duplicateRollNumber) {
     return res.status(409).json({ error: "This roll number is already in use in this class." });
   }
   const duplicateMobile = await db.prepare(
-    "SELECT id FROM users WHERE phone = ? AND role = 'student' AND school_code = ? AND is_active = 1"
+    "SELECT id FROM students WHERE mobile_no = ? AND school_code = ? AND is_active = 1"
   ).get(normalizedMobile, schoolCode);
   if (duplicateMobile) {
     return res.status(409).json({ error: "This mobile number is already used by another student account." });
@@ -2668,16 +2747,16 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, 
 
   const today = getSchoolDate();
   const students = await db.prepare(
-    `SELECT users.id AS "userId", users.full_name AS "firstName", users.phone AS mobile,
+    `SELECT students.id AS "userId", students.name AS "firstName", students.mobile_no AS mobile,
             students.student_id AS "studentId", students.roll_number AS "rollNumber",
             student_attendance.status AS "attendanceStatus"
      FROM students
-     JOIN users ON users.id = students.user_id
+
      LEFT JOIN student_attendance
-       ON student_attendance.student_user_id = students.user_id
+       ON student_attendance.student_id = students.id
        AND student_attendance.attendance_date = ?
      WHERE students.class_number = ? AND students.school_code = ?
-       AND users.is_active = 1
+       AND students.is_active = 1
      ORDER BY students.roll_number`
   ).all(today, classNumber, schoolCode);
 
@@ -2694,20 +2773,20 @@ app.patch("/api/mentor/students/:studentId/mobile", requireMentor, async (req, r
     return res.status(400).json({ error: "Enter a valid 10-digit student mobile number." });
   }
   const student = await db.prepare(
-    `SELECT students.user_id
+    `SELECT students.id
      FROM students
      JOIN teacher_mentors
        ON teacher_mentors.class_number = students.class_number
        AND teacher_mentors.school_code = students.school_code
-     WHERE students.user_id = ? AND students.school_code = ?
+     WHERE students.id = ? AND students.school_code = ?
        AND teacher_mentors.teacher_user_id = ?`
   ).get(studentUserId, schoolCode, req.session.user.id);
   if (!student) {
     return res.status(404).json({ error: "Student was not found in your assigned classes." });
   }
   const phoneInUse = await db.prepare(
-    `SELECT id FROM users
-     WHERE phone = ? AND role = 'student' AND school_code = ?
+    `SELECT id FROM students
+     WHERE mobile_no = ? AND school_code = ?
        AND is_active = 1 AND id != ?`
   ).get(mobile, schoolCode, studentUserId);
   if (phoneInUse) {
@@ -2743,14 +2822,14 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
   }
 
   const existing = await db.prepare(
-    `SELECT students.user_id, students.class_number AS "classNumber"
+    `SELECT students.id, students.class_number AS "classNumber"
      FROM students
-     JOIN users ON users.id = students.user_id
+
      JOIN teacher_mentors
        ON teacher_mentors.class_number = students.class_number
        AND teacher_mentors.school_code = students.school_code
-     WHERE students.user_id = ? AND students.school_code = ?
-       AND users.role = 'student' AND users.is_active = 1
+     WHERE students.id = ? AND students.school_code = ?
+       AND students.is_active = 1
        AND teacher_mentors.teacher_user_id = ?`
   ).get(studentUserId, schoolCode, req.session.user.id);
   if (!existing) {
@@ -2758,17 +2837,17 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
   }
 
   const duplicateStudentId = await db.prepare(
-    "SELECT user_id FROM students WHERE student_id = ? AND school_code = ? AND user_id != ?"
+    "SELECT id FROM students WHERE student_id = ? AND school_code = ? AND user_id != ?"
   ).get(normalizedStudentId, schoolCode, studentUserId);
   const duplicateUserId = await db.prepare(
-    "SELECT id FROM users WHERE username = ? AND school_code = ? AND id != ?"
+    "SELECT id FROM students WHERE student_id = ? AND school_code = ? AND id != ?"
   ).get(normalizedStudentId, schoolCode, studentUserId);
   if (duplicateStudentId || duplicateUserId) {
     return res.status(409).json({ error: "This Student ID is already in use." });
   }
 
   const duplicateRoll = await db.prepare(
-    `SELECT user_id FROM students
+    `SELECT id FROM students
      WHERE roll_number = ? AND class_number = ? AND school_code = ? AND user_id != ?`
   ).get(normalizedRollNumber, existing.classNumber, schoolCode, studentUserId);
   if (duplicateRoll) {
@@ -2776,8 +2855,8 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
   }
 
   const duplicateMobile = await db.prepare(
-    `SELECT id FROM users
-     WHERE phone = ? AND role = 'student' AND school_code = ? AND is_active = 1 AND id != ?`
+    `SELECT id FROM students
+     WHERE mobile_no = ? AND school_code = ? AND is_active = 1 AND id != ?`
   ).get(normalizedMobile, schoolCode, studentUserId);
   if (duplicateMobile) {
     return res.status(409).json({ error: "This mobile number is already used by another student account." });
@@ -2785,8 +2864,8 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
 
   const updateStudent = db.transaction(async () => {
     await db.prepare(
-      `UPDATE users
-       SET username = ?, full_name = ?, phone = ?, password_hash = ?
+      `UPDATE students
+       SET student_id = ?, name = ?, mobile_no = ?, password_hash = ?
        WHERE id = ? AND school_code = ?`
     ).run(
       normalizedStudentId,
@@ -2799,7 +2878,7 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
     await db.prepare(
       `UPDATE students
        SET student_id = ?, roll_number = ?
-       WHERE user_id = ? AND school_code = ?`
+       WHERE id = ? AND school_code = ?`
     ).run(normalizedStudentId, normalizedRollNumber, studentUserId, schoolCode);
   });
 
@@ -2852,7 +2931,7 @@ app.post("/api/mentor/attendance", requireMentor, async (req, res) => {
 
   const placeholders = normalizedRecords.map(() => "?").join(",");
   const assignedStudents = await db.prepare(
-    `SELECT user_id FROM students
+    `SELECT id FROM students
      WHERE class_number = ? AND school_code = ? AND user_id IN (${placeholders})`
   ).all(normalizedClassNumber, schoolCode, ...normalizedRecords.map((record) => record.studentUserId));
   if (assignedStudents.length !== normalizedRecords.length) {
@@ -2863,9 +2942,9 @@ app.post("/api/mentor/attendance", requireMentor, async (req, res) => {
   const saveAttendance = db.transaction(async () => {
     const saveRecord = await db.prepare(
       `INSERT INTO student_attendance
-         (student_user_id, attendance_date, status, marked_by)
+         (student_id, attendance_date, status, marked_by)
        VALUES (?, ?, ?, ?)
-       ON CONFLICT (student_user_id, attendance_date) DO UPDATE SET
+       ON CONFLICT (student_id, attendance_date) DO UPDATE SET
          status = excluded.status,
          marked_by = excluded.marked_by`
     );
@@ -2908,11 +2987,10 @@ app.get("/api/mentor/classes/:classNumber/attendance-history", requireMentor, as
   const filterStudentId = studentUserIdParam === "all" ? null : Number(studentUserIdParam);
 
   const students = await db.prepare(
-    `SELECT users.id AS "userId", users.full_name AS "firstName",
+    `SELECT students.id AS "userId", students.name AS "firstName",
             students.student_id AS "studentId", students.roll_number AS "rollNumber"
      FROM students
-     JOIN users ON users.id = students.user_id
-     WHERE students.class_number = ? AND students.school_code = ? AND users.is_active = 1
+     WHERE students.class_number = ? AND students.school_code = ? AND students.is_active = 1
      ORDER BY students.roll_number`
   ).all(classNumber, schoolCode);
 
@@ -2927,14 +3005,14 @@ app.get("/api/mentor/classes/:classNumber/attendance-history", requireMentor, as
     : await db.prepare(
         `SELECT student_attendance.attendance_date AS date,
                 student_attendance.status,
-                users.id AS "userId",
-                users.full_name AS "firstName",
+                students.id AS "userId",
+                students.name AS "firstName",
                 students.student_id AS "studentId",
                 students.roll_number AS "rollNumber"
          FROM student_attendance
-         JOIN students ON students.user_id = student_attendance.student_user_id
-         JOIN users ON users.id = students.user_id
-         WHERE students.class_number = ? AND students.school_code = ? AND users.is_active = 1
+         JOIN students ON students.id = student_attendance.student_id
+
+         WHERE students.class_number = ? AND students.school_code = ? AND students.is_active = 1
            AND student_attendance.attendance_date BETWEEN ? AND ?
          ORDER BY student_attendance.attendance_date DESC, students.roll_number`
       ).all(classNumber, schoolCode, firstDate, lastDate);
@@ -2993,20 +3071,20 @@ app.post("/api/student/login", async (req, res) => {
 
 app.get("/api/student/me", requireStudent, async (req, res) => {
   const student = await db.prepare(
-    `SELECT users.full_name AS "firstName", users.phone,
+    `SELECT students.name AS "firstName", students.mobile_no AS "phone",
             students.student_id AS "studentId", students.roll_number AS "rollNumber",
             students.class_number AS "classNumber", students.school_code AS "schoolCode",
             students.created_at AS "createdAt",
-            mentor_user.full_name AS "mentorName"
+            mentor_user.name AS "mentorName"
      FROM students
-     JOIN users ON users.id = students.user_id
+
      LEFT JOIN teacher_mentors
        ON teacher_mentors.class_number = students.class_number
        AND teacher_mentors.school_code = students.school_code
      LEFT JOIN users AS mentor_user
        ON mentor_user.id = teacher_mentors.teacher_user_id
        AND mentor_user.is_active = 1
-     WHERE students.user_id = ? AND students.school_code = ?`
+     WHERE students.id = ? AND students.school_code = ?`
   ).get(req.session.user.id, schoolCode);
   if (!student) {
     return res.status(404).json({ error: "Student record was not found." });
@@ -3052,12 +3130,14 @@ app.get("/api/student/attendance", requireStudent, async (req, res) => {
     lastDate = `${month}-31`;
   }
 
-  const records = await db.prepare(
-    `SELECT attendance_date AS date, status
-     FROM student_attendance
-     WHERE student_user_id = ? AND attendance_date BETWEEN ? AND ?
-     ORDER BY attendance_date DESC`
-  ).all(req.session.user.id, firstDate, lastDate);
+  const records = month > getSchoolDate().slice(0, 7)
+    ? []
+    : await db.prepare(
+        `SELECT attendance_date AS date, status
+         FROM student_attendance
+         WHERE student_id = ? AND attendance_date BETWEEN ? AND ?
+         ORDER BY attendance_date DESC`
+      ).all(req.session.user.id, firstDate, lastDate);
 
   res.json({
     records,
@@ -3270,8 +3350,8 @@ app.post("/api/driver/logout", requireDriver, async (req, res, next) => {
 
 app.get("/api/teacher-attendance/active", requireAdmin, async (req, res) => {
   const sessions = await db.prepare(
-    `SELECT attendance.id, users.username AS "teacherId",
-            users.full_name AS "teacherName", attendance.check_in AS "checkIn"
+    `SELECT attendance.id, users.userid AS "teacherId",
+            users.name AS "teacherName", attendance.check_in AS "checkIn"
      FROM attendance
      JOIN users ON users.id = attendance.user_id
      WHERE attendance.attendance_date = ? AND attendance.check_out IS NULL
@@ -3290,7 +3370,7 @@ app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
 
   const teacher = await db.prepare(
     `SELECT * FROM users
-     WHERE username = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
+     WHERE userid = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(teacherId.trim(), schoolCode);
   if (!teacher || !bcrypt.compareSync(password, teacher.password_hash)) {
     return res.status(401).json({ error: "School ID ya password galat hai." });
@@ -3326,8 +3406,8 @@ app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
     attendanceId: Number(result.lastInsertRowid),
     teacher: {
       id: teacher.id,
-      username: teacher.username,
-      fullName: teacher.full_name
+      username: teacher.userid,
+      fullName: teacher.name
     }
   });
 });
@@ -3346,7 +3426,7 @@ app.get("/api/teacher-attendance/my", requireAdmin, async (req, res) => {
   }
 
   const teacher = await db.prepare(
-    `SELECT id, username, full_name AS "fullName"
+    `SELECT id, userid AS "username", name AS "fullName"
      FROM users WHERE id = ? AND role = 'teacher' AND school_code = ?`
   ).get(teacherId, schoolCode);
   if (!teacher) {
@@ -3385,7 +3465,7 @@ app.get("/api/teacher-attendance/my", requireAdmin, async (req, res) => {
 
   res.json({
     teacher: {
-      username: teacher.username,
+      username: teacher.userid,
       fullName: teacher.fullName
     },
     records
@@ -3599,11 +3679,11 @@ app.get("/api/attendance/report", requireAdmin, async (req, res) => {
   }
 
   const teachers = await db.prepare(
-    `SELECT id, username, full_name AS "fullName"
+    `SELECT id, userid AS "username", name AS "fullName"
      FROM users
      WHERE role = 'teacher' AND school_code = ? AND is_active = 1
        ${teacherId === "all" ? "" : "AND id = ?"}
-     ORDER BY full_name`
+     ORDER BY name`
   ).all(...(teacherId === "all" ? [schoolCode] : [schoolCode, Number(teacherId)]));
   if (teacherId !== "all" && teachers.length === 0) {
     return res.status(404).json({ error: "Teacher was not found." });
@@ -3698,7 +3778,7 @@ app.get("/api/referrals", requireAdmin, async (req, res) => {
             referrals.reward_notes AS "rewardNotes",
             referrals.rewarded_at AS "rewardedAt",
             referrals.created_at AS "createdAt",
-            users.username AS "teacherId", users.full_name AS "teacherName"
+            users.userid AS "teacherId", users.name AS "teacherName"
      FROM referrals
      JOIN users ON users.id = referrals.created_by
      WHERE referrals.school_code = ?
@@ -3766,8 +3846,8 @@ app.get("/api/resignations", requireAdmin, async (req, res) => {
             resignation_requests.md_status AS "mdStatus",
             resignation_requests.principal_status AS "principalStatus",
             resignation_requests.created_at AS "createdAt",
-            users.username AS "teacherId",
-            users.full_name AS "teacherName"
+            users.userid AS "teacherId",
+            users.name AS "teacherName"
      FROM resignation_requests
      JOIN users ON users.id = resignation_requests.user_id
      WHERE resignation_requests.school_code = ?
@@ -3917,10 +3997,8 @@ async function isSessionActiveForRole(user, expectedRole) {
   }
   if (expectedRole === "student") {
     const activeStudent = await db.prepare(
-      `SELECT users.id FROM users
-       JOIN students ON students.user_id = users.id
-       WHERE users.id = ? AND users.role = 'student'
-         AND users.school_code = ? AND users.is_active = 1`
+      `SELECT id FROM students
+       WHERE id = ? AND school_code = ? AND is_active = 1`
     ).get(user.id, schoolCode);
     return Boolean(activeStudent);
   }
@@ -4077,6 +4155,10 @@ app.get(["/driver/dashboard", "/portal/driver", "/driver.html"], requireRolePage
 
 app.get("/index.html", async (req, res) => {
   res.redirect("/");
+});
+
+app.get("/developer", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "frontend", "developer.html"));
 });
 
 app.use(express.static(path.join(__dirname, "..", "frontend")));

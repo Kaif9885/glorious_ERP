@@ -69,7 +69,9 @@ function prepare(sql) {
         const table = insert[1].toLowerCase();
         const pk = table === "mobile_tokens"
           ? "token"
-          : ["students", "driver_locations", "driver_routes", "student_security_answers"].includes(table) ? "user_id" : "id";
+          : ["student_security_answers", "driver_locations", "driver_routes"].includes(table)
+            ? (table === "student_security_answers" ? "student_id" : "user_id")
+            : "id";
         query += ` RETURNING ${pk}`;
       }
       const result = await getExecutor().query(query, values);
@@ -125,65 +127,59 @@ const db = {
   }
 };
 
-async function addDemoAccount(username, password, fullName, role, schoolCode = "GHSC", phone = "") {
+async function addDemoAccount(userid, password, name, role, schoolCode = "GHSC", phone = "") {
   const exists = await db.prepare(
-    "SELECT id FROM users WHERE username = ? AND school_code = ?"
-  ).get(username, schoolCode);
+    "SELECT id FROM users WHERE userid = ? AND school_code = ?"
+  ).get(userid, schoolCode);
   if (!exists) {
     await db.prepare(
-      `INSERT INTO users (username, password_hash, full_name, role, school_code, phone)
+      `INSERT INTO users (userid, password_hash, name, role, school_code, phone)
        VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(username, bcrypt.hashSync(password, 10), fullName, role, schoolCode, phone);
+    ).run(userid, bcrypt.hashSync(password, 10), name, role, schoolCode, phone);
   }
 }
 
-async function addDemoTeacher(username, fullName, subject, classTeacher, phone, salary) {
+async function addDemoTeacher(userid, name, subject, classTeacher, phone, salary) {
   const existing = await db.prepare(
-    "SELECT id, role, phone, password_hash FROM users WHERE username = ? AND school_code = ?"
-  ).get(username, "GHSC");
+    "SELECT id, phone, password_hash FROM users WHERE userid = ? AND school_code = ?"
+  ).get(userid, "GHSC");
   if (!existing) {
     await db.prepare(
       `INSERT INTO users
-       (username, password_hash, full_name, role, school_code,
-        subject, class_teacher, phone, salary)
+       (userid, password_hash, name, role, school_code, subject, class_teacher, phone, salary)
        VALUES (?, ?, ?, 'teacher', 'GHSC', ?, ?, ?, ?)`
-    ).run(username, bcrypt.hashSync(phone, 10), fullName, subject, classTeacher, phone, salary);
-  } else if (
-    existing.role === "teacher" && existing.phone &&
-    bcrypt.compareSync("teacher123", existing.password_hash)
-  ) {
+    ).run(userid, bcrypt.hashSync(phone, 10), name, subject, classTeacher, phone, salary);
+  } else if (existing.phone && bcrypt.compareSync("teacher123", existing.password_hash)) {
     await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?")
       .run(bcrypt.hashSync(existing.phone, 10), existing.id);
   }
 }
 
 async function addDemoStudent() {
-  const exists = await db.prepare(
-    `SELECT users.id FROM users
-     LEFT JOIN students ON students.user_id = users.id
-     WHERE users.school_code = 'GHSC'
-       AND (users.username = 'STU001' OR students.student_id = 'STU001')`
-  ).get();
-  if (exists) return;
+  const demoStudents = [
+    ["STU001", "Demo Student", 1, "DEMO-1", "9876543211"],
+    ["STU002", "Aarav Sharma", 2, "01", "9876543222"],
+    ["STU003", "Ananya Singh", 5, "12", "9876543233"]
+  ];
 
-  const phone = "9876543211";
-  const passwordHash = bcrypt.hashSync(phone, 10);
-  await db.transaction(async () => {
-    const user = await db.prepare(
-      `INSERT INTO users (username, password_hash, full_name, role, school_code, phone)
-       VALUES ('STU001', ?, 'Demo Student', 'student', 'GHSC', ?)`
-    ).run(passwordHash, phone);
+  for (const [studentId, name, classNumber, rollNumber, mobile] of demoStudents) {
+    const exists = await db.prepare(
+      "SELECT id FROM students WHERE student_id = ? AND school_code = 'GHSC'"
+    ).get(studentId);
+    if (exists) continue;
+
     await db.prepare(
-      `INSERT INTO students (user_id, student_id, roll_number, class_number, school_code)
-       VALUES (?, 'STU001', 'DEMO-1', 1, 'GHSC')`
-    ).run(user.lastInsertRowid);
-  })();
+      `INSERT INTO students
+       (student_id, name, class_number, roll_number, mobile_no, password_hash, school_code)
+       VALUES (?, ?, ?, ?, ?, ?, 'GHSC')`
+    ).run(studentId, name, classNumber, rollNumber, mobile, bcrypt.hashSync(mobile, 10));
+  }
 }
 
 async function seedDemoAccounts() {
   await addDemoAccount("admin", "9876543210", "School Administrator", "admin", "GHSC", "9876543210");
   const owner = await db.prepare(
-    "SELECT id, phone, password_hash FROM users WHERE username = 'admin' AND role = 'admin' AND school_code = 'GHSC'"
+    "SELECT id, phone, password_hash FROM users WHERE userid = 'admin' AND role = 'admin' AND school_code = 'GHSC'"
   ).get();
   if (owner && !owner.phone && bcrypt.compareSync("admin123", owner.password_hash)) {
     await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?")
@@ -191,6 +187,16 @@ async function seedDemoAccounts() {
   }
   await addDemoTeacher("T001", "Mrs. Kavita Joshi", "Maths", "10-A", "9811111111", 42000);
   await addDemoTeacher("T002", "Mr. Imran Khan", "Science", "9-A", "9822222222", 40000);
+  await addDemoAccount("director", "9876543220", "School Director", "director", "GHSC", "9876543220");
+  await addDemoAccount("principal", "9876543221", "School Principal", "principal", "GHSC", "9876543221");
+  await addDemoAccount(
+    "managingdirector",
+    "9876543223",
+    "Managing Director",
+    "managing_director",
+    "GHSC",
+    "9876543223"
+  );
   const founderId = process.env.FOUNDER_ID || "founder";
   const founderMobile = process.env.FOUNDER_MOBILE || "9876543214";
   await addDemoAccount(founderId, founderMobile, "School Founder", "founder", "GHSC", founderMobile);
@@ -208,8 +214,8 @@ async function seedDemoAccounts() {
   await addDemoStudent();
   await db.prepare(
     `UPDATE users SET is_active = 0
-     WHERE role = 'teacher' AND username = 'teacher'
-       AND full_name IN ('Demo Teacher', 'GCC Demo Teacher')`
+     WHERE role = 'teacher' AND userid = 'teacher'
+       AND name IN ('Demo Teacher', 'GCC Demo Teacher')`
   ).run();
 }
 
