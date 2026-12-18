@@ -630,14 +630,19 @@ app.post("/api/security-code", async (req, res) => {
 app.post("/api/login", async (req, res, next) => {
   const { role, username, password, challengeId, securityCode } = req.body || {};
   const normalizedUsername = typeof username === "string" ? username.trim() : "";
-  const normalizedMobile = typeof password === "string" ? password.trim() : "";
+  const normalizedPassword = typeof password === "string" ? password.trim() : "";
+  const normalizedMobile = normalizedPassword;
   if (!["admin", "owner", "founder", "teacher", "student", "driver", "coaching"].includes(role)) {
     return res.status(400).json({ error: "Choose Admin, Founder, Teacher, Student, Driver, or Coaching." });
   }
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedUsername)) {
     return res.status(400).json({ error: "Enter a valid ID for the selected role." });
   }
-  if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
+  if (role === "student") {
+    if (!normalizedPassword || normalizedPassword.length > 64) {
+      return res.status(400).json({ error: "Enter your password." });
+    }
+  } else if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
     return res.status(400).json({ error: "Enter your registered 10-digit mobile number in the password field." });
   }
   if (!verifySecurityChallenge(challengeId, securityCode)) {
@@ -681,18 +686,27 @@ app.post("/api/login", async (req, res, next) => {
     ) {
       return res.status(401).json({ error: "Coaching ID or mobile password is incorrect." });
     }
+  } else if (role === "student") {
+    const matches = await db.prepare(
+      `SELECT users.*, students.student_id, students.roll_number, students.class_number
+       FROM users
+       JOIN students ON students.user_id = users.id
+       WHERE students.student_id = ? AND users.role = 'student'
+         AND users.school_code = ? AND users.is_active = 1`
+    ).all(normalizedUsername, schoolCode);
+    if (
+      matches.length !== 1 ||
+      !matches[0].password_hash ||
+      !bcrypt.compareSync(normalizedPassword, matches[0].password_hash)
+    ) {
+      return res.status(401).json({ error: "Student ID or password is incorrect." });
+    }
+    user = matches[0];
   } else {
-    const userQuery = role === "student"
-      ? `SELECT users.*, students.student_id, students.roll_number, students.class_number
-         FROM users
-         JOIN students ON students.user_id = users.id
-         WHERE users.phone = ? AND users.role = 'student'
-           AND students.student_id = ? AND users.school_code = ? AND users.is_active = 1`
-      : `SELECT * FROM users
-         WHERE phone = ? AND role = ? AND username = ? AND school_code = ? AND is_active = 1`;
-    const matches = role === "student"
-      ? await db.prepare(userQuery).all(normalizedMobile, normalizedUsername, schoolCode)
-      : await db.prepare(userQuery).all(normalizedMobile, role, normalizedUsername, schoolCode);
+    const matches = await db.prepare(
+      `SELECT * FROM users
+       WHERE phone = ? AND role = ? AND username = ? AND school_code = ? AND is_active = 1`
+    ).all(normalizedMobile, role, normalizedUsername, schoolCode);
     if (matches.length !== 1) {
       return res.status(401).json({ error: "Mobile number or password is incorrect." });
     }
@@ -700,6 +714,395 @@ app.post("/api/login", async (req, res, next) => {
   }
 
   beginPortalSession(req, res, next, user, "user");
+});
+
+const studentResetTokens = new Map();
+const studentResetTokenLifetime = 10 * 60 * 1000;
+
+function createStudentResetToken(userId, studentId) {
+  const now = Date.now();
+  for (const [token, entry] of studentResetTokens) {
+    if (entry.expiresAt <= now) studentResetTokens.delete(token);
+  }
+  while (studentResetTokens.size >= 1000) {
+    studentResetTokens.delete(studentResetTokens.keys().next().value);
+  }
+  const token = crypto.randomBytes(32).toString("hex");
+  studentResetTokens.set(token, {
+    userId,
+    studentId,
+    expiresAt: now + studentResetTokenLifetime
+  });
+  return token;
+}
+
+function getValidStudentResetToken(token) {
+  if (typeof token !== "string" || !token) return null;
+  const entry = studentResetTokens.get(token);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    studentResetTokens.delete(token);
+    return null;
+  }
+  return entry;
+}
+
+function normalizeDob(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
+  const [year, month, day] = text.split("-").map(Number);
+  const currentYear = new Date().getFullYear();
+  if (year < 1990 || year > currentYear || month < 1 || month > 12 || day < 1 || day > 31) return "";
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return "";
+  }
+  return text;
+}
+
+function normalizeSecurityText(value, kind = "general") {
+  let cleaned = (typeof value === "string" ? value : "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+
+  const tokens = cleaned.split(" ");
+  const fillerWords = kind === "teacher"
+    ? new Set(["mr", "mrs", "ms", "miss", "dr", "sir", "madam", "maam", "mam", "ji", "teacher"])
+    : kind === "color"
+      ? new Set(["color", "colour"])
+      : new Set();
+  if (fillerWords.size > 0) {
+    const filtered = tokens.filter((word) => !fillerWords.has(word));
+    if (filtered.length > 0) cleaned = filtered.join(" ");
+  }
+  return cleaned;
+}
+
+function collapseRepeatedLetters(value) {
+  return value.replace(/(.)\1+/g, "$1");
+}
+
+function damerauLevenshtein(a, b) {
+  const lenA = a.length;
+  const lenB = b.length;
+  if (lenA === 0) return lenB;
+  if (lenB === 0) return lenA;
+
+  const dp = Array.from({ length: lenA + 1 }, () => new Array(lenB + 1).fill(0));
+  for (let i = 0; i <= lenA; i += 1) dp[i][0] = i;
+  for (let j = 0; j <= lenB; j += 1) dp[0][j] = j;
+
+  for (let i = 1; i <= lenA; i += 1) {
+    for (let j = 1; j <= lenB; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return dp[lenA][lenB];
+}
+
+function isFuzzyAnswerMatch(saved, input, kind = "general") {
+  const normSaved = normalizeSecurityText(saved, kind);
+  const normInput = normalizeSecurityText(input, kind);
+  if (!normSaved || !normInput) return false;
+  if (normSaved === normInput) return true;
+
+  const collapsedSaved = collapseRepeatedLetters(normSaved);
+  const collapsedInput = collapseRepeatedLetters(normInput);
+  if (collapsedSaved === collapsedInput) return true;
+
+  const maxLen = Math.max(normSaved.length, normInput.length);
+  const distance = damerauLevenshtein(normSaved, normInput);
+  const allowedDistance = maxLen <= 3
+    ? 0
+    : maxLen <= 5
+      ? 1
+      : maxLen <= 9
+        ? 2
+        : Math.min(4, Math.floor(maxLen * 0.25));
+  if (distance <= allowedDistance) return true;
+
+  if (Math.max(collapsedSaved.length, collapsedInput.length) >= 4) {
+    const collapsedDistance = damerauLevenshtein(collapsedSaved, collapsedInput);
+    if (collapsedDistance <= 1) return true;
+  }
+  return false;
+}
+
+function parseStudentSecurityAnswers(body) {
+  const dob = normalizeDob(body?.dob);
+  const favouriteColor = normalizeSecurityText(body?.favouriteColor, "color");
+  const favouriteTeacher = normalizeSecurityText(body?.favouriteTeacher, "teacher");
+  const favouriteFood = normalizeSecurityText(body?.favouriteFood, "general");
+  const favouriteHobby = normalizeSecurityText(body?.favouriteHobby, "general");
+
+  if (!dob) {
+    return { error: "Select a valid Date of Birth." };
+  }
+  if (!favouriteColor || favouriteColor.length > 100) {
+    return { error: "Enter your Favourite Colour." };
+  }
+  if (!favouriteTeacher || favouriteTeacher.length > 100) {
+    return { error: "Enter your Favourite Teacher's name." };
+  }
+  if (!favouriteFood || favouriteFood.length > 100) {
+    return { error: "Enter your Favourite Food." };
+  }
+  if (!favouriteHobby || favouriteHobby.length > 100) {
+    return { error: "Enter your Favourite Hobby." };
+  }
+
+  return {
+    dob,
+    favouriteColor,
+    favouriteTeacher,
+    favouriteFood,
+    favouriteHobby
+  };
+}
+
+app.post("/api/student/change-password/verify", async (req, res) => {
+  const { studentId, oldPassword, newPassword } = req.body || {};
+  const normalizedStudentId = typeof studentId === "string" ? studentId.trim() : "";
+  const normalizedOldPassword = typeof oldPassword === "string" ? oldPassword.trim() : "";
+  const normalizedNewPassword = typeof newPassword === "string" ? newPassword.trim() : "";
+
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedStudentId)) {
+    return res.status(400).json({ error: "Enter a valid Student ID." });
+  }
+  if (!normalizedOldPassword) {
+    return res.status(400).json({ error: "Enter your old password." });
+  }
+  if (normalizedNewPassword.length < 6 || normalizedNewPassword.length > 64) {
+    return res.status(400).json({ error: "New password must be between 6 and 64 characters." });
+  }
+  if (normalizedOldPassword === normalizedNewPassword) {
+    return res.status(400).json({ error: "New password must be different from your old password." });
+  }
+
+  const matches = await db.prepare(
+    `SELECT users.id, users.password_hash
+     FROM users
+     JOIN students ON students.user_id = users.id
+     WHERE students.student_id = ? AND users.role = 'student'
+       AND users.school_code = ? AND users.is_active = 1`
+  ).all(normalizedStudentId, schoolCode);
+
+  if (
+    matches.length !== 1 ||
+    !matches[0].password_hash ||
+    !bcrypt.compareSync(normalizedOldPassword, matches[0].password_hash)
+  ) {
+    return res.status(401).json({ error: "Student ID or old password is incorrect." });
+  }
+
+  res.json({ ok: true });
+});
+
+app.post("/api/student/change-password", async (req, res) => {
+  const { studentId, oldPassword, newPassword } = req.body || {};
+  const normalizedStudentId = typeof studentId === "string" ? studentId.trim() : "";
+  const normalizedOldPassword = typeof oldPassword === "string" ? oldPassword.trim() : "";
+  const normalizedNewPassword = typeof newPassword === "string" ? newPassword.trim() : "";
+
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedStudentId)) {
+    return res.status(400).json({ error: "Enter a valid Student ID." });
+  }
+  if (!normalizedOldPassword) {
+    return res.status(400).json({ error: "Enter your old password." });
+  }
+  if (normalizedNewPassword.length < 6 || normalizedNewPassword.length > 64) {
+    return res.status(400).json({ error: "New password must be between 6 and 64 characters." });
+  }
+  if (normalizedOldPassword === normalizedNewPassword) {
+    return res.status(400).json({ error: "New password must be different from your old password." });
+  }
+
+  const security = parseStudentSecurityAnswers(req.body);
+  if (security.error) {
+    return res.status(400).json({ error: security.error });
+  }
+
+  const matches = await db.prepare(
+    `SELECT users.id, users.password_hash
+     FROM users
+     JOIN students ON students.user_id = users.id
+     WHERE students.student_id = ? AND users.role = 'student'
+       AND users.school_code = ? AND users.is_active = 1`
+  ).all(normalizedStudentId, schoolCode);
+
+  if (
+    matches.length !== 1 ||
+    !matches[0].password_hash ||
+    !bcrypt.compareSync(normalizedOldPassword, matches[0].password_hash)
+  ) {
+    return res.status(401).json({ error: "Student ID or old password is incorrect." });
+  }
+
+  const savePasswordAndSecurity = db.transaction(async () => {
+    await db.prepare(
+      "UPDATE users SET password_hash = ? WHERE id = ? AND school_code = ?"
+    ).run(bcrypt.hashSync(normalizedNewPassword, 10), matches[0].id, schoolCode);
+
+    await db.prepare(
+      `INSERT INTO student_security_answers
+         (user_id, dob, favourite_color, favourite_teacher, favourite_food, favourite_hobby, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id) DO UPDATE SET
+         dob = EXCLUDED.dob,
+         favourite_color = EXCLUDED.favourite_color,
+         favourite_teacher = EXCLUDED.favourite_teacher,
+         favourite_food = EXCLUDED.favourite_food,
+         favourite_hobby = EXCLUDED.favourite_hobby,
+         updated_at = EXCLUDED.updated_at`
+    ).run(
+      matches[0].id,
+      security.dob,
+      security.favouriteColor,
+      security.favouriteTeacher,
+      security.favouriteFood,
+      security.favouriteHobby,
+      new Date().toISOString()
+    );
+  });
+
+  await savePasswordAndSecurity();
+
+  res.json({
+    message: "Password changed and security questions saved! You can now log in with your new password."
+  });
+});
+
+app.post("/api/student/forgot-password/check", async (req, res) => {
+  const normalizedStudentId = typeof req.body?.studentId === "string" ? req.body.studentId.trim() : "";
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedStudentId)) {
+    return res.status(400).json({ error: "Enter a valid Student ID." });
+  }
+
+  const matches = await db.prepare(
+    `SELECT students.student_id, ssa.dob
+     FROM users
+     JOIN students ON students.user_id = users.id
+     LEFT JOIN student_security_answers ssa ON ssa.user_id = users.id
+     WHERE students.student_id = ? AND users.role = 'student'
+       AND users.school_code = ? AND users.is_active = 1`
+  ).all(normalizedStudentId, schoolCode);
+
+  if (matches.length !== 1) {
+    return res.status(404).json({ error: "Student ID was not found or is inactive." });
+  }
+
+  if (!matches[0].dob) {
+    return res.json({
+      hasSecurityAnswers: false,
+      studentId: matches[0].student_id,
+      message: "Security questions are not set up for this account yet. Please contact your class mentor to reset your password."
+    });
+  }
+
+  res.json({
+    hasSecurityAnswers: true,
+    studentId: matches[0].student_id
+  });
+});
+
+app.post("/api/student/forgot-password/verify", async (req, res) => {
+  const normalizedStudentId = typeof req.body?.studentId === "string" ? req.body.studentId.trim() : "";
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedStudentId)) {
+    return res.status(400).json({ error: "Enter a valid Student ID." });
+  }
+
+  const security = parseStudentSecurityAnswers(req.body);
+  if (security.error) {
+    return res.status(400).json({ error: security.error });
+  }
+
+  const matches = await db.prepare(
+    `SELECT users.id, students.student_id,
+            ssa.dob, ssa.favourite_color, ssa.favourite_teacher,
+            ssa.favourite_food, ssa.favourite_hobby
+     FROM users
+     JOIN students ON students.user_id = users.id
+     LEFT JOIN student_security_answers ssa ON ssa.user_id = users.id
+     WHERE students.student_id = ? AND users.role = 'student'
+       AND users.school_code = ? AND users.is_active = 1`
+  ).all(normalizedStudentId, schoolCode);
+
+  if (matches.length !== 1) {
+    return res.status(401).json({ error: "Student ID was not found or is inactive." });
+  }
+
+  const record = matches[0];
+  if (!record.dob) {
+    return res.status(400).json({
+      error: "Security questions are not set up for this account yet. Please contact your class mentor to reset your password."
+    });
+  }
+
+  const allMatch =
+    record.dob === security.dob &&
+    isFuzzyAnswerMatch(record.favourite_color, req.body?.favouriteColor, "color") &&
+    isFuzzyAnswerMatch(record.favourite_teacher, req.body?.favouriteTeacher, "teacher") &&
+    isFuzzyAnswerMatch(record.favourite_food, req.body?.favouriteFood, "general") &&
+    isFuzzyAnswerMatch(record.favourite_hobby, req.body?.favouriteHobby, "general");
+
+  if (!allMatch) {
+    return res.status(401).json({
+      error: "One or more security answers did not match. Please contact your class mentor to reset your password."
+    });
+  }
+
+  const resetToken = createStudentResetToken(record.id, record.student_id);
+  res.json({
+    resetToken,
+    studentId: record.student_id,
+    message: "All 5 answers verified! Now create your new password."
+  });
+});
+
+app.post("/api/student/forgot-password/reset", async (req, res) => {
+  const { resetToken, newPassword, confirmPassword } = req.body || {};
+  const tokenEntry = getValidStudentResetToken(resetToken);
+  if (!tokenEntry) {
+    return res.status(401).json({
+      error: "Your verification session expired. Please verify your 5 security answers again."
+    });
+  }
+
+  const normalizedNewPassword = typeof newPassword === "string" ? newPassword.trim() : "";
+  const normalizedConfirmPassword = typeof confirmPassword === "string" ? confirmPassword.trim() : "";
+
+  if (normalizedNewPassword.length < 6 || normalizedNewPassword.length > 64) {
+    return res.status(400).json({ error: "New password must be between 6 and 64 characters." });
+  }
+  if (normalizedNewPassword !== normalizedConfirmPassword) {
+    return res.status(400).json({ error: "New password and confirm password do not match." });
+  }
+
+  studentResetTokens.delete(resetToken);
+
+  await db.prepare(
+    "UPDATE users SET password_hash = ? WHERE id = ? AND school_code = ?"
+  ).run(bcrypt.hashSync(normalizedNewPassword, 10), tokenEntry.userId, schoolCode);
+
+  res.json({
+    studentId: tokenEntry.studentId,
+    message: "Password reset successfully! You can now log in with your new password."
+  });
 });
 
 app.post("/api/coaching/login", async (req, res, next) => {
@@ -2617,23 +3020,44 @@ app.post("/api/student/logout", requireStudent, async (req, res, next) => {
 });
 
 app.get("/api/student/attendance", requireStudent, async (req, res) => {
-  const month = req.query.month === undefined
-    ? getSchoolDate().slice(0, 7)
-    : req.query.month;
-  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-    return res.status(400).json({ error: "Choose a valid attendance month." });
+  const hasRange = req.query.from !== undefined || req.query.to !== undefined;
+  let firstDate;
+  let lastDate;
+
+  if (hasRange) {
+    const from = typeof req.query.from === "string" ? req.query.from.trim() : "";
+    const to = typeof req.query.to === "string" ? req.query.to.trim() : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      return res.status(400).json({ error: "Select valid FROM and To dates." });
+    }
+    if (from > to) {
+      return res.status(400).json({ error: "FROM date cannot be after To date." });
+    }
+    firstDate = from;
+    lastDate = to;
+  } else {
+    const month = req.query.month === undefined
+      ? getSchoolDate().slice(0, 7)
+      : req.query.month;
+    if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      return res.status(400).json({ error: "Choose a valid attendance month." });
+    }
+    if (month > getSchoolDate().slice(0, 7)) {
+      return res.json({
+        records: [],
+        summary: { present: 0, absent: 0, marked: 0 }
+      });
+    }
+    firstDate = `${month}-01`;
+    lastDate = `${month}-31`;
   }
 
-  const firstDate = `${month}-01`;
-  const lastDate = `${month}-31`;
-  const records = month > getSchoolDate().slice(0, 7)
-    ? []
-    : await db.prepare(
-        `SELECT attendance_date AS date, status
-         FROM student_attendance
-         WHERE student_user_id = ? AND attendance_date BETWEEN ? AND ?
-         ORDER BY attendance_date DESC`
-      ).all(req.session.user.id, firstDate, lastDate);
+  const records = await db.prepare(
+    `SELECT attendance_date AS date, status
+     FROM student_attendance
+     WHERE student_user_id = ? AND attendance_date BETWEEN ? AND ?
+     ORDER BY attendance_date DESC`
+  ).all(req.session.user.id, firstDate, lastDate);
 
   res.json({
     records,

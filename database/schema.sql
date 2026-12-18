@@ -250,6 +250,16 @@ CREATE TABLE IF NOT EXISTS mobile_tokens (
   created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
 );
 
+CREATE TABLE IF NOT EXISTS student_security_answers (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  dob TEXT NOT NULL,
+  favourite_color TEXT NOT NULL,
+  favourite_teacher TEXT NOT NULL,
+  favourite_food TEXT NOT NULL,
+  favourite_hobby TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+);
+
 CREATE INDEX IF NOT EXISTS attendance_date_idx ON attendance (attendance_date);
 CREATE INDEX IF NOT EXISTS login_sessions_user_time_idx ON login_sessions (user_id, logged_in_at);
 CREATE INDEX IF NOT EXISTS active_teacher_idx ON users (role, school_code, is_active);

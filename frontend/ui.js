@@ -1,6 +1,6 @@
 function decorateSchoolHeadings() {
   document.querySelectorAll("h1, h2").forEach((heading) => {
-    if (heading.querySelector(".heading-icon")) return;
+    if (heading.dataset.noHeadingIcon === "1" || heading.querySelector(".heading-icon")) return;
     const headingText = heading.textContent.trim();
     if (/^(💰|⏳)/u.test(headingText)) return;
     const label = headingText.toLowerCase();

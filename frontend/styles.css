@@ -502,6 +502,104 @@ button {
   min-height: 0;
 }
 
+.login-portal-success {
+  margin: 0;
+  text-align: center;
+  padding: 9px 11px;
+  border: 1px solid #3c8c6266;
+  border-radius: 6px;
+  background: #2f7a5322;
+  color: #a9e5c1;
+  font-size: 12px;
+}
+
+.login-portal-success:empty {
+  display: none;
+}
+
+.change-password-heading {
+  margin: 0 0 3px;
+  font-size: 16px;
+  color: #f1f6f3;
+}
+
+.change-password-panel .login-panel-header .muted {
+  margin: 0;
+  font-size: 12px;
+}
+
+.login-helper-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.login-helper-button {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #354a3f;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.login-helper-button:hover {
+  background: #f4b52f14;
+  border-color: #f4b52f66;
+}
+
+.back-to-login-button {
+  margin-top: 10px;
+}
+
+.security-questions-divider {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.security-questions-step-header {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  margin-bottom: 4px;
+}
+
+.security-questions-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.security-questions-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.change-password-panel input[type="date"] {
+  color-scheme: dark;
+}
+
+.forgot-password-note {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #f4b52f44;
+  border-radius: 6px;
+  background: #f4b52f12;
+  color: #e9e0c7;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
 label {
   margin-top: 2px;
   color: #c1ccc5;
@@ -677,6 +775,171 @@ input[type="checkbox"] {
 .sidebar .brand {
   min-height: 36px;
   padding: 0 8px;
+}
+
+.student-portal-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.student-brand-bar {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px 20px;
+  border-bottom: 1px solid #1d352b;
+  background: var(--sidebar);
+}
+
+.student-top-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.student-welcome-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 20px;
+  border-bottom: 1px solid #244034;
+  background: linear-gradient(90deg, #153126 0%, #10241c 100%);
+  color: #c8d6ce;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.role-dashboard.has-welcome-bar .role-sidebar {
+  top: 96px;
+  height: calc(100vh - 96px);
+  min-height: 0;
+}
+
+.role-dashboard.has-welcome-bar .role-sidebar .navigation {
+  margin-top: 8px;
+}
+
+.student-attendance-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.student-attendance-heading h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #f3f7f4;
+}
+
+.student-attendance-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid #f4b52f55;
+  border-radius: 9px;
+  background: #f4b52f14;
+  color: var(--gold);
+}
+
+.student-attendance-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.attendance-range-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+}
+
+.attendance-range-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e4ece7;
+  white-space: nowrap;
+}
+
+.required-star {
+  color: var(--red);
+}
+
+.attendance-range-colon {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.attendance-range-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 700;
+  color: #c8d6ce;
+  flex: 1 1 180px;
+  min-width: 170px;
+}
+
+.attendance-range-field input[type="date"] {
+  flex: 1;
+  min-width: 0;
+  font-style: normal;
+  font-weight: 500;
+  color-scheme: dark;
+}
+
+.attendance-submit-btn {
+  flex: 0 0 auto;
+  min-width: 100px;
+  min-height: 37px;
+}
+
+.attendance-no-records {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid #ef6a5255;
+  border-radius: 7px;
+  background: #ef6a5216;
+  color: #f49b8a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.attendance-no-records svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+#student-attendance-results .portal-summary {
+  margin-bottom: 14px;
+}
+
+.sidebar-welcome-name {
+  color: #f3f7f4;
+  font-weight: 700;
+}
+
+.sidebar-welcome-id {
+  color: var(--gold);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .navigation {
@@ -2273,6 +2536,12 @@ button:disabled {
 
   .role-dashboard {
     grid-template-columns: 1fr;
+  }
+
+  .role-dashboard.has-welcome-bar .role-sidebar {
+    top: auto;
+    height: auto;
+    min-height: 0;
   }
 
   .role-sidebar {

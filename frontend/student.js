@@ -2,7 +2,10 @@ const loginPanel = document.querySelector("#student-login");
 const dashboardPanel = document.querySelector("#student-dashboard");
 const loginError = document.querySelector("#student-login-error");
 const pageError = document.querySelector("#student-page-error");
-const monthInput = document.querySelector("#student-attendance-month");
+const fromDateInput = document.querySelector("#student-attendance-from");
+const toDateInput = document.querySelector("#student-attendance-to");
+const attendanceResults = document.querySelector("#student-attendance-results");
+const attendanceEmpty = document.querySelector("#student-attendance-empty");
 
 async function request(url, options = {}) {
   const response = await fetch(url, {
@@ -44,22 +47,36 @@ function showLogin() {
 
 async function loadAttendance() {
   pageError.textContent = "";
+  const from = fromDateInput?.value.trim() || "";
+  const to = toDateInput?.value.trim() || "";
+  if (!from || !to) {
+    throw new Error("Select both FROM and To dates.");
+  }
+  if (from > to) {
+    throw new Error("FROM date cannot be after To date.");
+  }
   const { records, summary } = await request(
-    `/api/student/attendance?month=${encodeURIComponent(monthInput.value)}`
+    `/api/student/attendance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
   );
   document.querySelector("#student-present-count").textContent = summary.present;
   document.querySelector("#student-absent-count").textContent = summary.absent;
   document.querySelector("#student-marked-count").textContent = summary.marked;
-  document.querySelector("#student-attendance-table").innerHTML = records.length
-    ? `<table>
-        <thead><tr><th>Date</th><th>Status</th></tr></thead>
-        <tbody>${records.map((record) => `
-          <tr>
-            <td>${escapeHtml(formatDate(record.date))}</td>
-            <td><span class="status-pill ${record.status === "Present" ? "present" : ""}">${escapeHtml(record.status)}</span></td>
-          </tr>`).join("")}</tbody>
-      </table>`
-    : '<div class="table-empty">Is mahine abhi attendance mark nahi hui hai.</div>';
+  if (!records.length) {
+    attendanceResults?.classList.add("hidden");
+    attendanceEmpty?.classList.remove("hidden");
+    document.querySelector("#student-attendance-table").innerHTML = "";
+    return;
+  }
+  attendanceEmpty?.classList.add("hidden");
+  attendanceResults?.classList.remove("hidden");
+  document.querySelector("#student-attendance-table").innerHTML = `<table>
+      <thead><tr><th>Date</th><th>Status</th></tr></thead>
+      <tbody>${records.map((record) => `
+        <tr>
+          <td>${escapeHtml(formatDate(record.date))}</td>
+          <td><span class="status-pill ${record.status === "Present" ? "present" : ""}">${escapeHtml(record.status)}</span></td>
+        </tr>`).join("")}</tbody>
+    </table>`;
 }
 
 function renderStudentProfile(student) {
@@ -116,21 +133,31 @@ function setStudentPage(pageName) {
 
 async function showStudentPortal() {
   const { student, today } = await request("/api/student/me");
+  const welcomeElement = document.querySelector("#student-welcome");
+  if (welcomeElement) {
+    const displayName = String(student.firstName || "").trim() || "Student";
+    const displayId = String(student.studentId || "").trim();
+    welcomeElement.innerHTML = displayId
+      ? `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong> <span class="sidebar-welcome-id">[${escapeHtml(displayId)}]</span>`
+      : `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong>`;
+    welcomeElement.classList.remove("hidden");
+  }
   const profileElement = document.querySelector("#student-profile");
   if (profileElement) {
     profileElement.textContent =
       `${student.firstName} · Student ID: ${student.studentId} · Roll no: ${student.rollNumber} · Class ${student.classNumber}`;
   }
   renderStudentProfile(student);
-  monthInput.value = today.slice(0, 7);
-  monthInput.max = today.slice(0, 7);
+  if (fromDateInput) fromDateInput.max = today;
+  if (toDateInput) toDateInput.max = today;
+  attendanceResults?.classList.add("hidden");
+  attendanceEmpty?.classList.add("hidden");
   loginPanel.classList.add("hidden");
   dashboardPanel.classList.remove("hidden");
   if (new URLSearchParams(window.location.search).get("embed") === "1") {
     document.body.classList.add("embedded-role-portal");
   }
   setStudentPage("attendance");
-  await loadAttendance();
 }
 
 document.querySelectorAll("[data-student-page]").forEach((button) => {

@@ -25,16 +25,16 @@
                 </svg>
               </span>
               <div>
-                <h1 class="login-panel-heading">Student Login</h1>
-                <p class="muted">Enter your ID, 10-digit mobile number, and security code.</p>
+                <h1 class="login-panel-heading" data-no-heading-icon="1">Student Login</h1>
+                <p class="muted">Enter your ID, password, and security code.</p>
               </div>
             </div>
           </div>
           <div class="form-stack">
             <label for="login-id">Student ID</label>
-            <input id="login-id" name="username" autocomplete="username" placeholder="For example, STU001" maxlength="30" required>
-            <label for="login-password">Password (10-digit mobile number)</label>
-            <input id="login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="Enter your 10-digit mobile number" title="Enter your registered 10-digit mobile number" required>
+            <input id="login-id" name="username" autocomplete="username" placeholder="For example, GSI000" maxlength="30" required>
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="64" placeholder="Enter your password" title="Enter your password" required>
             <div class="security-code-title">
               <label for="security-code-answer">Security Code</label>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -53,8 +53,109 @@
             <input id="security-code-challenge-id" name="challengeId" type="hidden">
             <p id="login-error" class="form-error login-portal-error" role="alert"></p>
             <button id="login-submit-button" class="button button-primary login-submit-button" type="submit" data-default-label="Login">Login</button>
+            <div class="login-helper-actions">
+              <button id="toggle-change-password-button" class="login-helper-button" type="button" aria-expanded="false" aria-controls="change-password-panel">Change Password</button>
+              <button id="forgot-password-button" class="login-helper-button" type="button" aria-expanded="false" aria-controls="forgot-password-panel">Forgot Password</button>
+            </div>
           </div>
         </form>
+
+        <section id="change-password-panel" class="login-panel change-password-panel hidden" aria-labelledby="change-password-heading">
+          <div class="login-panel-header">
+            <div>
+              <h2 id="change-password-heading" class="change-password-heading" data-no-heading-icon="1">Change Password</h2>
+              <p id="change-password-subtitle" class="muted">Enter your Student ID, old password, and new password.</p>
+            </div>
+          </div>
+
+          <form id="change-password-step1-form" class="form-stack">
+            <label for="change-student-id">Student ID</label>
+            <input id="change-student-id" name="studentId" autocomplete="username" placeholder="For example, GSI000" maxlength="30" required>
+            <label for="old-password">Old Password</label>
+            <input id="old-password" name="oldPassword" type="password" autocomplete="current-password" maxlength="64" placeholder="Enter your old password" required>
+            <label for="new-password">New Password</label>
+            <input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Enter a new password (min 6 characters)" required>
+            <p id="change-password-step1-error" class="form-error login-portal-error" role="alert"></p>
+            <button id="change-password-next-button" class="button button-primary login-submit-button" type="submit" data-default-label="Change Password">Change Password</button>
+          </form>
+
+          <form id="change-password-form" class="form-stack hidden">
+            <div class="security-questions-divider security-questions-step-header">
+              <span class="security-questions-title">Security Questions</span>
+              <small class="security-questions-hint">Answer these 5 questions to finish changing your password. They help you recover your account if you forget your password.</small>
+            </div>
+
+            <label for="sec-dob">1. 🎂 What is your Date of Birth?</label>
+            <input id="sec-dob" name="dob" type="date" required>
+            <label for="sec-color">2. 🎨 What is your Favourite Colour?</label>
+            <input id="sec-color" name="favouriteColor" type="text" autocomplete="off" maxlength="100" placeholder="For example, Blue" required>
+            <label for="sec-teacher">3. 👨‍🏫 Who is your Favourite Teacher?</label>
+            <input id="sec-teacher" name="favouriteTeacher" type="text" autocomplete="off" maxlength="100" placeholder="Enter teacher's name" required>
+            <label for="sec-food">4. 🍕 What is your Favourite Food?</label>
+            <input id="sec-food" name="favouriteFood" type="text" autocomplete="off" maxlength="100" placeholder="For example, Biryani" required>
+            <label for="sec-hobby">5. ⚽ What is your Favourite Hobby?</label>
+            <input id="sec-hobby" name="favouriteHobby" type="text" autocomplete="off" maxlength="100" placeholder="For example, Cricket" required>
+
+            <p id="change-password-error" class="form-error login-portal-error" role="alert"></p>
+            <p id="change-password-success" class="login-portal-success" role="status"></p>
+            <button id="change-password-submit-button" class="button button-primary login-submit-button" type="submit" data-default-label="Save &amp; Change Password">Save &amp; Change Password</button>
+            <button id="change-password-back-step-button" class="login-helper-button" type="button">← Back</button>
+          </form>
+
+          <button id="back-to-login-button" class="login-helper-button back-to-login-button" type="button">← Back to Student Login</button>
+        </section>
+
+        <section id="forgot-password-panel" class="login-panel change-password-panel hidden" aria-labelledby="forgot-password-heading">
+          <div class="login-panel-header">
+            <div>
+              <h2 id="forgot-password-heading" class="change-password-heading" data-no-heading-icon="1">Forgot Password</h2>
+              <p id="forgot-password-subtitle" class="muted">Enter your Student ID to check your recovery options.</p>
+            </div>
+          </div>
+
+          <form id="forgot-id-form" class="form-stack">
+            <label for="forgot-student-id">Student ID</label>
+            <input id="forgot-student-id" name="studentId" autocomplete="username" placeholder="For example, GSI000" maxlength="30" required>
+            <p id="forgot-id-error" class="form-error login-portal-error" role="alert"></p>
+            <p id="forgot-id-mentor-note" class="forgot-password-note hidden" role="status"></p>
+            <button id="forgot-id-submit-button" class="button button-primary login-submit-button" type="submit" data-default-label="Continue">Continue</button>
+          </form>
+
+          <form id="forgot-verify-form" class="form-stack hidden">
+            <div class="security-questions-divider security-questions-step-header">
+              <span class="security-questions-title">Verify Security Answers (<span id="forgot-active-student-id"></span>)</span>
+              <small class="security-questions-hint">Small spelling mistakes are accepted automatically.</small>
+            </div>
+
+            <label for="forgot-dob">1. 🎂 What is your Date of Birth?</label>
+            <input id="forgot-dob" name="dob" type="date" required>
+            <label for="forgot-color">2. 🎨 What is your Favourite Colour?</label>
+            <input id="forgot-color" name="favouriteColor" type="text" autocomplete="off" maxlength="100" placeholder="Your favourite colour" required>
+            <label for="forgot-teacher">3. 👨‍🏫 Who is your Favourite Teacher?</label>
+            <input id="forgot-teacher" name="favouriteTeacher" type="text" autocomplete="off" maxlength="100" placeholder="Your favourite teacher" required>
+            <label for="forgot-food">4. 🍕 What is your Favourite Food?</label>
+            <input id="forgot-food" name="favouriteFood" type="text" autocomplete="off" maxlength="100" placeholder="Your favourite food" required>
+            <label for="forgot-hobby">5. ⚽ What is your Favourite Hobby?</label>
+            <input id="forgot-hobby" name="favouriteHobby" type="text" autocomplete="off" maxlength="100" placeholder="Your favourite hobby" required>
+
+            <p id="forgot-verify-error" class="form-error login-portal-error" role="alert"></p>
+            <button id="forgot-verify-submit-button" class="button button-primary login-submit-button" type="submit" data-default-label="Verify Answers">Verify Answers</button>
+            <button id="forgot-back-step-button" class="login-helper-button" type="button">← Back</button>
+          </form>
+
+          <form id="forgot-reset-form" class="form-stack hidden">
+            <p id="forgot-reset-banner" class="login-portal-success" role="status"></p>
+            <label for="reset-new-password">New Password</label>
+            <input id="reset-new-password" name="newPassword" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Enter a new password (min 6 characters)" required>
+            <label for="reset-confirm-password">Confirm New Password</label>
+            <input id="reset-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Re-enter your new password" required>
+            <p id="forgot-reset-error" class="form-error login-portal-error" role="alert"></p>
+            <p id="forgot-reset-success" class="login-portal-success" role="status"></p>
+            <button id="forgot-reset-submit-button" class="button button-primary login-submit-button" type="submit" data-default-label="Create New Password">Create New Password</button>
+          </form>
+
+          <button id="forgot-back-to-login-button" class="login-helper-button back-to-login-button" type="button">← Back to Student Login</button>
+        </section>
       </div>
     </main>
     <script src="/ui.js"></script>
