@@ -533,6 +533,22 @@ textarea:focus {
   box-shadow: 0 0 0 2px #eeb43225;
 }
 
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.table-actions-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
 .button {
   min-height: 34px;
   padding: 0 12px;
@@ -664,9 +680,25 @@ textarea:focus {
 }
 
 .navigation {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
   margin-top: 24px;
+}
+
+.sidebar-logout-button {
+  margin-top: auto;
+  border-top: 1px solid #1e352b;
+  color: #f1907b !important;
+  font-weight: 700;
+}
+
+.sidebar-logout-button:hover {
+  background: rgba(239, 106, 82, 0.14) !important;
+  color: #ffb4a6 !important;
 }
 
 .nav-group {
@@ -1848,7 +1880,9 @@ button:disabled {
 }
 
 .teacher-navigation {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: 3px;
 }
 
@@ -2267,10 +2301,19 @@ button:disabled {
     padding-bottom: 3px;
   }
 
-  .role-sidebar .nav-link {
+  .role-sidebar .nav-link,
+  .role-sidebar .teacher-nav-link,
+  .role-sidebar .teacher-nav-parent {
     flex: 0 0 auto;
+    width: auto;
     min-height: 36px;
     white-space: nowrap;
+  }
+
+  .role-sidebar .sidebar-logout-button {
+    margin-top: 0;
+    margin-left: auto;
+    border-top: 0;
   }
 
   .role-dashboard-main {

@@ -1,15 +1,22 @@
 const mentorLoginPanel = document.querySelector("#mentor-login");
 const mentorDashboard = document.querySelector("#mentor-dashboard");
 const mentorClassSelect = document.querySelector("#mentor-class-select");
+const mentorStudentsClassSelect = document.querySelector("#mentor-students-class-select");
+const mentorHistoryClassSelect = document.querySelector("#mentor-history-class-select");
 const mentorStudentTable = document.querySelector("#mentor-students-table");
+const mentorRosterTable = document.querySelector("#mentor-roster-table");
 const mentorStudentForm = document.querySelector("#mentor-student-form");
 const mentorStudentError = document.querySelector("#mentor-student-error");
 const mentorAttendanceError = document.querySelector("#mentor-attendance-error");
 const mentorMessage = document.querySelector("#mentor-message");
+const mentorRosterError = document.querySelector("#mentor-roster-error");
+const mentorRosterMessage = document.querySelector("#mentor-roster-message");
 const teacherAttendanceError = document.querySelector("#teacher-attendance-error");
 const teacherAttendanceStatus = document.querySelector("#teacher-attendance-status");
 let currentTeacherReferrals = [];
 let editingReferralId = null;
+let currentMentorStudents = [];
+let editingStudentUserId = null;
 let currentTeacherResignations = [];
 let resignationMinimumDate = "";
 let editingResignationId = null;
@@ -227,7 +234,6 @@ async function loadLeaveData() {
   document.querySelector("#teacher-leave-pending").textContent = summary.pending;
   document.querySelector("#teacher-leave-rejected").textContent = summary.rejected;
   const table = renderLeaveRequests(requests);
-  document.querySelector("#teacher-leave-balance-history").innerHTML = table;
   document.querySelector("#teacher-leave-request-list").innerHTML = table;
 }
 
@@ -315,10 +321,19 @@ async function loadTeacherNotices() {
     : '<div class="empty-state">Abhi koi notice publish nahi hua hai.</div>';
 }
 
-function setTeacherPage(pageName) {
+function setTeacherPage(rawPageName) {
+  let pageName = rawPageName;
+  if (["my-leave-balance", "leave-request"].includes(rawPageName)) {
+    pageName = "leave";
+  } else if (rawPageName === "mentor") {
+    pageName = "mentor-add-attendance";
+  } else if (rawPageName === "mentor-students") {
+    pageName = "mentor-student-list";
+  }
   const allowedPages = new Set([
-    "teacher-attendance", "my-attendance", "my-leave-balance",
-    "leave-request", "referral", "resignation", "mentor", "notices", "profile"
+    "teacher-attendance", "my-attendance", "leave", "referral", "resignation",
+    "mentor-student-list", "mentor-add-attendance", "mentor-student-attendance",
+    "notices", "profile"
   ]);
   if (!allowedPages.has(pageName)) return;
   const pageId = `${pageName}-page`;
@@ -329,36 +344,47 @@ function setTeacherPage(pageName) {
     const active = button.dataset.teacherPage === pageName;
     button.classList.toggle("active", active);
   });
-  const attendancePage = !["mentor", "notices", "profile"].includes(pageName);
+
+  const teacherSectionPages = new Set(["teacher-attendance", "my-attendance", "leave", "referral", "resignation"]);
+  const studentSectionPages = new Set(["mentor-student-list", "mentor-add-attendance", "mentor-student-attendance"]);
+
+  const attendancePage = teacherSectionPages.has(pageName);
   const attendanceGroup = document.querySelector("#teacher-attendance-group-toggle");
   const attendanceSubnav = document.querySelector("#teacher-attendance-subnav");
   attendanceGroup.classList.toggle("active", attendancePage);
-  if (attendancePage) {
-    attendanceSubnav.classList.remove("hidden");
-    attendanceGroup.setAttribute("aria-expanded", "true");
-  } else {
-    attendanceSubnav.classList.add("hidden");
-    attendanceGroup.setAttribute("aria-expanded", "false");
+  attendanceSubnav.classList.toggle("hidden", !attendancePage);
+  attendanceGroup.setAttribute("aria-expanded", String(attendancePage));
+
+  const studentPage = studentSectionPages.has(pageName);
+  const studentGroup = document.querySelector("#student-group-toggle");
+  const studentSubnav = document.querySelector("#student-subnav");
+  if (studentGroup && studentSubnav) {
+    studentGroup.classList.toggle("active", studentPage);
+    studentSubnav.classList.toggle("hidden", !studentPage);
+    studentGroup.setAttribute("aria-expanded", String(studentPage));
   }
+
   const loaders = {
     "teacher-attendance": loadTeacherAttendance,
     "my-attendance": loadMyAttendance,
-    "my-leave-balance": loadLeaveData,
-    "leave-request": loadLeaveData,
+    leave: loadLeaveData,
     referral: loadReferrals,
     resignation: loadResignations,
-    mentor: loadStudents,
+    "mentor-student-list": loadStudentListOnly,
+    "mentor-add-attendance": loadStudents,
+    "mentor-student-attendance": loadStudentHistoryPage,
     notices: loadTeacherNotices,
     profile: loadTeacherProfile
   };
   const errors = {
     "teacher-attendance": teacherAttendanceError,
     "my-attendance": document.querySelector("#my-attendance-error"),
-    "my-leave-balance": document.querySelector("#teacher-leave-balance-error"),
-    "leave-request": document.querySelector("#teacher-leave-error"),
+    leave: document.querySelector("#teacher-leave-error"),
     referral: document.querySelector("#teacher-referral-error"),
     resignation: document.querySelector("#teacher-resignation-error"),
-    mentor: mentorAttendanceError,
+    "mentor-student-list": mentorRosterError,
+    "mentor-add-attendance": mentorAttendanceError,
+    "mentor-student-attendance": document.querySelector("#mentor-history-error"),
     notices: document.querySelector("#teacher-notices-error"),
     profile: document.querySelector("#teacher-profile-error")
   };
@@ -439,6 +465,21 @@ async function submitTeacherForm(event, endpoint, errorSelector, messageSelector
   }
 }
 
+async function fetchClassStudents() {
+  const classNumber =
+    mentorClassSelect.value ||
+    mentorStudentsClassSelect?.value ||
+    mentorHistoryClassSelect?.value;
+  if (!classNumber) return { classNumber: "", students: [], today: "" };
+  return request(`/api/mentor/classes/${encodeURIComponent(classNumber)}/students`);
+}
+
+function syncClassSelectors(nextValue) {
+  if (mentorClassSelect) mentorClassSelect.value = nextValue;
+  if (mentorStudentsClassSelect) mentorStudentsClassSelect.value = nextValue;
+  if (mentorHistoryClassSelect) mentorHistoryClassSelect.value = nextValue;
+}
+
 async function loadStudents() {
   mentorAttendanceError.textContent = "";
   mentorMessage.textContent = "";
@@ -448,34 +489,159 @@ async function loadStudents() {
     return;
   }
 
-  const { students, today } = await request(
-    `/api/mentor/classes/${encodeURIComponent(classNumber)}/students`
-  );
+  const { students, today } = await fetchClassStudents();
   document.querySelector("#mentor-attendance-date").textContent = `Date: ${today}`;
-  document.querySelector("#mentor-students-table").innerHTML = students.length
+  mentorStudentTable.innerHTML = students.length
     ? `<table>
-        <thead><tr><th>First name</th><th>Student ID</th><th>Roll number</th><th>Mobile</th><th>Attendance</th></tr></thead>
+        <thead><tr><th>First name</th><th>Student ID</th><th>Roll number</th><th>Present</th></tr></thead>
         <tbody>${students.map((student) => `
           <tr>
             <td>${escapeHtml(student.firstName)}</td>
             <td>${escapeHtml(student.studentId)}</td>
             <td>${escapeHtml(student.rollNumber)}</td>
             <td>
-              <input data-student-mobile="${student.userId}" type="tel" inputmode="numeric"
-                pattern="[6-9][0-9]{9}" maxlength="10" value="${escapeHtml(student.mobile || "")}"
-                aria-label="Mobile number for ${escapeHtml(student.firstName)}">
-              <button class="delete-button" type="button" data-save-student-mobile="${student.userId}">Save mobile</button>
-            </td>
-            <td>
-              <select data-student-attendance="${student.userId}" aria-label="Attendance for ${escapeHtml(student.firstName)}">
-                <option value="">Choose</option>
-                <option value="Present" ${student.attendanceStatus === "Present" ? "selected" : ""}>Present</option>
-                <option value="Absent" ${student.attendanceStatus === "Absent" ? "selected" : ""}>Absent</option>
-              </select>
+              <input type="checkbox" data-student-attendance="${student.userId}"
+                ${student.attendanceStatus === "Present" ? "checked" : ""}
+                aria-label="Mark ${escapeHtml(student.firstName)} present">
             </td>
           </tr>`).join("")}</tbody>
       </table>`
     : '<div class="table-empty">Abhi is class mein koi student add nahi hai.</div>';
+}
+
+function renderMentorStudentList() {
+  if (!mentorRosterTable) return;
+  const query = (document.querySelector("#mentor-student-search")?.value || "").trim().toLowerCase();
+  const filtered = query
+    ? currentMentorStudents.filter((student) =>
+        `${student.firstName || ""} ${student.studentId || ""} ${student.rollNumber || ""} ${student.mobile || ""}`
+          .toLowerCase()
+          .includes(query)
+      )
+    : currentMentorStudents;
+
+  mentorRosterTable.innerHTML = filtered.length
+    ? `<table>
+        <thead><tr><th>First name</th><th>Student ID</th><th>Roll number</th><th>Mobile number</th><th></th></tr></thead>
+        <tbody>${filtered.map((student) => `
+          <tr>
+            <td>${escapeHtml(student.firstName)}</td>
+            <td>${escapeHtml(student.studentId)}</td>
+            <td>${escapeHtml(student.rollNumber)}</td>
+            <td>${escapeHtml(student.mobile || "—")}</td>
+            <td>
+              <button class="edit-button" type="button" data-edit-student="${student.userId}">Edit</button>
+            </td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : `<div class="table-empty">${
+        currentMentorStudents.length
+          ? "No students match your search."
+          : "Abhi is class mein koi student add nahi hai."
+      }</div>`;
+}
+
+async function loadStudentListOnly() {
+  if (mentorRosterError) mentorRosterError.textContent = "";
+  if (mentorRosterMessage) mentorRosterMessage.textContent = "";
+  const classNumber = mentorStudentsClassSelect?.value || mentorClassSelect.value;
+  if (!classNumber) {
+    currentMentorStudents = [];
+    if (mentorRosterTable) mentorRosterTable.innerHTML = '<div class="table-empty">Is teacher ke liye class assign nahi hai.</div>';
+    return;
+  }
+  const { students } = await fetchClassStudents();
+  currentMentorStudents = students;
+  renderMentorStudentList();
+}
+
+async function loadStudentHistoryPage() {
+  const classNumber = mentorHistoryClassSelect?.value || mentorClassSelect.value;
+  if (!classNumber) {
+    await loadMentorAttendanceHistory([]);
+    return;
+  }
+  const { students } = await fetchClassStudents();
+  await loadMentorAttendanceHistory(students);
+}
+
+async function loadMentorAttendanceHistory(classStudents = null) {
+  const historyError = document.querySelector("#mentor-history-error");
+  const historyMonthInput = document.querySelector("#mentor-history-month");
+  const historyStudentSelect = document.querySelector("#mentor-history-student");
+  const summaryContainer = document.querySelector("#mentor-history-summary");
+  const tableContainer = document.querySelector("#mentor-history-table");
+  if (!historyMonthInput || !historyStudentSelect || !summaryContainer || !tableContainer) return;
+
+  historyError.textContent = "";
+  const classNumber = mentorClassSelect.value;
+  if (!classNumber) {
+    summaryContainer.innerHTML = '<div class="table-empty">No class assigned.</div>';
+    tableContainer.innerHTML = "";
+    return;
+  }
+
+  const now = new Date();
+  if (!historyMonthInput.value) {
+    historyMonthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  if (Array.isArray(classStudents)) {
+    const previousValue = historyStudentSelect.value || "all";
+    historyStudentSelect.innerHTML = [
+      '<option value="all">All students</option>',
+      ...classStudents.map(
+        (st) => `<option value="${st.userId}">${escapeHtml(st.firstName)} (${escapeHtml(st.studentId)})</option>`
+      )
+    ].join("");
+    if ([...historyStudentSelect.options].some((o) => o.value === previousValue)) {
+      historyStudentSelect.value = previousValue;
+    }
+  }
+
+  try {
+    const month = historyMonthInput.value;
+    const studentUserId = historyStudentSelect.value || "all";
+    const data = await request(
+      `/api/mentor/classes/${encodeURIComponent(classNumber)}/attendance-history?month=${encodeURIComponent(month)}&studentUserId=${encodeURIComponent(studentUserId)}`
+    );
+
+    document.querySelector("#mentor-history-present").textContent = data.totals?.present ?? 0;
+    document.querySelector("#mentor-history-absent").textContent = data.totals?.absent ?? 0;
+    document.querySelector("#mentor-history-marked").textContent = data.totals?.marked ?? 0;
+
+    summaryContainer.innerHTML = data.summary?.length
+      ? `<table>
+          <thead><tr><th>Student</th><th>Student ID</th><th>Roll</th><th>Present</th><th>Absent</th><th>Marked</th><th>Attendance %</th></tr></thead>
+          <tbody>${data.summary.map((row) => `
+            <tr>
+              <td>${escapeHtml(row.firstName)}</td>
+              <td>${escapeHtml(row.studentId)}</td>
+              <td>${escapeHtml(row.rollNumber)}</td>
+              <td>${row.present}</td>
+              <td>${row.absent}</td>
+              <td>${row.marked}</td>
+              <td>${row.percentage}%</td>
+            </tr>`).join("")}</tbody>
+        </table>`
+      : '<div class="table-empty">No student summary available.</div>';
+
+    tableContainer.innerHTML = data.records?.length
+      ? `<table>
+          <thead><tr><th>Date</th><th>Roll</th><th>Student ID</th><th>Student</th><th>Status</th></tr></thead>
+          <tbody>${data.records.map((rec) => `
+            <tr>
+              <td>${escapeHtml(formatDate(rec.date))}</td>
+              <td>${escapeHtml(rec.rollNumber)}</td>
+              <td>${escapeHtml(rec.studentId)}</td>
+              <td>${escapeHtml(rec.firstName)}</td>
+              <td><span class="status-pill ${rec.status === "Present" ? "present" : ""}">${escapeHtml(rec.status)}</span></td>
+            </tr>`).join("")}</tbody>
+        </table>`
+      : '<div class="table-empty">Is mahine mein abhi koi student attendance mark nahi hui hai.</div>';
+  } catch (error) {
+    historyError.textContent = error.message;
+  }
 }
 
 async function loadMentor() {
@@ -488,70 +654,149 @@ async function loadMentor() {
     profileElement.textContent = `${teacher.fullName} · Teacher ID: ${teacher.teacherId}`;
   }
   document.querySelector("#mentor-attendance-date").textContent = `Date: ${today}`;
-  mentorClassSelect.innerHTML = classes.length
+  const optionsMarkup = classes.length
     ? classes.map((item) =>
         `<option value="${item.classNumber}">Class ${item.classNumber} · ${item.studentCount} students</option>`
       ).join("")
     : '<option value="">No class assigned</option>';
+  mentorClassSelect.innerHTML = optionsMarkup;
   mentorClassSelect.disabled = classes.length === 0;
+  if (mentorStudentsClassSelect) {
+    mentorStudentsClassSelect.innerHTML = optionsMarkup;
+    mentorStudentsClassSelect.disabled = classes.length === 0;
+  }
+  if (mentorHistoryClassSelect) {
+    mentorHistoryClassSelect.innerHTML = optionsMarkup;
+    mentorHistoryClassSelect.disabled = classes.length === 0;
+  }
   mentorStudentForm.querySelectorAll("input, button").forEach((input) => {
     input.disabled = classes.length === 0;
   });
+  const addStudentButton = document.querySelector("#add-student-button");
+  if (addStudentButton) addStudentButton.disabled = classes.length === 0;
   document.querySelector("#save-student-attendance").disabled = classes.length === 0;
   mentorLoginPanel.classList.add("hidden");
   mentorDashboard.classList.remove("hidden");
   const embedded = new URLSearchParams(window.location.search).get("embed") === "1";
   if (embedded) document.body.classList.add("embedded-role-portal");
   const requestedPage = new URLSearchParams(window.location.search).get("page");
-  const initialPage = parentSelectedTeacherPage || requestedPage;
-  setTeacherPage(["teacher-attendance", "my-attendance", "my-leave-balance", "leave-request", "referral", "resignation", "mentor", "notices", "profile"].includes(initialPage)
+  let initialPage = parentSelectedTeacherPage || requestedPage;
+  if (["my-leave-balance", "leave-request"].includes(initialPage)) initialPage = "leave";
+  if (initialPage === "mentor") initialPage = "mentor-add-attendance";
+  if (initialPage === "mentor-students") initialPage = "mentor-student-list";
+  setTeacherPage([
+    "teacher-attendance", "my-attendance", "leave", "referral", "resignation",
+    "mentor-student-list", "mentor-add-attendance", "mentor-student-attendance",
+    "notices", "profile"
+  ].includes(initialPage)
     ? initialPage
     : "teacher-attendance");
 }
 
+document.querySelector("#mentor-history-filter")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadMentorAttendanceHistory();
+});
+
+document.querySelector("#mentor-history-student")?.addEventListener("change", () => {
+  loadMentorAttendanceHistory();
+});
+
 mentorClassSelect.addEventListener("change", () => {
+  syncClassSelectors(mentorClassSelect.value);
+  const historyStudentSelect = document.querySelector("#mentor-history-student");
+  if (historyStudentSelect) historyStudentSelect.value = "all";
   loadStudents().catch((error) => {
     mentorAttendanceError.textContent = error.message;
   });
 });
 
-mentorStudentTable.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-save-student-mobile]");
-  if (!button) return;
-  const studentUserId = button.dataset.saveStudentMobile;
-  const input = mentorStudentTable.querySelector(`[data-student-mobile="${studentUserId}"]`);
+mentorStudentsClassSelect?.addEventListener("change", () => {
+  syncClassSelectors(mentorStudentsClassSelect.value);
+  const historyStudentSelect = document.querySelector("#mentor-history-student");
+  if (historyStudentSelect) historyStudentSelect.value = "all";
+  loadStudentListOnly().catch((error) => {
+    if (mentorRosterError) mentorRosterError.textContent = error.message;
+  });
+});
+
+mentorHistoryClassSelect?.addEventListener("change", () => {
+  syncClassSelectors(mentorHistoryClassSelect.value);
+  const historyStudentSelect = document.querySelector("#mentor-history-student");
+  if (historyStudentSelect) historyStudentSelect.value = "all";
+  loadStudentHistoryPage().catch((error) => {
+    const historyError = document.querySelector("#mentor-history-error");
+    if (historyError) historyError.textContent = error.message;
+  });
+});
+
+function openStudentModal(student = null) {
+  const modal = document.querySelector("#mentor-student-modal");
+  const titleEl = document.querySelector("#mentor-student-modal-title");
+  const submitBtn = document.querySelector("#mentor-student-submit-button");
+  mentorStudentForm.reset();
   mentorStudentError.textContent = "";
-  mentorMessage.textContent = "";
-  try {
-    const result = await request(`/api/mentor/students/${encodeURIComponent(studentUserId)}/mobile`, {
-      method: "PATCH",
-      body: JSON.stringify({ mobile: input.value })
-    });
-    await loadStudents();
-    mentorMessage.textContent = result.message;
-  } catch (error) {
-    mentorStudentError.textContent = error.message;
+
+  if (student) {
+    editingStudentUserId = student.userId;
+    if (titleEl) titleEl.textContent = "Edit student";
+    if (submitBtn) submitBtn.textContent = "Save changes";
+    document.querySelector("#mentor-student-name").value = student.firstName || "";
+    document.querySelector("#mentor-student-id").value = student.studentId || "";
+    document.querySelector("#mentor-student-roll").value = student.rollNumber || "";
+    document.querySelector("#mentor-student-mobile").value = student.mobile || "";
+  } else {
+    editingStudentUserId = null;
+    if (titleEl) titleEl.textContent = "Add student to this class";
+    if (submitBtn) submitBtn.textContent = "Add student";
   }
+
+  modal.classList.remove("hidden");
+  document.querySelector("#mentor-student-name").focus();
+}
+
+function closeStudentModal() {
+  editingStudentUserId = null;
+  document.querySelector("#mentor-student-modal").classList.add("hidden");
+}
+
+document.querySelector("#add-student-button")?.addEventListener("click", () => openStudentModal(null));
+document.querySelector("#cancel-add-student-button")?.addEventListener("click", closeStudentModal);
+document.querySelector("#mentor-student-search")?.addEventListener("input", renderMentorStudentList);
+
+mentorRosterTable?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-edit-student]");
+  if (!button) return;
+  const studentUserId = button.dataset.editStudent;
+  const student = currentMentorStudents.find((item) => String(item.userId) === String(studentUserId));
+  if (student) openStudentModal(student);
 });
 
 mentorStudentForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   mentorStudentError.textContent = "";
+  if (mentorRosterMessage) mentorRosterMessage.textContent = "";
   const formData = new FormData(mentorStudentForm);
+  const targetClass = mentorStudentsClassSelect?.value || mentorClassSelect.value;
   try {
-    const result = await request("/api/mentor/students", {
-      method: "POST",
-      body: JSON.stringify({
-        firstName: formData.get("firstName"),
-        studentId: formData.get("studentId"),
-        rollNumber: formData.get("rollNumber"),
-        mobile: formData.get("mobile"),
-        classNumber: mentorClassSelect.value
-      })
-    });
+    const isEditing = Boolean(editingStudentUserId);
+    const result = await request(
+      isEditing ? `/api/mentor/students/${encodeURIComponent(editingStudentUserId)}` : "/api/mentor/students",
+      {
+        method: isEditing ? "PUT" : "POST",
+        body: JSON.stringify({
+          firstName: formData.get("firstName"),
+          studentId: formData.get("studentId"),
+          rollNumber: formData.get("rollNumber"),
+          mobile: formData.get("mobile"),
+          classNumber: targetClass
+        })
+      }
+    );
     mentorStudentForm.reset();
-    await loadStudents();
-    mentorMessage.textContent = result.message;
+    closeStudentModal();
+    await loadStudentListOnly();
+    if (mentorRosterMessage) mentorRosterMessage.textContent = result.message;
   } catch (error) {
     mentorStudentError.textContent = error.message;
   }
@@ -561,8 +806,8 @@ document.querySelector("#save-student-attendance").addEventListener("click", asy
   mentorAttendanceError.textContent = "";
   mentorMessage.textContent = "";
   const attendanceInputs = [...mentorStudentTable.querySelectorAll("[data-student-attendance]")];
-  if (!attendanceInputs.length || attendanceInputs.some((input) => !input.value)) {
-    mentorAttendanceError.textContent = "Har student ke liye Present ya Absent select karein.";
+  if (!attendanceInputs.length) {
+    mentorAttendanceError.textContent = "Add at least one student to mark attendance.";
     return;
   }
 
@@ -573,7 +818,7 @@ document.querySelector("#save-student-attendance").addEventListener("click", asy
         classNumber: mentorClassSelect.value,
         records: attendanceInputs.map((input) => ({
           studentUserId: Number(input.dataset.studentAttendance),
-          status: input.value
+          status: input.checked ? "Present" : "Absent"
         }))
       })
     });
@@ -602,6 +847,14 @@ document.querySelector("#teacher-attendance-group-toggle").addEventListener("cli
   subnav.classList.toggle("hidden", isExpanded);
 });
 
+document.querySelector("#student-group-toggle")?.addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  const subnav = document.querySelector("#student-subnav");
+  const isExpanded = button.getAttribute("aria-expanded") === "true";
+  button.setAttribute("aria-expanded", String(!isExpanded));
+  subnav.classList.toggle("hidden", isExpanded);
+});
+
 document.querySelector("#teacher-attendance-filter").addEventListener("submit", (event) => {
   event.preventDefault();
   loadMyAttendance().catch((error) => {
@@ -617,13 +870,33 @@ document.querySelector("#teacher-check-out").addEventListener("click", (event) =
   submitTeacherAttendance("check-out", event.currentTarget);
 });
 
-document.querySelector("#teacher-leave-form").addEventListener("submit", (event) => {
-  submitTeacherForm(
+function openLeaveModal() {
+  const modal = document.querySelector("#teacher-leave-modal");
+  const form = document.querySelector("#teacher-leave-form");
+  form.reset();
+  document.querySelector("#teacher-leave-error").textContent = "";
+  document.querySelector("#teacher-leave-message").textContent = "";
+  modal.classList.remove("hidden");
+  document.querySelector("#teacher-leave-from").focus();
+}
+
+function closeLeaveModal() {
+  document.querySelector("#teacher-leave-modal").classList.add("hidden");
+}
+
+document.querySelector("#apply-leave-button")?.addEventListener("click", openLeaveModal);
+document.querySelector("#cancel-leave-button")?.addEventListener("click", closeLeaveModal);
+
+document.querySelector("#teacher-leave-form").addEventListener("submit", async (event) => {
+  await submitTeacherForm(
     event,
     "/api/mentor/leave-requests",
     "#teacher-leave-error",
     "#teacher-leave-message",
-    loadLeaveData
+    async () => {
+      closeLeaveModal();
+      await loadLeaveData();
+    }
   );
 });
 
@@ -718,6 +991,8 @@ document.querySelector("#teacher-referral-list").addEventListener("click", async
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    closeStudentModal();
+    closeLeaveModal();
     closeReferralModal();
     closeResignationModal();
   }

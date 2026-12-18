@@ -21,25 +21,29 @@
           <a class="brand" href="/teacher/dashboard" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
           <nav class="navigation teacher-navigation" aria-label="Teacher dashboard sections">
             <div class="nav-group">
-              <button id="teacher-attendance-group-toggle" class="teacher-nav-parent active" type="button" aria-controls="teacher-attendance-subnav" aria-expanded="true">Teacher Attendance</button>
+              <button id="teacher-attendance-group-toggle" class="teacher-nav-parent active" type="button" aria-controls="teacher-attendance-subnav" aria-expanded="true">Teacher</button>
               <div id="teacher-attendance-subnav" class="teacher-sub-navigation">
                 <button class="teacher-sub-nav-link active" type="button" data-teacher-page="teacher-attendance">Teacher Check-in</button>
                 <button class="teacher-sub-nav-link" type="button" data-teacher-page="my-attendance">My Attendance</button>
-                <button class="teacher-sub-nav-link" type="button" data-teacher-page="my-leave-balance">My Leave Balance</button>
-                <button class="teacher-sub-nav-link" type="button" data-teacher-page="leave-request">Leave Request</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="leave">Leave</button>
                 <button class="teacher-sub-nav-link" type="button" data-teacher-page="referral">Referral</button>
                 <button class="teacher-sub-nav-link" type="button" data-teacher-page="resignation">Resign App</button>
               </div>
             </div>
-            <button class="teacher-nav-link" type="button" data-teacher-page="mentor">Mentor &amp; Student Attendance</button>
+            <div class="nav-group">
+              <button id="student-group-toggle" class="teacher-nav-parent" type="button" aria-controls="student-subnav" aria-expanded="false">Student</button>
+              <div id="student-subnav" class="teacher-sub-navigation hidden">
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="mentor-student-list">Student List</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="mentor-add-attendance">Add Attendance</button>
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="mentor-student-attendance">Student Attendance</button>
+              </div>
+            </div>
             <button class="teacher-nav-link" type="button" data-teacher-page="notices">Notices</button>
             <button class="teacher-nav-link" type="button" data-teacher-page="profile">View Profile</button>
+            <button id="mentor-logout" class="teacher-nav-link sidebar-logout-button" type="button">Log Out</button>
           </nav>
         </aside>
         <div class="role-dashboard-main">
-        <header class="portal-dashboard-header portal-dashboard-actions-only">
-          <button id="mentor-logout" class="button button-secondary" type="button">Log Out</button>
-        </header>
         <p id="teacher-dashboard-error" class="portal-error" role="alert"></p>
 
         <div class="teacher-workspace">
@@ -76,10 +80,13 @@
               <div id="teacher-attendance-history" class="table-card portal-table"></div>
             </section>
 
-            <section id="my-leave-balance-page" class="teacher-page hidden">
-              <div class="page-heading">
-                <h2>My Leave Balance</h2>
-                <p>School leave entitlement configure nahi hui hai; neeche request status dekhein.</p>
+            <section id="leave-page" class="teacher-page hidden">
+              <div class="page-heading page-heading-row">
+                <div>
+                  <h2>Leave</h2>
+                  <p>Leave balance, naya leave request aur request history ek hi jagah dekhein.</p>
+                </div>
+                <button id="apply-leave-button" class="button button-primary" type="button">Apply leave</button>
               </div>
               <div class="stats-grid leave-balance-grid">
                 <article class="stat-card"><strong>Not set</strong><span>Earned Leave</span></article>
@@ -92,28 +99,7 @@
                 <article class="stat-card"><strong id="teacher-leave-pending">0</strong><span>Pending</span></article>
                 <article class="stat-card"><strong id="teacher-leave-rejected">0</strong><span>Rejected</span></article>
               </div>
-              <div id="teacher-leave-balance-history" class="table-card"></div>
-              <p id="teacher-leave-balance-error" class="portal-error" role="alert"></p>
-            </section>
-
-            <section id="leave-request-page" class="teacher-page hidden">
-              <div class="page-heading">
-                <h2>Leave Request</h2>
-                <p>Leave ke liye dates aur reason submit karein.</p>
-              </div>
-              <section class="content-card portal-form-card">
-                <form id="teacher-leave-form" class="form-stack">
-                  <label for="teacher-leave-from">From date</label>
-                  <input id="teacher-leave-from" name="fromDate" type="date" required>
-                  <label for="teacher-leave-to">To date</label>
-                  <input id="teacher-leave-to" name="toDate" type="date" required>
-                  <label for="teacher-leave-reason">Reason</label>
-                  <textarea id="teacher-leave-reason" name="reason" rows="3" maxlength="1000" required></textarea>
-                  <p id="teacher-leave-error" class="portal-error" role="alert"></p>
-                  <p id="teacher-leave-message" class="portal-message" role="status"></p>
-                  <button class="button button-primary" type="submit">Submit leave request</button>
-                </form>
-              </section>
+              <p id="teacher-leave-message" class="portal-message" role="status"></p>
               <div id="teacher-leave-request-list" class="table-card"></div>
             </section>
 
@@ -146,38 +132,70 @@
               <div id="teacher-resignation-list" class="table-card"></div>
             </section>
 
-            <section id="mentor-page" class="teacher-page hidden">
+            <section id="mentor-student-list-page" class="teacher-page hidden">
+              <section class="content-card portal-class-controls">
+                <label for="mentor-students-class-select">Assigned class</label>
+                <select id="mentor-students-class-select" required></select>
+                <button id="add-student-button" class="button button-primary" type="button" style="margin-left:auto">Add student</button>
+              </section>
+              <section class="content-card portal-section">
+                <div class="page-heading page-heading-row" style="gap:12px;flex-wrap:wrap">
+                  <h2>Student List</h2>
+                  <input id="mentor-student-search" class="table-search-input" type="search" placeholder="Search by name, ID, roll, or mobile..." aria-label="Search students">
+                </div>
+                <p id="mentor-roster-error" class="portal-error" role="alert"></p>
+                <p id="mentor-roster-message" class="portal-message" role="status"></p>
+                <div id="mentor-roster-table" class="table-card portal-table" data-no-search="1"></div>
+              </section>
+            </section>
+
+            <section id="mentor-add-attendance-page" class="teacher-page hidden">
               <section class="content-card portal-class-controls">
                 <label for="mentor-class-select">Assigned class</label>
                 <select id="mentor-class-select" required></select>
                 <span id="mentor-attendance-date" class="muted"></span>
               </section>
               <section class="content-card portal-section">
-                <h2>Add student to this class</h2>
-                <form id="mentor-student-form" class="form-stack">
-                  <label for="mentor-student-name">First name</label>
-                  <input id="mentor-student-name" name="firstName" maxlength="100" required>
-                  <label for="mentor-student-id">Student ID</label>
-                  <input id="mentor-student-id" name="studentId" maxlength="30" required>
-                  <label for="mentor-student-roll">Roll number</label>
-                  <input id="mentor-student-roll" name="rollNumber" maxlength="20" required>
-                  <label for="mentor-student-mobile">Student mobile number</label>
-                  <input id="mentor-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
-                  <p id="mentor-student-error" class="portal-error" role="alert"></p>
-                  <button class="button button-primary" type="submit">Add student</button>
-                </form>
-              </section>
-              <section class="content-card portal-section">
-                <div class="page-heading-row">
-                  <div>
-                    <h2>Today's student attendance</h2>
-                    <p class="muted">Har student ke liye Present ya Absent chunein, phir save karein.</p>
-                  </div>
-                  <button id="save-student-attendance" class="button button-primary" type="button">Save attendance</button>
+                <div class="page-heading">
+                  <h2>Add Attendance</h2>
+                  <p class="muted">Tick the box to mark a student Present, leave unchecked for Absent, then save attendance.</p>
                 </div>
                 <p id="mentor-attendance-error" class="portal-error" role="alert"></p>
                 <p id="mentor-message" class="portal-message" role="status"></p>
                 <div id="mentor-students-table" class="table-card portal-table"></div>
+                <div class="table-actions-footer">
+                  <button id="save-student-attendance" class="button button-primary" type="button">Save attendance</button>
+                </div>
+              </section>
+            </section>
+
+            <section id="mentor-student-attendance-page" class="teacher-page hidden">
+              <section class="content-card portal-class-controls">
+                <label for="mentor-history-class-select">Assigned class</label>
+                <select id="mentor-history-class-select" required></select>
+              </section>
+              <section class="content-card portal-section">
+                <div class="page-heading">
+                  <h2>Student Attendance</h2>
+                  <p class="muted">Month aur student select karke class ki attendance history check karein.</p>
+                </div>
+                <form id="mentor-history-filter" class="report-filter">
+                  <label for="mentor-history-month">Month</label>
+                  <input id="mentor-history-month" type="month" required>
+                  <label for="mentor-history-student">Student</label>
+                  <select id="mentor-history-student">
+                    <option value="all">All students</option>
+                  </select>
+                  <button class="button button-primary" type="submit">Show attendance</button>
+                </form>
+                <div class="stats-grid portal-summary">
+                  <article class="stat-card"><strong id="mentor-history-present">0</strong><span>Present</span></article>
+                  <article class="stat-card"><strong id="mentor-history-absent">0</strong><span>Absent</span></article>
+                  <article class="stat-card"><strong id="mentor-history-marked">0</strong><span>Records marked</span></article>
+                </div>
+                <p id="mentor-history-error" class="portal-error" role="alert"></p>
+                <div id="mentor-history-summary" class="table-card portal-table"></div>
+                <div id="mentor-history-table" class="table-card portal-table"></div>
               </section>
             </section>
 
@@ -205,6 +223,46 @@
         </div>
       </section>
     </main>
+
+    <div id="mentor-student-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mentor-student-modal-title">
+        <h2 id="mentor-student-modal-title">Add student to this class</h2>
+        <form id="mentor-student-form" class="form-stack">
+          <label for="mentor-student-name">First name</label>
+          <input id="mentor-student-name" name="firstName" maxlength="100" required>
+          <label for="mentor-student-id">Student ID</label>
+          <input id="mentor-student-id" name="studentId" maxlength="30" required>
+          <label for="mentor-student-roll">Roll number</label>
+          <input id="mentor-student-roll" name="rollNumber" maxlength="20" required>
+          <label for="mentor-student-mobile">Student mobile number</label>
+          <input id="mentor-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <p id="mentor-student-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button id="mentor-student-submit-button" class="button button-primary" type="submit">Add student</button>
+            <button id="cancel-add-student-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="teacher-leave-modal" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-leave-modal-title">
+        <h2 id="teacher-leave-modal-title">Apply leave</h2>
+        <form id="teacher-leave-form" class="form-stack">
+          <label for="teacher-leave-from">From date</label>
+          <input id="teacher-leave-from" name="fromDate" type="date" required>
+          <label for="teacher-leave-to">To date</label>
+          <input id="teacher-leave-to" name="toDate" type="date" required>
+          <label for="teacher-leave-reason">Reason</label>
+          <textarea id="teacher-leave-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+          <p id="teacher-leave-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Submit leave request</button>
+            <button id="cancel-leave-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
 
     <div id="teacher-referral-modal" class="modal-backdrop hidden">
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-referral-modal-title">

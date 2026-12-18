@@ -115,10 +115,6 @@ export function PortalShell({
           {subtitle ? <Text style={styles.topSubtitle} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
         {extraTopAction}
-        <TouchableOpacity style={styles.logoutChip} onPress={onLogout}>
-          <Ionicons name="log-out-outline" size={16} color={colors.ink} />
-          <Text style={styles.logoutText}>Log Out</Text>
-        </TouchableOpacity>
       </View>
 
       <View style={{ flex: 1 }}>{children}</View>
