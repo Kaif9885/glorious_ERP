@@ -87,11 +87,17 @@ app.use("/api", async (req, res, next) => {
           `SELECT mobile_tokens.token, mobile_tokens.login_session_id AS "loginSessionId",
                   mobile_tokens.attendance_teacher_id AS "attendanceTeacherId",
                   mobile_tokens.expires_at AS "expiresAt",
-                  users.id, users.userid, users.name AS "fullName",
-                  users.role, users.school_code AS "schoolCode", users.phone
+                  COALESCE(users.id, students.id) AS id,
+                  COALESCE(users.userid, students.student_id) AS userid,
+                  COALESCE(users.name, students.name) AS "fullName",
+                  COALESCE(users.role, 'student') AS role,
+                  COALESCE(users.school_code, students.school_code) AS "schoolCode",
+                  COALESCE(users.phone, students.mobile_no) AS phone
            FROM mobile_tokens
-           JOIN users ON users.id = mobile_tokens.user_id
-           WHERE mobile_tokens.token = ? AND users.is_active = 1`
+           LEFT JOIN users ON users.id = mobile_tokens.user_id
+           LEFT JOIN students ON students.id = mobile_tokens.student_id
+           WHERE mobile_tokens.token = ?
+             AND COALESCE(users.is_active, students.is_active) = 1`
         ).get(token);
         if (tokenRow && tokenRow.expiresAt > new Date().toISOString()) {
           req.session.user = {
@@ -682,32 +688,179 @@ app.post("/api/developer/logout", requireDeveloper, (req, res) => {
 
 app.get("/api/developer/students", requireDeveloper, async (req, res) => {
   const students = await db.prepare(
-    `SELECT students.id, students.student_id AS "studentId", students.name AS "fullName",
+    `SELECT students.id, students.student_id AS "studentId", students.name AS "name",
             students.class_number AS "classNumber", students.roll_number AS "rollNumber",
-            students.mobile_no AS "phone", students.is_active AS "isActive"
+            students.mobile_no AS "mobileNo", students.school_code AS "schoolCode",
+            students.is_active AS "isActive", students.created_at AS "createdAt",
+            (students.password_hash <> '') AS "passwordSet"
      FROM students
-     WHERE students.school_code = ?
      ORDER BY students.class_number, students.roll_number, students.name`
-  ).all(schoolCode);
+  ).all();
   res.json({ students });
 });
 
 app.get("/api/developer/teachers", requireDeveloper, async (req, res) => {
   const teachers = await db.prepare(
-    `SELECT id, userid AS "username", name AS "fullName", subject, class_teacher AS "classTeacher",
-            phone, salary, is_active AS "isActive"
-     FROM users WHERE role = 'teacher' AND school_code = ? ORDER BY name`
-  ).all(schoolCode);
+    `SELECT id, userid, name, role, school_code AS "schoolCode", subject,
+            class_teacher AS "classTeacher", phone, salary, is_active AS "isActive",
+            created_at AS "createdAt", (password_hash <> '') AS "passwordSet"
+     FROM users WHERE role = 'teacher' ORDER BY name`
+  ).all();
   res.json({ teachers });
 });
 
-app.get("/api/developer/users", requireDeveloper, async (req, res) => {
-  const users = await db.prepare(
-    `SELECT id, userid AS "username", name AS "fullName", role, phone, is_active AS "isActive"
-     FROM users WHERE role IN ('admin', 'founder', 'principal', 'director', 'managing_director')
-       AND school_code = ? ORDER BY role, name`
-  ).all(schoolCode);
-  res.json({ users });
+app.get("/api/developer/admins", requireDeveloper, async (req, res) => {
+  const admins = await db.prepare(
+    `SELECT id, userid, name, role, school_code AS "schoolCode", subject,
+            class_teacher AS "classTeacher", phone, salary, is_active AS "isActive",
+            created_at AS "createdAt", (password_hash <> '') AS "passwordSet"
+     FROM users WHERE role <> 'teacher' ORDER BY role, name`
+  ).all();
+  res.json({ admins });
+});
+
+function isValidDeveloperSchoolCode(value) {
+  return value === "GCC" || value === "GHSC";
+}
+
+function isValidDeveloperPassword(value, required) {
+  return typeof value === "string" &&
+    (required ? value.length >= 6 : value.length === 0 || value.length >= 6) &&
+    value.length <= 64;
+}
+
+app.post("/api/developer/students", requireDeveloper, async (req, res) => {
+  const studentId = typeof req.body?.studentId === "string" ? req.body.studentId.trim() : "";
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const classNumber = Number(req.body?.classNumber);
+  const rollNumber = typeof req.body?.rollNumber === "string" ? req.body.rollNumber.trim() : "";
+  const mobileNo = typeof req.body?.mobileNo === "string" ? req.body.mobileNo.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const targetSchoolCode = req.body?.schoolCode;
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(studentId) || !name || name.length > 100 ||
+      !Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10 ||
+      !/^[A-Za-z0-9_-]{1,20}$/.test(rollNumber) || !/^[6-9]\d{9}$/.test(mobileNo) ||
+      !isValidDeveloperSchoolCode(targetSchoolCode) || !isValidDeveloperPassword(password, true)) {
+    return res.status(400).json({ error: "Enter a valid student ID, name, class, roll number, mobile, school, and password (6–64 characters)." });
+  }
+
+  try {
+    await db.prepare(
+      `INSERT INTO students
+       (student_id, name, class_number, roll_number, mobile_no, password_hash, school_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(studentId, name, classNumber, rollNumber, mobileNo, bcrypt.hashSync(password, 10), targetSchoolCode);
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "Student ID, roll number, or mobile number is already in use at this school." });
+    }
+    throw error;
+  }
+  res.status(201).json({ message: "Student added." });
+});
+
+app.put("/api/developer/students/:id", requireDeveloper, async (req, res) => {
+  const id = Number(req.params.id);
+  const studentId = typeof req.body?.studentId === "string" ? req.body.studentId.trim() : "";
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const classNumber = Number(req.body?.classNumber);
+  const rollNumber = typeof req.body?.rollNumber === "string" ? req.body.rollNumber.trim() : "";
+  const mobileNo = typeof req.body?.mobileNo === "string" ? req.body.mobileNo.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const targetSchoolCode = req.body?.schoolCode;
+  const isActive = req.body?.isActive === false || req.body?.isActive === 0 ? 0 : 1;
+  if (!Number.isSafeInteger(id) || id < 1 || !/^[A-Za-z0-9_-]{1,30}$/.test(studentId) ||
+      !name || name.length > 100 || !Number.isSafeInteger(classNumber) || classNumber < 1 ||
+      classNumber > 10 || !/^[A-Za-z0-9_-]{1,20}$/.test(rollNumber) ||
+      !/^[6-9]\d{9}$/.test(mobileNo) || !isValidDeveloperSchoolCode(targetSchoolCode) ||
+      !isValidDeveloperPassword(password, false)) {
+    return res.status(400).json({ error: "Enter valid student details. A new password must be at least 6 characters." });
+  }
+
+  try {
+    const result = await db.prepare(
+      `UPDATE students
+       SET student_id = ?, name = ?, class_number = ?, roll_number = ?, mobile_no = ?,
+           school_code = ?, is_active = ?,
+           password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END
+       WHERE id = ?`
+    ).run(studentId, name, classNumber, rollNumber, mobileNo, targetSchoolCode, isActive,
+      password, password ? bcrypt.hashSync(password, 10) : "", id);
+    if (!result.changes) return res.status(404).json({ error: "Student was not found." });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "Student ID, roll number, or mobile number is already in use at this school." });
+    }
+    throw error;
+  }
+  res.json({ message: "Student updated." });
+});
+
+const developerUserRoles = ["director", "principal", "managing_director", "admin", "teacher", "driver", "founder"];
+
+app.post("/api/developer/users", requireDeveloper, async (req, res) => {
+  const userid = typeof req.body?.userid === "string" ? req.body.userid.trim() : "";
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const role = req.body?.role;
+  const targetSchoolCode = req.body?.schoolCode;
+  const subject = typeof req.body?.subject === "string" ? req.body.subject.trim() : "";
+  const classTeacher = typeof req.body?.classTeacher === "string" ? req.body.classTeacher.trim() : "";
+  const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+  const salary = Number(req.body?.salary);
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(userid) || !name || name.length > 100 ||
+      !developerUserRoles.includes(role) || !isValidDeveloperSchoolCode(targetSchoolCode) ||
+      subject.length > 100 || classTeacher.length > 100 || phone.length > 30 ||
+      !Number.isSafeInteger(salary) || salary < 0 || !isValidDeveloperPassword(password, true)) {
+    return res.status(400).json({ error: "Enter valid user details and a password of 6–64 characters." });
+  }
+  try {
+    await db.prepare(
+      `INSERT INTO users
+       (userid, name, password_hash, role, school_code, subject, class_teacher, phone, salary)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(userid, name, bcrypt.hashSync(password, 10), role, targetSchoolCode, subject, classTeacher, phone, salary);
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "This user ID is already in use at this school." });
+    throw error;
+  }
+  res.status(201).json({ message: "User added." });
+});
+
+app.put("/api/developer/users/:id", requireDeveloper, async (req, res) => {
+  const id = Number(req.params.id);
+  const userid = typeof req.body?.userid === "string" ? req.body.userid.trim() : "";
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const role = req.body?.role;
+  const targetSchoolCode = req.body?.schoolCode;
+  const subject = typeof req.body?.subject === "string" ? req.body.subject.trim() : "";
+  const classTeacher = typeof req.body?.classTeacher === "string" ? req.body.classTeacher.trim() : "";
+  const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+  const salary = Number(req.body?.salary);
+  const isActive = req.body?.isActive === false || req.body?.isActive === 0 ? 0 : 1;
+  if (!Number.isSafeInteger(id) || id < 1 || !/^[A-Za-z0-9_-]{1,30}$/.test(userid) ||
+      !name || name.length > 100 || !developerUserRoles.includes(role) ||
+      !isValidDeveloperSchoolCode(targetSchoolCode) || subject.length > 100 ||
+      classTeacher.length > 100 || phone.length > 30 || !Number.isSafeInteger(salary) ||
+      salary < 0 || !isValidDeveloperPassword(password, false)) {
+    return res.status(400).json({ error: "Enter valid user details. A new password must be at least 6 characters." });
+  }
+  try {
+    const result = await db.prepare(
+      `UPDATE users
+       SET userid = ?, name = ?, role = ?, school_code = ?, subject = ?,
+           class_teacher = ?, phone = ?, salary = ?, is_active = ?,
+           password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END
+       WHERE id = ?`
+    ).run(userid, name, role, targetSchoolCode, subject, classTeacher, phone, salary, isActive,
+      password, password ? bcrypt.hashSync(password, 10) : "", id);
+    if (!result.changes) return res.status(404).json({ error: "User was not found." });
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "This user ID is already in use at this school." });
+    throw error;
+  }
+  res.json({ message: "User updated." });
 });
 
 app.post("/api/login", async (req, res, next) => {
