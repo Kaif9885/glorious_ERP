@@ -1,29 +1,26 @@
+function createSectionHeadingIcon() {
+  const span = document.createElement("span");
+  span.className = "student-attendance-icon";
+  span.setAttribute("aria-hidden", "true");
+  span.innerHTML = `<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="11" r="6" fill="#f4b52f33"></circle>
+    <path d="M12 19h12l2 12-8-3-8 3 2-12Z" fill="#f4b52f24"></path>
+    <path d="M15 23l2 2 4-4"></path>
+  </svg>`;
+  return span;
+}
+
 function decorateSchoolHeadings() {
-  document.querySelectorAll("h1, h2").forEach((heading) => {
-    if (heading.dataset.noHeadingIcon === "1" || heading.querySelector(".heading-icon")) return;
-    const headingText = heading.textContent.trim();
-    if (/^(💰|⏳)/u.test(headingText)) return;
-    const label = headingText.toLowerCase();
-    const icon = label.includes("student") ? "🎓"
-      : label.includes("teacher") ? "👩‍🏫"
-      : label.includes("attendance") ? "📅"
-      : label.includes("driver") ? "🚌"
-      : label.includes("fee") ? "💰"
-      : label.includes("expense") ? "⏳"
-      : label.includes("notice") ? "📢"
-      : label.includes("mentor") ? "👥"
-      : label.includes("leave") ? "🌿"
-      : label.includes("referral") ? "🤝"
-      : label.includes("resign") ? "📝"
-      : label.includes("profile") ? "👤"
-      : label.includes("dashboard") || label.includes("school") ? "🏫"
-      : "";
-    if (!icon) return;
-    const iconElement = document.createElement("span");
-    iconElement.className = "heading-icon";
-    iconElement.setAttribute("aria-hidden", "true");
-    iconElement.textContent = icon;
-    heading.prepend(iconElement);
+  document.querySelectorAll(".page-heading h1, .page-heading h2").forEach((heading) => {
+    if (
+      heading.dataset.noHeadingIcon === "1" ||
+      heading.closest(".login-view, .coaching-login-view, .modal-card, .school-dashboard-title") ||
+      heading.querySelector(".student-attendance-icon")
+    ) {
+      return;
+    }
+    heading.classList.add("section-heading-with-icon");
+    heading.prepend(createSectionHeadingIcon());
   });
 }
 

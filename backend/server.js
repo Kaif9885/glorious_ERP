@@ -657,7 +657,14 @@ async function respondWithStudentPassword(res, student, accessorType, accessorUs
     return res.status(409).json({ error: "This password was saved before encrypted recovery was enabled. Set a new password first." });
   }
 
-  const password = decryptStudentPassword(student.passwordEncrypted);
+  let password;
+  try {
+    password = decryptStudentPassword(student.passwordEncrypted);
+  } catch {
+    return res.status(409).json({
+      error: "This password cannot be decrypted with the current encryption key. Reset or update the student's password first."
+    });
+  }
   await db.prepare(
     `INSERT INTO student_password_access_log (student_id, accessor_type, accessor_user_id)
      VALUES (?, ?, ?)`
@@ -974,26 +981,18 @@ app.post("/api/login", async (req, res, next) => {
       return res.status(401).json({ error: "Student ID or password is incorrect." });
     }
     user = matches[0];
+    user.role = "student";
+    user.userid = user.student_id;
+    user.phone = user.mobile_no;
   } else {
-    const userQuery = role === "student"
-      ? `SELECT id, student_id, name, roll_number, class_number, mobile_no,
-                password_hash, school_code, is_active
-         FROM students
-         WHERE mobile_no = ? AND student_id = ? AND school_code = ? AND is_active = 1`
-      : `SELECT * FROM users
-         WHERE phone = ? AND role = ? AND userid = ? AND school_code = ? AND is_active = 1`;
-    const matches = role === "student"
-      ? await db.prepare(userQuery).all(normalizedMobile, normalizedUsername, schoolCode)
-      : await db.prepare(userQuery).all(normalizedMobile, role, normalizedUsername, schoolCode);
+    const matches = await db.prepare(
+      `SELECT * FROM users
+       WHERE phone = ? AND role = ? AND userid = ? AND school_code = ? AND is_active = 1`
+    ).all(normalizedMobile, role, normalizedUsername, schoolCode);
     if (matches.length !== 1) {
       return res.status(401).json({ error: "Mobile number or password is incorrect." });
     }
     user = matches[0];
-    if (role === "student") {
-      user.role = "student";
-      user.userid = user.student_id;
-      user.phone = user.mobile_no;
-    }
   }
 
   beginPortalSession(req, res, next, user, "user");
@@ -1402,10 +1401,10 @@ app.post("/api/coaching/login", async (req, res, next) => {
     return res.status(400).json({ error: "Select Admin, Teacher, or Student and enter a valid ID." });
   }
   if (!/^[6-9]\d{9}$/.test(password)) {
-    return res.status(400).json({ error: "Password mein registered 10-digit mobile number dalein." });
+    return res.status(400).json({ error: "Enter your registered 10-digit mobile number in the password field." });
   }
   if (!verifySecurityChallenge(req.body?.challengeId, req.body?.securityCode)) {
-    return res.status(400).json({ error: "Security code galat ya expire ho gaya. Naya code try karein." });
+    return res.status(400).json({ error: "Security code is incorrect or expired. Please try a new code." });
   }
   if (role === "admin") {
     const expectedId = process.env.COACHING_ADMIN_ID || "coachadmin";
@@ -1495,7 +1494,7 @@ app.post("/api/coaching/people", requireCoachingAdmin, async (req, res) => {
     return res.status(400).json({ error: "Enter the name and class/batch." });
   }
   if (!/^[6-9]\d{9}$/.test(mobile)) {
-    return res.status(400).json({ error: "Teacher/student login ke liye valid 10-digit mobile number required hai." });
+    return res.status(400).json({ error: "A valid 10-digit mobile number is required for teacher/student login." });
   }
   try {
     await db.prepare(
@@ -1544,7 +1543,7 @@ app.post("/api/coaching/attendance", requireCoachingRoles(["coaching_admin", "co
   const person = await db.prepare("SELECT id FROM coaching_people WHERE id = ? AND person_type = ?").get(personId, type);
   if (!person) return res.status(404).json({ error: "Coaching member not found." });
   if (req.session.user.role === "coaching_teacher" && (type !== "teacher" || personId !== req.session.user.personId)) {
-    return res.status(403).json({ error: "Teacher sirf apni attendance update kar sakte hain." });
+    return res.status(403).json({ error: "Teachers can only update their own attendance." });
   }
   await db.prepare(
     `INSERT INTO coaching_attendance (person_id, attendance_date, check_in, check_out, status, created_by)
@@ -2627,17 +2626,17 @@ app.get("/api/mentor/leave-requests", requireMentor, async (req, res) => {
 app.post("/api/mentor/leave-requests", requireMentor, async (req, res) => {
   const { fromDate, toDate, reason } = req.body || {};
   if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate) {
-    return res.status(400).json({ error: "Leave ki valid from aur to date choose karein." });
+    return res.status(400).json({ error: "Choose valid from and to dates for leave." });
   }
   if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 1000) {
-    return res.status(400).json({ error: "Leave ka reason likhein (1000 characters tak)." });
+    return res.status(400).json({ error: "Enter a leave reason (1000 characters or fewer)." });
   }
   const result = await db.prepare(
     `INSERT INTO leave_requests (user_id, school_code, from_date, to_date, reason, status)
      VALUES (?, ?, ?, ?, ?, 'pending_md')`
   ).run(req.session.user.id, schoolCode, fromDate, toDate, reason.trim());
   res.status(201).json({
-    message: "Leave request Managing Director ko bhej di gayi hai.",
+    message: "Leave request sent to the Managing Director.",
     id: Number(result.lastInsertRowid),
     status: "pending_md"
   });
@@ -2811,7 +2810,7 @@ app.post("/api/mentor/resignations", requireMentor, async (req, res) => {
     noticePeriodDays
   );
   res.status(201).json({
-    message: "Resignation request Managing Director ko bhej di gayi hai.",
+    message: "Resignation request sent to the Managing Director.",
     id: Number(result.lastInsertRowid),
     noticePeriodDays
   });
@@ -3375,14 +3374,12 @@ app.get("/api/student/attendance", requireStudent, async (req, res) => {
     lastDate = `${month}-31`;
   }
 
-  const records = month > getSchoolDate().slice(0, 7)
-    ? []
-    : await db.prepare(
-        `SELECT attendance_date AS date, status
-         FROM student_attendance
-         WHERE student_id = ? AND attendance_date BETWEEN ? AND ?
-         ORDER BY attendance_date DESC`
-      ).all(req.session.user.id, firstDate, lastDate);
+  const records = await db.prepare(
+    `SELECT attendance_date AS date, status
+     FROM student_attendance
+     WHERE student_id = ? AND attendance_date BETWEEN ? AND ?
+     ORDER BY attendance_date DESC`
+  ).all(req.session.user.id, firstDate, lastDate);
 
   res.json({
     records,
@@ -3610,7 +3607,7 @@ app.get("/api/teacher-attendance/active", requireAdmin, async (req, res) => {
 app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
   const { teacherId, password } = req.body || {};
   if (typeof teacherId !== "string" || typeof password !== "string" || !teacherId || !password) {
-    return res.status(400).json({ error: "School ID aur password enter karein." });
+    return res.status(400).json({ error: "Enter your School ID and password." });
   }
 
   const teacher = await db.prepare(
@@ -3618,7 +3615,7 @@ app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
      WHERE userid = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
   ).get(teacherId.trim(), schoolCode);
   if (!teacher || !bcrypt.compareSync(password, teacher.password_hash)) {
-    return res.status(401).json({ error: "School ID ya password galat hai." });
+    return res.status(401).json({ error: "School ID or password is incorrect." });
   }
 
   const today = getSchoolDate();
@@ -3628,8 +3625,8 @@ app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
   if (existingAttendance) {
     return res.status(409).json({
       error: existingAttendance.checkOut
-        ? "Aaj ka login aur logout record pehle se complete hai."
-        : "Teacher pehle se login hai."
+        ? "Today's login and logout record is already complete."
+        : "Teacher is already logged in."
     });
   }
 
@@ -3754,15 +3751,15 @@ app.get("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) => 
 app.post("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) => {
   const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
-    return res.status(409).json({ error: "Pehle Teacher Login mein sign in karein." });
+    return res.status(409).json({ error: "Please sign in from Teacher Login first." });
   }
 
   const { fromDate, toDate, reason } = req.body || {};
   if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate) {
-    return res.status(400).json({ error: "Leave ki valid from aur to date choose karein." });
+    return res.status(400).json({ error: "Choose valid from and to dates for leave." });
   }
   if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 1000) {
-    return res.status(400).json({ error: "Leave ka reason likhein (1000 characters tak)." });
+    return res.status(400).json({ error: "Enter a leave reason (1000 characters or fewer)." });
   }
 
   const result = await db.prepare(
@@ -3771,7 +3768,7 @@ app.post("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) =>
   ).run(teacher.id, schoolCode, fromDate, toDate, reason.trim());
 
   res.status(201).json({
-    message: "Leave request Managing Director ko bhej di gayi hai.",
+    message: "Leave request sent to the Managing Director.",
     id: Number(result.lastInsertRowid),
     status: "pending_md"
   });
@@ -3795,21 +3792,21 @@ app.get("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
 app.post("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
   const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
-    return res.status(409).json({ error: "Pehle Teacher Login mein sign in karein." });
+    return res.status(409).json({ error: "Please sign in from Teacher Login first." });
   }
 
   const { name, mobileNumber, position, notes = "" } = req.body || {};
   if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
-    return res.status(400).json({ error: "Referred person ka naam likhein." });
+    return res.status(400).json({ error: "Enter the referred person's name." });
   }
   if (typeof mobileNumber !== "string" || !/^[6-9]\d{9}$/.test(mobileNumber)) {
-    return res.status(400).json({ error: "Valid 10-digit mobile number enter karein." });
+    return res.status(400).json({ error: "Enter a valid 10-digit mobile number." });
   }
   if (typeof position !== "string" || !position.trim() || position.trim().length > 100) {
-    return res.status(400).json({ error: "Referred person ki class likhein." });
+    return res.status(400).json({ error: "Enter the referred person's class." });
   }
   if (typeof notes !== "string" || notes.length > 1000) {
-    return res.status(400).json({ error: "Referral details 1000 characters se kam honi chahiye." });
+    return res.status(400).json({ error: "Referral details must be 1000 characters or fewer." });
   }
 
   const result = await db.prepare(
@@ -3819,7 +3816,7 @@ app.post("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
   ).run(teacher.id, schoolCode, name.trim(), mobileNumber, position.trim(), notes.trim());
 
   res.status(201).json({
-    message: "Referral submit ho gaya.",
+    message: "Referral submitted.",
     id: Number(result.lastInsertRowid)
   });
 });
@@ -3846,15 +3843,15 @@ app.get("/api/teacher-portal/resignations", requireAdmin, async (req, res) => {
 app.post("/api/teacher-portal/resignations", requireAdmin, async (req, res) => {
   const teacher = await getAttendanceTeacher(req);
   if (!teacher) {
-    return res.status(409).json({ error: "Pehle Teacher Login mein sign in karein." });
+    return res.status(409).json({ error: "Please sign in from Teacher Login first." });
   }
 
   const { lastWorkingDate, reason } = req.body || {};
   if (!isValidDate(lastWorkingDate)) {
-    return res.status(400).json({ error: "Valid last working date choose karein." });
+    return res.status(400).json({ error: "Choose a valid last working date." });
   }
   if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 1000) {
-    return res.status(400).json({ error: "Resignation ka reason likhein (1000 characters tak)." });
+    return res.status(400).json({ error: "Enter a resignation reason (1000 characters or fewer)." });
   }
 
   const noticeDate = getSchoolDate();
@@ -3863,7 +3860,7 @@ app.post("/api/teacher-portal/resignations", requireAdmin, async (req, res) => {
       86400000
   );
   if (noticePeriodDays < 30) {
-    return res.status(400).json({ error: "Resignation ke liye kam se kam 30 din ka notice period zaroori hai." });
+    return res.status(400).json({ error: "Resignation requires at least 30 days' notice." });
   }
 
   const result = await db.prepare(
@@ -3881,7 +3878,7 @@ app.post("/api/teacher-portal/resignations", requireAdmin, async (req, res) => {
   );
 
   res.status(201).json({
-    message: "Resignation request Managing Director ko bhej di gayi hai.",
+    message: "Resignation request sent to the Managing Director.",
     id: Number(result.lastInsertRowid),
     noticePeriodDays
   });

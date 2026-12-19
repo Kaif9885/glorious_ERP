@@ -8,13 +8,24 @@
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
-    <div class="app-shell coaching-shell">
+    <div class="app-shell coaching-shell has-welcome-bar">
+      <header class="student-portal-header">
+        <div class="student-brand-bar">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="main-navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+          <a class="brand coaching-brand student-top-brand" href="/coaching/dashboard" aria-label="Glorious Coaching Portal">
+            <img src="/assets/coaching-logo.svg" alt="">
+            <span><strong>Glorious</strong><small>Coaching Centre</small></span>
+          </a>
+        </div>
+        <div id="coaching-welcome" class="student-welcome-bar hidden" aria-live="polite"></div>
+      </header>
       <aside id="main-sidebar" class="sidebar">
         <a class="brand coaching-brand" href="/coaching/dashboard" aria-label="Glorious Coaching Portal">
           <img src="/assets/coaching-logo.svg" alt="">
           <span><strong>Glorious</strong><small>Coaching Centre</small></span>
         </a>
         <nav id="main-navigation" class="navigation" aria-label="Coaching navigation">
+          <button class="nav-link active" type="button" data-coaching-page="profile">My Profile</button>
           <div id="coaching-admin-nav" class="nav-group">
             <button id="coaching-admin-nav-button" class="nav-link" type="button" aria-expanded="false" aria-controls="coaching-admin-subnav">Admin</button>
             <div id="coaching-admin-subnav" class="sub-navigation hidden" aria-label="Admin sections">
@@ -42,12 +53,14 @@
       </aside>
       <button id="navigation-backdrop" class="navigation-backdrop hidden" type="button" aria-label="Close navigation menu"></button>
       <main class="main-content">
-        <header class="app-topbar">
-          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="main-navigation" aria-expanded="false"><span></span><span></span><span></span></button>
-          <strong id="mobile-admin-name">Coaching Portal</strong>
-        </header>
+        <section id="coaching-profile-page" class="page-section">
+          <div class="page-heading"><h1>My Profile</h1><p>Your registered coaching profile details.</p></div>
+          <section class="content-card profile-details-card">
+            <dl id="coaching-profile-details" class="profile-details-grid"></dl>
+          </section>
+        </section>
         <section id="coaching-teacher-login-time-page" class="page-section hidden">
-          <div class="page-heading"><h1>Teacher Login Time</h1><p>Teacher login hote hi aaj ka login time record hota hai. Admin sabhi teachers ka record dekh sakta hai.</p></div>
+          <div class="page-heading"><h1>Teacher Login Time</h1><p>Login time is recorded automatically when a teacher signs in. Admin can view records for all teachers.</p></div>
           <section class="content-card">
             <h2>Teacher login and checkout</h2>
             <form id="coaching-teacher-attendance-form" class="form-stack coaching-form-grid">
@@ -66,12 +79,12 @@
         </section>
 
         <section id="coaching-teacher-attendance-page" class="page-section hidden">
-          <div class="page-heading"><h1>My Attendance</h1><p>Apni coaching attendance aur login / checkout time dekhein.</p></div>
+          <div class="page-heading"><h1>My Attendance</h1><p>View your coaching attendance and login/checkout times.</p></div>
           <section class="content-card coaching-records"><h2>Attendance history</h2><form id="coaching-teacher-attendance-filter" class="report-filter"><label>Month<input name="month" type="month" required></label><button class="button button-secondary" type="submit">Show records</button></form><div id="coaching-teacher-attendance-table" class="table-card"></div></section>
         </section>
 
         <section id="coaching-add-teacher-page" class="page-section hidden">
-          <div class="page-heading"><h1>Admin · Add new teacher</h1><p>Teacher account add karein. Teacher ID aur registered mobile number unke login credentials honge.</p></div>
+          <div class="page-heading"><h1>Admin · Add new teacher</h1><p>Add a teacher account. Their Teacher ID and registered mobile number will be used to sign in.</p></div>
           <section class="content-card"><form id="coaching-add-teacher-form" class="form-stack coaching-admin-form">
             <input name="type" type="hidden" value="teacher">
             <label>Teacher ID<input name="memberId" maxlength="30" required></label>
@@ -85,7 +98,7 @@
         </section>
 
         <section id="coaching-add-student-page" class="page-section hidden">
-          <div class="page-heading"><h1>Admin · Add new student</h1><p>Student account add karein. Student ID aur registered mobile number unke login credentials honge.</p></div>
+          <div class="page-heading"><h1>Admin · Add new student</h1><p>Add a student account. Their Student ID and registered mobile number will be used to sign in.</p></div>
           <section class="content-card"><form id="coaching-add-student-form" class="form-stack coaching-admin-form">
             <input name="type" type="hidden" value="student">
             <label>Student ID<input name="memberId" maxlength="30" required></label>
@@ -98,7 +111,7 @@
         </section>
 
         <section id="coaching-student-attendance-page" class="page-section hidden">
-          <div class="page-heading"><h1>Student · My Attendance</h1><p>Admin sabhi students ki attendance yahan dekh aur update kar sakta hai.</p></div>
+          <div class="page-heading"><h1>Student · My Attendance</h1><p>Admin can view and update attendance for all students here.</p></div>
           <section class="content-card"><form id="coaching-student-attendance-form" class="form-stack coaching-form-grid coaching-admin-only">
             <input name="type" type="hidden" value="student">
             <label>Student<select name="personId" required><option value="">Select student</option></select></label>
@@ -110,7 +123,7 @@
         </section>
 
         <section id="coaching-assignments-page" class="page-section hidden">
-          <div class="page-heading"><h1>Student · Assignment</h1><p>Selected student ki class/batch ke assignments.</p></div>
+          <div class="page-heading"><h1>Student · Assignment</h1><p>Assignments for the selected student's class/batch.</p></div>
           <section class="content-card coaching-admin-only"><h2>Add assignment</h2><form id="coaching-add-assignment-form" class="form-stack coaching-admin-form">
             <label>Title<input name="title" maxlength="120" required></label><label>Class / batch<input name="className" maxlength="40" required></label>
             <label>Subject<input name="subject" maxlength="100"></label><label>Due date<input name="dueDate" type="date"></label>
@@ -120,7 +133,7 @@
         </section>
 
         <section id="coaching-pyqs-page" class="page-section hidden">
-          <div class="page-heading"><h1>Student · PYQ</h1><p>Selected student ki class/batch ke previous year questions.</p></div>
+          <div class="page-heading"><h1>Student · PYQ</h1><p>Previous year questions for the selected student's class/batch.</p></div>
           <section class="content-card coaching-admin-only"><h2>Add previous year question (PYQ)</h2><form id="coaching-add-pyq-form" class="form-stack coaching-admin-form">
             <label>Title<input name="title" maxlength="120" required></label><label>Class / batch<input name="className" maxlength="40" required></label>
             <label>Subject<input name="subject" maxlength="100"></label><label>Exam year<input name="examYear" type="number" min="1990" max="2100" required></label>

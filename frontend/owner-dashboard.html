@@ -8,14 +8,47 @@
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
-    <div id="app-view" class="app-shell hidden">
+    <div id="app-view" class="app-shell has-welcome-bar hidden">
+      <header class="student-portal-header">
+        <div class="student-brand-bar">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="main-navigation" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
+          <a class="brand student-top-brand" href="/" aria-label="Glorious High-Tech School">
+            <img src="/assets/ghsc-logo-transparent.png" alt="">
+            <span><strong>Glorious</strong><small>High-Tech School</small></span>
+          </a>
+          <div class="profile-menu-container">
+            <button id="profile-menu-toggle" class="profile-picture-button" type="button" aria-label="Open profile menu" aria-controls="admin-profile-menu" aria-expanded="false">
+              <img id="profile-picture" class="profile-picture hidden" alt="">
+              <span id="profile-picture-placeholder" class="profile-picture-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+              </span>
+            </button>
+            <div id="admin-profile-menu" class="profile-menu hidden" role="menu" aria-label="Account menu">
+              <button id="profile-menu-profile" class="profile-menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+                <span>My Profile</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="app-welcome" class="student-welcome-bar hidden" aria-live="polite"></div>
+      </header>
       <aside id="main-sidebar" class="sidebar">
         <a class="brand" href="/" aria-label="Glorious High-Tech School">
           <img src="/assets/ghsc-logo-transparent.png" alt="">
           <span><strong>Glorious</strong><small>High-Tech School</small></span>
         </a>
         <nav id="main-navigation" class="navigation" aria-label="Main navigation">
-          <button class="nav-link active admin-only" type="button" data-page="dashboard">Dashboard</button>
+          <button class="nav-link active" type="button" data-page="profile">My Profile</button>
+          <button class="nav-link admin-only" type="button" data-page="dashboard">Dashboard</button>
           <button class="nav-link admin-only" type="button" data-page="teachers">Teachers</button>
           <div id="teacher-attendance-nav" class="nav-group admin-only">
             <button class="nav-link" type="button" data-page="teacher-attendance" aria-controls="teacher-attendance-subnav" aria-expanded="false">Teacher Attendance</button>
@@ -59,33 +92,19 @@
       <button id="navigation-backdrop" class="navigation-backdrop hidden" type="button" aria-label="Close navigation menu"></button>
 
       <main class="main-content">
-        <header class="app-topbar">
-          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="main-navigation" aria-expanded="false">
-            <span></span><span></span><span></span>
-          </button>
-          <span id="mobile-admin-name">School Administrator</span>
-          <div class="profile-menu-container">
-            <button id="profile-menu-toggle" class="profile-picture-button" type="button" aria-label="Open profile menu" aria-controls="admin-profile-menu" aria-expanded="false">
-              <img id="profile-picture" class="profile-picture hidden" alt="">
-              <span id="profile-picture-placeholder" class="profile-picture-placeholder" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="8" r="3.5"></circle>
-                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
-                </svg>
-              </span>
-            </button>
-            <div id="admin-profile-menu" class="profile-menu hidden" role="menu" aria-label="Account menu">
-              <button id="profile-menu-profile" class="profile-menu-item" type="button" role="menuitem">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="8" r="3.5"></circle>
-                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
-                </svg>
-                <span>My Profile</span>
-              </button>
+        <section id="profile-page" class="page-section">
+          <div class="page-heading page-heading-row">
+            <div>
+              <h2>My Profile</h2>
+              <p>Your registered account profile details.</p>
             </div>
+            <button id="open-profile-settings-button" class="button button-secondary" type="button">Photo &amp; Account Settings</button>
           </div>
-        </header>
-        <section id="dashboard-page" class="page-section admin-only">
+          <section class="content-card profile-details-card">
+            <dl id="admin-profile-details" class="profile-details-grid"></dl>
+          </section>
+        </section>
+        <section id="dashboard-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <div class="school-dashboard-title">
               <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
@@ -94,8 +113,8 @@
           </div>
           <div class="stats-grid">
             <article class="stat-card"><strong id="teacher-count">0</strong><span>Teachers</span></article>
-            <article class="stat-card"><strong id="present-count">0/0</strong><span>Teachers aaj present</span></article>
-            <article class="stat-card"><strong id="absent-count">0</strong><span>Teachers aaj absent</span></article>
+            <article class="stat-card"><strong id="present-count">0/0</strong><span>Teachers present today</span></article>
+            <article class="stat-card"><strong id="absent-count">0</strong><span>Teachers absent today</span></article>
           </div>
           <section class="content-card latest-notices">
             <h2>Latest notices</h2>
@@ -113,20 +132,20 @@
 
         <section id="fee-collection-page" class="page-section hidden finance-page founder-only">
           <div class="page-heading finance-page-heading">
-            <h1>💰 Fee Collection</h1>
-            <p>Student payment record save karein aur WhatsApp par receipt message share karein.</p>
+            <h1>Fee Collection</h1>
+            <p>Save student payment records and share receipt messages via WhatsApp.</p>
           </div>
           <div class="stats-grid finance-stats-grid">
             <article class="stat-card"><strong id="fee-total-collected">₹0</strong><span>Total fee collected</span></article>
-            <article class="stat-card"><strong id="fee-month-collected">₹0</strong><span>Is month collected</span></article>
-            <article class="stat-card"><strong id="fee-today-collected">₹0</strong><span>Aaj collected</span></article>
+            <article class="stat-card"><strong id="fee-month-collected">₹0</strong><span>Collected this month</span></article>
+            <article class="stat-card"><strong id="fee-today-collected">₹0</strong><span>Collected today</span></article>
           </div>
           <section class="content-card finance-form-card">
-            <h2>💰 Record a fee payment</h2>
+            <h2>Record a fee payment</h2>
             <form id="fee-payment-form" class="finance-form-grid">
               <label class="finance-field-wide">Student name
                 <span class="fee-student-picker">
-                  <input id="fee-student-search" type="search" autocomplete="off" placeholder="Student name ya ID type karein" required>
+                  <input id="fee-student-search" type="search" autocomplete="off" placeholder="Type student name or ID" required>
                   <input id="fee-student-id" name="studentUserId" type="hidden">
                   <span id="fee-student-suggestions" class="fee-student-suggestions hidden" role="listbox"></span>
                 </span>
@@ -165,25 +184,25 @@
                 <span id="fee-payment-result" class="success-message" role="status"></span>
               </div>
             </form>
-            <p class="finance-help">WhatsApp par receipt message khulega; bhejne ke liye WhatsApp mein Send dabayein. Student ka registered mobile use hoga.</p>
+            <p class="finance-help">The receipt message will open in WhatsApp; press Send in WhatsApp to deliver it. The student's registered mobile number will be used.</p>
           </section>
           <section class="portal-history finance-history">
-            <h2>💰 Recent fee payments</h2>
+            <h2>Recent fee payments</h2>
             <div id="fee-payment-table" class="table-card"></div>
           </section>
         </section>
 
         <section id="daily-expenses-page" class="page-section hidden finance-page founder-only">
           <div class="page-heading finance-page-heading">
-            <h1>⏳ Daily Expenses</h1>
-            <p>School ke roz ke kharche date-wise record karein.</p>
+            <h1>Daily Expenses</h1>
+            <p>Record daily school expenses by date.</p>
           </div>
           <div class="stats-grid finance-stats-grid">
-            <article class="stat-card"><strong id="expense-today-total">₹0</strong><span>Aaj ka expense</span></article>
-            <article class="stat-card"><strong id="expense-month-total">₹0</strong><span>Is month ka expense</span></article>
+            <article class="stat-card"><strong id="expense-today-total">₹0</strong><span>Today's expense</span></article>
+            <article class="stat-card"><strong id="expense-month-total">₹0</strong><span>This month's expense</span></article>
           </div>
           <section class="content-card finance-form-card">
-            <h2>⏳ Add daily expense</h2>
+            <h2>Add daily expense</h2>
             <form id="daily-expense-form" class="finance-form-grid">
               <label>Expense date from
                 <input name="expenseDate" type="date" required>
@@ -191,7 +210,7 @@
               <label>Expense date through (optional)
                 <input name="expenseDateEnd" type="date" aria-describedby="expense-date-help">
               </label>
-              <p id="expense-date-help" class="finance-help finance-field-wide">Single-day expense ke liye Through date khaali chhodein. Range ke liye amount poore period ka total hoga; purani dates bhi select kar sakte hain.</p>
+              <p id="expense-date-help" class="finance-help finance-field-wide">Leave the Through date blank for a single-day expense. For a date range, enter the total amount for the entire period; past dates can also be selected.</p>
               <label>Recorded by
                 <input id="expense-recorded-by" type="text" readonly>
               </label>
@@ -222,7 +241,7 @@
             </form>
           </section>
           <section class="portal-history finance-history">
-            <h2>⏳ Expense history</h2>
+            <h2>Expense history</h2>
             <form id="expense-history-filter" class="report-filter content-card expense-history-filter">
               <label for="expense-from-date">From</label>
               <input id="expense-from-date" name="from" type="date">
@@ -238,7 +257,7 @@
         <section id="teacher-attendance-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Attendance</h1>
-            <p>Teacher login aur personal attendance.</p>
+            <p>Teacher login and personal attendance.</p>
           </div>
           <section id="teacher-login-tab" class="attendance-tab-panel">
             <section class="content-card login-form-card">
@@ -260,7 +279,7 @@
           <section id="my-attendance-tab" class="attendance-tab-panel hidden">
             <section class="content-card my-attendance-card">
               <h2 id="my-attendance-title">My Attendance</h2>
-              <p id="my-attendance-description" class="muted">Teacher Login se sign in karne ke baad apna record dekhein.</p>
+              <p id="my-attendance-description" class="muted">Sign in from Teacher Login to view your attendance record.</p>
               <form id="my-attendance-filter" class="report-filter">
                 <label for="my-attendance-month">Month</label>
                 <input id="my-attendance-month" type="month" required>
@@ -268,7 +287,7 @@
               </form>
             </section>
             <div id="my-attendance-table" class="table-card">
-              <div class="table-empty">Teacher Login se sign in karke yahan attendance dekhein.</div>
+              <div class="table-empty">Sign in from Teacher Login to view attendance here.</div>
             </div>
           </section>
         </section>
@@ -276,7 +295,7 @@
         <section id="my-leave-balance-page" class="page-section hidden">
           <div class="page-heading">
             <h1>My Leave Balance</h1>
-            <p id="leave-balance-context">Teacher Login se sign in karne ke baad apna leave record dekhein.</p>
+            <p id="leave-balance-context">Sign in from Teacher Login to view your leave record.</p>
           </div>
           <div class="stats-grid leave-balance-grid">
             <article class="stat-card"><strong>Not set</strong><span>Earned Leave</span></article>
@@ -284,7 +303,7 @@
             <article class="stat-card"><strong>Not set</strong><span>Sick Leave</span></article>
             <article class="stat-card"><strong>Not set</strong><span>Unpaid Leave</span></article>
           </div>
-          <p class="portal-note">School ne abhi leave entitlements configure nahi kiye hain. Neeche aapke requests aur status dikhte hain.</p>
+          <p class="portal-note">Leave entitlements have not been configured by the school yet. Your requests and statuses appear below.</p>
           <div class="stats-grid leave-request-stats">
             <article class="stat-card"><strong id="leave-approved-count">0</strong><span>Approved requests</span></article>
             <article class="stat-card"><strong id="leave-pending-count">0</strong><span>Pending requests</span></article>
@@ -299,7 +318,7 @@
         <section id="leave-request-page" class="page-section hidden">
           <div class="page-heading">
             <h1>Leave Request</h1>
-            <p id="leave-request-context">Teacher Login se sign in karke leave request bhejein.</p>
+            <p id="leave-request-context">Sign in from Teacher Login to submit a leave request.</p>
           </div>
           <section class="content-card portal-form-card">
             <form id="leave-request-form" class="form-stack">
@@ -324,7 +343,7 @@
         <section id="referral-page" class="page-section hidden">
           <div class="page-heading">
             <h1>Referral</h1>
-            <p id="referral-context">Teacher Login se sign in karke referral bhejein.</p>
+            <p id="referral-context">Sign in from Teacher Login to submit a referral.</p>
           </div>
           <section class="content-card portal-form-card">
             <form id="referral-form" class="form-stack">
@@ -351,7 +370,7 @@
         <section id="resignation-page" class="page-section hidden">
           <div class="page-heading">
             <h1>Resign App</h1>
-            <p id="resignation-context">Minimum 30 days ka notice period required hai.</p>
+            <p id="resignation-context">A minimum 30-day notice period is required.</p>
           </div>
           <section class="content-card portal-form-card">
             <form id="resignation-form" class="form-stack">
@@ -380,7 +399,7 @@
             <input id="report-month" type="month" required>
             <label for="report-teacher">Teacher</label>
             <select id="report-teacher">
-              <option value="all">Sab teachers</option>
+              <option value="all">All teachers</option>
             </select>
             <button class="button button-primary" type="submit">Show report</button>
           </form>
@@ -402,7 +421,7 @@
         <section id="teacher-mentors-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Mentors</h1>
-            <p>Teacher ID aur class select karte hi mentor assign hoga, students dikhenge aur student form khulega.</p>
+            <p>Select a Teacher ID and class to assign a mentor, view students, and open the student form.</p>
           </div>
           <section class="content-card portal-form-card">
             <div class="form-stack">
@@ -464,7 +483,7 @@
         <section id="referrals-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Referrals</h1>
-            <p>Sabhi teachers ke referrals dekhein aur reward amount set karein.</p>
+            <p>View referrals from all teachers and set reward amounts.</p>
           </div>
           <div class="stats-grid portal-summary">
             <article class="stat-card"><strong id="admin-referral-total">0</strong><span>Total referrals</span></article>
@@ -477,7 +496,7 @@
         <section id="resignations-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Resignations</h1>
-            <p>Sabhi teachers ki resignation requests dekhein aur status update karein.</p>
+            <p>View resignation requests from all teachers and update their status.</p>
           </div>
           <div class="stats-grid portal-summary">
             <article class="stat-card"><strong id="admin-resignation-total">0</strong><span>Total requests</span></article>
@@ -498,7 +517,7 @@
         <section id="founder-login-page" class="page-section hidden founder-only">
           <div class="page-heading">
             <h1>Founder Login</h1>
-            <p>Aapka aaj ka login aur logout time yahan record hota hai.</p>
+            <p>Your daily login and logout times are recorded here.</p>
           </div>
           <section class="content-card">
             <h2>Today’s login</h2>
@@ -509,7 +528,7 @@
         <section id="founder-attendance-page" class="page-section hidden founder-only">
           <div class="page-heading">
             <h1>My Attendance</h1>
-            <p>Apne founder login, logout aur total working time ka record dekhein.</p>
+            <p>View your founder login, logout, and total working time records.</p>
           </div>
           <section class="content-card">
             <form id="founder-attendance-filter" class="report-filter">
@@ -524,11 +543,11 @@
 
     <div id="teacher-modal" class="modal-backdrop hidden">
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-modal-title">
-        <h2 id="teacher-modal-title">Naya teacher</h2>
+        <h2 id="teacher-modal-title">New teacher</h2>
         <form id="teacher-form" class="form-stack">
-          <label for="teacher-name">Naam</label>
+          <label for="teacher-name">Name</label>
           <input id="teacher-name" name="fullName" maxlength="100" required>
-          <label for="teacher-id">School ID (jaise T003)</label>
+          <label for="teacher-id">School ID (e.g. T003)</label>
           <input id="teacher-id" name="username" maxlength="30" required>
           <label for="teacher-subject">Subject</label>
           <input id="teacher-subject" name="subject" maxlength="100" required>
@@ -553,7 +572,7 @@
 
     <div id="driver-modal" class="modal-backdrop hidden">
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="driver-modal-title">
-        <h2 id="driver-modal-title">Naya driver</h2>
+        <h2 id="driver-modal-title">New driver</h2>
         <form id="driver-form" class="form-stack">
           <label for="driver-name">Driver name</label>
           <input id="driver-name" name="fullName" maxlength="100" required>

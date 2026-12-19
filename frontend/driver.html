@@ -9,11 +9,20 @@
   </head>
   <body>
     <main class="portal-page role-driver-page">
-      <section class="portal-dashboard role-dashboard hidden">
+      <section class="portal-dashboard role-dashboard has-welcome-bar hidden">
+        <header class="student-portal-header">
+          <div class="student-brand-bar">
+            <a class="brand student-top-brand" href="/driver/dashboard" aria-label="Glorious High-Tech School">
+              <img src="/assets/ghsc-logo-transparent.png" alt="">
+              <span><strong>Glorious</strong><small>High-Tech School</small></span>
+            </a>
+          </div>
+          <div id="driver-welcome" class="student-welcome-bar hidden" aria-live="polite"></div>
+        </header>
         <aside class="sidebar role-sidebar">
-          <a class="brand" href="/driver/dashboard" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
           <nav class="navigation" aria-label="Driver dashboard sections">
-            <button class="nav-link active" type="button" data-driver-page="check-in">Driver Check-in</button>
+            <button class="nav-link active" type="button" data-driver-page="profile">My Profile</button>
+            <button class="nav-link" type="button" data-driver-page="check-in">Driver Check-in</button>
             <button class="nav-link" type="button" data-driver-page="my-attendance">My Attendance</button>
             <button class="nav-link" type="button" data-driver-page="location">Live Location</button>
             <button class="nav-link" type="button" data-driver-page="notices">School Notices</button>
@@ -21,22 +30,16 @@
           </nav>
         </aside>
         <div class="role-dashboard-main">
-        <header class="portal-dashboard-header">
-          <div>
-            <h1>Driver Dashboard</h1>
-            <p id="driver-profile"></p>
-          </div>
-        </header>
         <p id="driver-error" class="portal-error" role="alert"></p>
 
-        <section id="driver-check-in-page" class="driver-page">
+        <section id="driver-check-in-page" class="driver-page hidden">
           <div class="page-heading">
             <h2>Driver Attendance</h2>
-            <p>Apni daily attendance check-in aur check-out karein.</p>
+            <p>Record your daily attendance check-in and check-out.</p>
           </div>
           <section class="content-card portal-section">
             <h2>Today's attendance</h2>
-            <p id="driver-attendance-status" class="portal-message teacher-attendance-status" role="status">Attendance check ho rahi hai...</p>
+            <p id="driver-attendance-status" class="portal-message teacher-attendance-status" role="status">Checking attendance...</p>
             <p id="driver-attendance-error" class="portal-error" role="alert"></p>
             <div id="driver-attendance-details" class="teacher-attendance-details"></div>
             <p id="driver-attendance-duration" class="teacher-attendance-duration"></p>
@@ -50,7 +53,7 @@
         <section id="driver-my-attendance-page" class="driver-page hidden">
           <div class="page-heading">
             <h2>My Attendance</h2>
-            <p>Apna check-in aur check-out record dekhein.</p>
+            <p>View your check-in and check-out records.</p>
           </div>
           <form id="driver-attendance-filter" class="report-filter content-card">
             <label for="driver-attendance-month">Month</label>
@@ -66,7 +69,7 @@
             <div class="page-heading-row">
               <div>
                 <h2>Live Location Tracking</h2>
-                <p class="muted">Apni live GPS location share karein taaki admin bus/route track kar sake.</p>
+                <p class="muted">Share your live GPS location so the admin can track the bus/route.</p>
               </div>
               <span id="driver-sharing-pill" class="status-pill">Offline</span>
             </div>
@@ -97,6 +100,16 @@
           <section class="content-card portal-section">
             <h2>School Notices</h2>
             <div id="driver-notices" class="notice-list"></div>
+          </section>
+        </section>
+
+        <section id="driver-profile-page" class="driver-page">
+          <div class="page-heading">
+            <h2>My Profile</h2>
+            <p>Your registered driver profile details.</p>
+          </div>
+          <section class="content-card profile-details-card">
+            <dl id="driver-profile-details" class="profile-details-grid"></dl>
           </section>
         </section>
         </div>

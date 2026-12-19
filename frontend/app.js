@@ -118,9 +118,28 @@ function formatSalary(value) {
   }).format(Number(value));
 }
 
+function renderAppProfile(user) {
+  const detailsContainer = document.querySelector("#admin-profile-details");
+  if (!detailsContainer || !user) return;
+  const isFounder = user.role === "founder";
+  const rows = [
+    ["Full Name", user.fullName || (isFounder ? "School Founder" : "School Administrator")],
+    [isFounder ? "Founder ID" : "Admin ID", user.username || "—"],
+    ["Role", isFounder ? "Founder" : "School Administrator"],
+    ["Mobile Number", user.phone || "Not set"],
+    ["School Code", user.schoolCode || "GHSC"]
+  ];
+  detailsContainer.innerHTML = rows.map(([label, value]) => `
+    <div class="profile-detail-item">
+      <dt>${escapeHtml(label)}</dt>
+      <dd>${escapeHtml(value)}</dd>
+    </div>
+  `).join("");
+}
+
 function setPage(pageName) {
   if (currentUser && !["admin", "founder"].includes(currentUser.role)) return;
-  if (currentUser?.role === "founder" && !["founder-login", "founder-attendance", "fee-collection", "daily-expenses"].includes(pageName)) return;
+  if (currentUser?.role === "founder" && !["profile", "founder-login", "founder-attendance", "fee-collection", "daily-expenses"].includes(pageName)) return;
   const attendancePageNames = new Set([
     "teacher-attendance",
     "my-attendance",
@@ -188,6 +207,7 @@ function setPage(pageName) {
   document.querySelector("#my-attendance-tab").classList.toggle("hidden", pageName !== "my-attendance");
 
   const loaders = {
+    profile: () => renderAppProfile(currentUser),
     dashboard: loadDashboard,
     teachers: loadTeachers,
     "fee-collection": loadFeeCollection,
@@ -227,12 +247,12 @@ async function loadFounderAttendance() {
   const { current, records } = await request(`/api/founder/attendance?month=${encodeURIComponent(month)}`);
   const loginCard = document.querySelector("#founder-current-login");
   loginCard.innerHTML = current
-    ? `<p><strong>${escapeHtml(current.date)}</strong> · ${escapeHtml(current.day)}</p><p>Login time: <strong>${escapeHtml(formatTime(current.loginTime))}</strong></p><p>Logout time: <strong>${escapeHtml(current.logoutTime ? formatTime(current.logoutTime) : "Abhi logged in")}</strong></p>`
-    : '<div class="table-empty">Is session ka login record nahi mila.</div>';
+    ? `<p><strong>${escapeHtml(current.date)}</strong> · ${escapeHtml(current.day)}</p><p>Login time: <strong>${escapeHtml(formatTime(current.loginTime))}</strong></p><p>Logout time: <strong>${escapeHtml(current.logoutTime ? formatTime(current.logoutTime) : "Currently logged in")}</strong></p>`
+    : '<div class="table-empty">No login record found for this session.</div>';
   const table = document.querySelector("#founder-attendance-table");
   table.innerHTML = records.length
     ? `<table><thead><tr><th>Date</th><th>Day</th><th>Login time</th><th>Logout time</th><th>Total time</th><th>Status</th></tr></thead><tbody>${records.map((record) => `<tr><td>${escapeHtml(formatDate(record.date))}</td><td>${escapeHtml(record.day)}</td><td>${escapeHtml(formatTime(record.loginTime))}</td><td>${escapeHtml(record.logoutTime ? formatTime(record.logoutTime) : "—")}</td><td>${escapeHtml(record.totalMinutes === null ? "In progress" : `${Math.floor(record.totalMinutes / 60)}h ${record.totalMinutes % 60}m`)}</td><td>${escapeHtml(record.status)}</td></tr>`).join("")}</tbody></table>`
-    : '<div class="table-empty">Is month ka founder attendance record nahi mila.</div>';
+    : '<div class="table-empty">No founder attendance records found for this month.</div>';
 }
 
 function setMobileNavigationOpen(isOpen) {
@@ -251,7 +271,7 @@ function closeMobileNavigation() {
 
 function renderNotices(notices, showDelete = false) {
   if (!notices.length) {
-    return '<div class="empty-state">Abhi koi notice nahi hai.</div>';
+    return '<div class="empty-state">No notices have been published yet.</div>';
   }
 
   return notices.map((notice) => {
@@ -322,7 +342,7 @@ function getFeeReceiptMessage(payment) {
 
 function renderFeePaymentTable(payments) {
   currentFeePayments = payments;
-  if (!payments.length) return '<div class="table-empty">Abhi koi fee payment record nahi hai.</div>';
+  if (!payments.length) return '<div class="table-empty">No fee payment records found yet.</div>';
   return `<table>
     <thead><tr><th>Student name</th><th>Class</th><th>Payment date</th><th>Fee</th><th>Months</th><th>Payment method</th><th>Amount</th><th>Receipt</th><th>WhatsApp</th></tr></thead>
     <tbody>${payments.map((payment) => `
@@ -359,7 +379,7 @@ function renderFeeStudentSuggestions(searchText = "") {
       <strong>${escapeHtml(student.fullName)}</strong>
       <span>Class ${escapeHtml(student.classNumber)} · ${escapeHtml(student.studentId)}</span>
     </button>`).join("") : query
-      ? '<span class="fee-student-empty">Is naam ya ID ka student nahi mila.</span>'
+      ? '<span class="fee-student-empty">No student found with this name or ID.</span>'
       : "";
   suggestions.classList.toggle("hidden", !query);
 }
@@ -379,7 +399,7 @@ async function loadFeeCollection() {
 }
 
 function renderDailyExpenses(expenses) {
-  if (!expenses.length) return '<div class="table-empty">Abhi koi expense record nahi hai.</div>';
+  if (!expenses.length) return '<div class="table-empty">No expense records found yet.</div>';
   return `<table>
     <thead><tr><th>Date</th><th>Category</th><th>Details</th><th>Amount</th><th>Payment method</th><th>Recorded by</th></tr></thead>
     <tbody>${expenses.map((expense) => `
@@ -411,12 +431,12 @@ async function loadDailyExpenses() {
 
 function renderTeacherTable(teachers) {
   if (!teachers.length) {
-    return '<div class="table-empty">Koi teacher add nahi kiya gaya hai.</div>';
+    return '<div class="table-empty">No teachers have been added yet.</div>';
   }
 
   return `
     <table>
-      <thead><tr><th>School ID</th><th>Naam</th><th>Subject</th><th>Class teacher</th><th>Phone</th><th>Salary</th><th></th></tr></thead>
+      <thead><tr><th>School ID</th><th>Name</th><th>Subject</th><th>Class teacher</th><th>Phone</th><th>Salary</th><th></th></tr></thead>
       <tbody>${teachers.map((teacher) => `
         <tr>
           <td>${escapeHtml(teacher.username)}</td>
@@ -440,7 +460,7 @@ async function loadTeachers() {
 
   const select = document.querySelector("#report-teacher");
   const selectedTeacher = select.value || "all";
-  select.innerHTML = '<option value="all">Sab teachers</option>' +
+  select.innerHTML = '<option value="all">All teachers</option>' +
     teachers.map((teacher) =>
       `<option value="${teacher.id}">${escapeHtml(teacher.fullName)} (${escapeHtml(teacher.username)})</option>`
     ).join("");
@@ -488,7 +508,7 @@ function formatDriverWarningsCell(driver) {
 
 function renderDriverTable(drivers) {
   if (!drivers.length) {
-    return '<div class="table-empty">Abhi koi driver account nahi hai.</div>';
+    return '<div class="table-empty">No driver accounts found yet.</div>';
   }
   return `
     <table>
@@ -544,7 +564,7 @@ function rewardStatusClass(status) {
 
 function renderAdminReferrals(referrals) {
   if (!referrals.length) {
-    return '<div class="table-empty">Abhi kisi teacher ne referral submit nahi kiya hai.</div>';
+    return '<div class="table-empty">No teacher referrals have been submitted yet.</div>';
   }
   return `
     <table>
@@ -581,7 +601,7 @@ function resignationStatusClass(status) {
 
 function renderAdminResignations(resignations) {
   if (!resignations.length) {
-    return '<div class="table-empty">Abhi kisi teacher ne resignation request submit nahi ki hai.</div>';
+    return '<div class="table-empty">No teacher resignation requests have been submitted yet.</div>';
   }
   return `
     <table>
@@ -637,7 +657,7 @@ async function loadTeacherMentors() {
             <td>${mentor.studentCount}</td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Abhi koi teacher mentor assign nahi hai.</div>';
+    : '<div class="table-empty">No teacher mentors have been assigned yet.</div>';
 }
 
 async function loadAssignedClassStudents(classNumber, requestNumber) {
@@ -775,7 +795,7 @@ async function loadActiveAttendance() {
           <td>${escapeHtml(formatTime(session.checkIn))}</td>
           <td><button class="delete-button" type="button" data-logout-attendance="${session.id}">Logout</button></td>
         </tr>`).join("")}</tbody></table>`
-    : '<div class="table-empty">Abhi koi teacher login nahi hai.</div>';
+    : '<div class="table-empty">No teachers are currently logged in.</div>';
 }
 
 function setAttendanceTab(tabName) {
@@ -793,9 +813,9 @@ async function loadMyAttendance() {
 
   if (!teacher) {
     title.textContent = "My Attendance";
-    description.textContent = "Teacher Login se sign in karne ke baad apna record dekhein.";
+    description.textContent = "Sign in from Teacher Login to view your attendance record.";
     container.innerHTML =
-      '<div class="table-empty">Teacher Login se sign in karke yahan attendance dekhein.</div>';
+      '<div class="table-empty">Sign in from Teacher Login to view attendance here.</div>';
     return;
   }
 
@@ -813,7 +833,7 @@ async function loadMyAttendance() {
           <td>${escapeHtml(formatDuration(record.loginTime, record.logoutTime))}</td>
           <td><span class="status-pill ${record.status === "Present" ? "present" : ""}">${escapeHtml(record.status)}</span></td>
         </tr>`).join("")}</tbody></table>`
-    : '<div class="table-empty">Is month ka attendance record nahi mila.</div>';
+    : '<div class="table-empty">No attendance records found for this month.</div>';
 }
 
 function formatRequestStatus(status) {
@@ -843,7 +863,7 @@ function renderLeaveRequests(requests) {
           <td>${escapeHtml(formatApprovalStep(requestItem.mdStatus))}</td>
           <td>${escapeHtml(formatApprovalStep(requestItem.principalStatus))}</td>
         </tr>`).join("")}</tbody></table>`
-    : '<div class="table-empty">Abhi koi leave request nahi hai.</div>';
+    : '<div class="table-empty">No leave requests found yet.</div>';
 }
 
 function renderReferrals(referrals) {
@@ -856,7 +876,7 @@ function renderReferrals(referrals) {
           <td>${escapeHtml(referral.notes || "—")}</td>
           <td>${escapeHtml(formatDate(referral.createdAt.slice(0, 10)))}</td>
         </tr>`).join("")}</tbody></table>`
-    : '<div class="table-empty">Abhi koi referral submit nahi kiya gaya hai.</div>';
+    : '<div class="table-empty">No referrals submitted yet.</div>';
 }
 
 function renderResignations(resignations) {
@@ -871,7 +891,7 @@ function renderResignations(resignations) {
           <td>${escapeHtml(formatApprovalStep(requestItem.mdStatus))}</td>
           <td>${escapeHtml(formatApprovalStep(requestItem.principalStatus))}</td>
         </tr>`).join("")}</tbody></table>`
-    : '<div class="table-empty">Abhi koi resignation request nahi hai.</div>';
+    : '<div class="table-empty">No resignation requests found yet.</div>';
 }
 
 function setTeacherPageContext(formSelector, contextSelector, teacher, prompt) {
@@ -893,7 +913,7 @@ async function loadMyLeaveBalance() {
     null,
     "#leave-balance-context",
     teacher,
-    "Pehle Teacher Login mein sign in karein."
+    "Please sign in from Teacher Login first."
   );
   document.querySelector("#leave-approved-count").textContent = summary.approved;
   document.querySelector("#leave-pending-count").textContent = summary.pending;
@@ -908,7 +928,7 @@ async function loadLeaveRequestsPage() {
     "#leave-request-form",
     "#leave-request-context",
     teacher,
-    "Pehle Teacher Login mein sign in karein."
+    "Please sign in from Teacher Login first."
   );
   document.querySelector("#leave-request-list").innerHTML = renderLeaveRequests(requests);
 }
@@ -919,7 +939,7 @@ async function loadReferralsPage() {
     "#referral-form",
     "#referral-context",
     teacher,
-    "Pehle Teacher Login mein sign in karein."
+    "Please sign in from Teacher Login first."
   );
   document.querySelector("#referral-list").innerHTML = renderReferrals(referrals);
 }
@@ -939,7 +959,7 @@ async function loadResignationsPage() {
     "#resignation-form",
     "#resignation-context",
     teacher,
-    "Pehle Teacher Login mein sign in karein. 30 din ka notice period zaroori hai."
+    "Please sign in from Teacher Login first. A 30-day notice period is required."
   );
   const noticeDate = document.querySelector("#resignation-notice-date");
   const lastWorkingDate = document.querySelector("#resignation-last-date");
@@ -957,7 +977,7 @@ function renderReport(report) {
   document.querySelector("#report-absent").textContent = report.totals.absent;
   document.querySelector("#report-average").textContent = `${report.totals.average}%`;
   document.querySelector("#teacher-summary-title").textContent =
-    `${report.month} – Teacher wise summary (Sunday absent nahi gina jata)`;
+    `${report.month} – Teacher wise summary (Sundays are not counted as absent)`;
 
   const summary = report.teacherSummary;
   document.querySelector("#teacher-summary-table").innerHTML = summary.length
@@ -972,11 +992,11 @@ function renderReport(report) {
             <td>${teacher.average}%</td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Is month ke liye koi teacher nahi hai.</div>';
+    : '<div class="table-empty">No teachers found for this month.</div>';
 
   document.querySelector("#daily-report-table").innerHTML = report.dailyReport.length
     ? `<table>
-        <thead><tr><th>Date</th><th>Din</th><th>Teacher name</th><th>Teacher ID</th><th>Login time</th><th>Logout time</th><th>Status</th></tr></thead>
+        <thead><tr><th>Date</th><th>Day</th><th>Teacher name</th><th>Teacher ID</th><th>Login time</th><th>Logout time</th><th>Status</th></tr></thead>
         <tbody>${report.dailyReport.map((record) => `
           <tr>
             <td>${escapeHtml(formatDate(record.date))}</td>
@@ -988,7 +1008,7 @@ function renderReport(report) {
             <td><span class="status-pill ${record.status === "Present" ? "present" : ""}">${escapeHtml(record.status)}</span></td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Is mahine ka attendance data nahi hai.</div>';
+    : '<div class="table-empty">No attendance data found for this month.</div>';
 }
 
 async function loadReport() {
@@ -1055,7 +1075,18 @@ function showApp(user) {
   document.querySelectorAll(".admin-only").forEach((element) => element.classList.toggle("hidden", isFounder));
   document.querySelectorAll(".founder-only").forEach((element) => element.classList.toggle("hidden", !isFounder));
   document.querySelector("#admin-name").textContent = user.fullName;
-  document.querySelector("#mobile-admin-name").textContent = user.fullName;
+  const mobileAdminName = document.querySelector("#mobile-admin-name");
+  if (mobileAdminName) mobileAdminName.textContent = user.fullName;
+  const welcomeElement = document.querySelector("#app-welcome");
+  if (welcomeElement) {
+    const displayName = String(user.fullName || "").trim() || (isFounder ? "School Founder" : "School Administrator");
+    const displayId = String(user.username || "").trim();
+    welcomeElement.innerHTML = displayId
+      ? `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong> <span class="sidebar-welcome-id">[${escapeHtml(displayId)}]</span>`
+      : `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong>`;
+    welcomeElement.classList.remove("hidden");
+  }
+  renderAppProfile(user);
   document.querySelector("#admin-mobile").value = user.phone || "";
   document.querySelector("#expense-recorded-by").value = user.fullName;
   document.querySelectorAll("[data-page]").forEach((button) => {
@@ -1075,7 +1106,7 @@ function showApp(user) {
     showToast("Profile photo storage is unavailable; using the default icon.");
   }
   document.querySelector("#founder-attendance-month").value = currentMonth;
-  setPage(isFounder ? "founder-login" : "dashboard");
+  setPage("profile");
 }
 
 function getRequestedRoleFromLocation() {
@@ -1248,6 +1279,10 @@ document.querySelector("#profile-menu-profile").addEventListener("click", () => 
   document.querySelector("#profile-modal").classList.remove("hidden");
 });
 
+document.querySelector("#open-profile-settings-button")?.addEventListener("click", () => {
+  document.querySelector("#profile-modal").classList.remove("hidden");
+});
+
 document.querySelector("#logout-button").addEventListener("click", () => {
   setProfileMenuOpen(false);
   logoutAdmin();
@@ -1276,6 +1311,7 @@ document.querySelector("#admin-mobile-form").addEventListener("submit", async (e
       })
     });
     currentUser.phone = result.phone;
+    renderAppProfile(currentUser);
     form.querySelector("#admin-mobile-password").value = "";
     showToast(result.message);
   } catch (error) {
@@ -1399,7 +1435,7 @@ function openTeacherModal(teacher = null) {
     document.querySelector("#teacher-salary").value = teacher.salary ?? "";
   } else {
     editingTeacherId = null;
-    title.textContent = "Naya teacher";
+    title.textContent = "New teacher";
   }
 
   document.querySelector("#teacher-modal").classList.remove("hidden");
@@ -1436,7 +1472,7 @@ document.querySelector("#teacher-form").addEventListener("submit", async (event)
     });
     editingTeacherId = null;
     closeModal(document.querySelector("#teacher-modal"));
-    showToast(isEditing ? "Teacher update ho gaya." : "Teacher save ho gaya.");
+    showToast(isEditing ? "Teacher updated." : "Teacher saved.");
     await loadTeachers();
     await loadDashboard();
   } catch (error) {
@@ -1498,11 +1534,11 @@ document.querySelector("#teacher-table").addEventListener("click", async (event)
   const button = event.target.closest("[data-delete-teacher]");
   if (!button) return;
   const teacher = currentTeachers.find((item) => String(item.id) === button.dataset.deleteTeacher);
-  if (!teacher || !window.confirm(`${teacher.fullName} ko teacher list se hatana hai?`)) return;
+  if (!teacher || !window.confirm(`Remove ${teacher.fullName} from the teacher list?`)) return;
 
   try {
     await request(`/api/teachers/${button.dataset.deleteTeacher}`, { method: "DELETE" });
-    showToast("Teacher list se hata diya gaya.");
+    showToast("Teacher removed from the list.");
     await loadTeachers();
     await loadDashboard();
   } catch (error) {
@@ -1524,7 +1560,7 @@ function openDriverModal(driver = null) {
     document.querySelector("#driver-mobile").value = driver.phone || "";
   } else {
     editingDriverId = null;
-    title.textContent = "Naya driver";
+    title.textContent = "New driver";
   }
 
   document.querySelector("#driver-modal").classList.remove("hidden");
@@ -1799,7 +1835,7 @@ document.querySelector("#driver-list").addEventListener("click", async (event) =
   }
 
   const button = event.target.closest("[data-deactivate-driver]");
-  if (!button || !window.confirm("Kya aap is driver account ko remove karna chahte hain?")) return;
+  if (!button || !window.confirm("Are you sure you want to remove this driver account?")) return;
   try {
     const result = await request(`/api/drivers/${button.dataset.deactivateDriver}`, {
       method: "DELETE"
@@ -1921,7 +1957,7 @@ document.querySelector("#teacher-login-form").addEventListener("submit", async (
     });
     form.reset();
     successMessage.textContent =
-      `${result.teacher.fullName} login ho gaye. Login time: ${formatTime(result.checkIn)}.`;
+      `${result.teacher.fullName} logged in. Login time: ${formatTime(result.checkIn)}.`;
     successMessage.classList.remove("hidden");
     await Promise.all([loadActiveAttendance(), loadDashboard()]);
   } catch (error) {
@@ -2275,11 +2311,11 @@ document.querySelector("#fee-payment-form").addEventListener("submit", async (ev
   errorElement.textContent = "";
   resultElement.textContent = "";
   if (!data.get("studentUserId")) {
-    errorElement.textContent = "List se student ka naam select karein.";
+    errorElement.textContent = "Select a student from the list.";
     return;
   }
   if (!data.getAll("feeTypes").length) {
-    errorElement.textContent = "Fee type mein ek ya zyada options select karein.";
+    errorElement.textContent = "Select one or more fee types.";
     return;
   }
 
@@ -2303,14 +2339,14 @@ document.querySelector("#fee-payment-form").addEventListener("submit", async (ev
     const url = makeWhatsAppUrl(payment.phone, getFeeReceiptMessage(payment));
     if (url && receiptTab) {
       receiptTab.location.replace(url);
-      resultElement.textContent = `${message} WhatsApp mein Send dabakar receipt bhejein.`;
+      resultElement.textContent = `${message} Click Send in WhatsApp to send the receipt.`;
     } else {
       if (receiptTab) receiptTab.close();
       resultElement.textContent = message;
       if (url) {
-        resultElement.innerHTML = `${escapeHtml(message)} <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">WhatsApp receipt open karein</a>`;
+        resultElement.innerHTML = `${escapeHtml(message)} <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open WhatsApp receipt</a>`;
       } else {
-        resultElement.textContent += " Student ka valid mobile number nahi hai, isliye WhatsApp receipt link nahi bana.";
+        resultElement.textContent += " No valid student mobile number was found, so the WhatsApp receipt link could not be generated.";
       }
     }
     form.reset();
@@ -2443,7 +2479,7 @@ document.querySelector("#notice-form").addEventListener("submit", async (event) 
       })
     });
     closeModal(document.querySelector("#notice-modal"));
-    showToast("Notice save ho gaya.");
+    showToast("Notice saved.");
     await loadNotices();
   } catch (error) {
     errorElement.textContent = error.message;
@@ -2496,11 +2532,11 @@ document.querySelector("#resignation-review-form").addEventListener("submit", as
 document.querySelector("#notice-list").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-delete-notice]");
   if (!button) return;
-  if (!window.confirm("Kya aap is notice ko delete karna chahte hain?")) return;
+  if (!window.confirm("Are you sure you want to delete this notice?")) return;
 
   try {
     await request(`/api/notices/${button.dataset.deleteNotice}`, { method: "DELETE" });
-    showToast("Notice delete ho gaya.");
+    showToast("Notice deleted.");
     await loadNotices();
   } catch (error) {
     showToast(error.message);

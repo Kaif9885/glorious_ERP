@@ -47,7 +47,7 @@ function formatDateTime(value) {
 }
 
 function renderNotices(notices) {
-  if (!notices.length) return '<div class="empty-state">Abhi koi notice nahi hai.</div>';
+  if (!notices.length) return '<div class="empty-state">No notices found yet.</div>';
   return notices.map((notice) => `
     <article class="notice-card">
       <h3>${escapeHtml(notice.title)} <span class="notice-date">${escapeHtml(String(notice.createdAt || "").slice(0, 10))}</span></h3>
@@ -246,15 +246,15 @@ async function loadDriverAttendance({ clearError = true } = {}) {
       </tr></tbody>
     </table>`;
   if (!todayRecord) {
-    driverAttendanceStatus.textContent = "Check-in abhi record nahi hua hai.";
+    driverAttendanceStatus.textContent = "Check-in has not been recorded yet today.";
   } else if (todayRecord.checkOut) {
-    driverAttendanceStatus.textContent = "Aaj ki attendance complete ho gayi hai.";
+    driverAttendanceStatus.textContent = "Today's attendance is complete.";
   } else {
-    driverAttendanceStatus.textContent = "Aaj ka check-in record ho gaya hai. Check-out karne ke liye neeche click karein.";
+    driverAttendanceStatus.textContent = "Today's check-in is recorded. Click below to check out.";
   }
   document.querySelector("#driver-attendance-duration").textContent = todayRecord?.checkOut
     ? `Total working time: ${formatAttendanceDuration(todayRecord.checkIn, todayRecord.checkOut)}`
-    : todayRecord ? "Check-out karne ke baad total working time yahan dikhega." : "";
+    : todayRecord ? "Total working time will appear here after check-out." : "";
   checkInButton.disabled = Boolean(todayRecord);
   checkOutButton.disabled = !todayRecord || Boolean(todayRecord.checkOut);
   checkInButton.textContent = todayRecord ? "Checked in" : "Check in";
@@ -281,7 +281,7 @@ async function loadDriverMyAttendance() {
             <td>${escapeHtml(formatAttendanceTime(record.checkOut))}</td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Is month ka attendance record nahi hai.</div>';
+    : '<div class="table-empty">No attendance records found for this month.</div>';
 }
 
 async function submitDriverAttendance(action, button) {
@@ -310,9 +310,28 @@ async function submitDriverAttendance(action, button) {
   }
 }
 
+function renderDriverProfile(driver) {
+  const detailsContainer = document.querySelector("#driver-profile-details");
+  if (!detailsContainer) return;
+  const rows = [
+    ["Full Name", driver.fullName || "—"],
+    ["Driver ID", driver.username || "—"],
+    ["Mobile Number", driver.phone || "Not set"],
+    ["Role", "Driver"],
+    ["School Code", driver.schoolCode || "GHSC"]
+  ];
+  detailsContainer.innerHTML = rows.map(([label, value]) => `
+    <div class="profile-detail-item">
+      <dt>${escapeHtml(label)}</dt>
+      <dd>${escapeHtml(value)}</dd>
+    </div>
+  `).join("");
+}
+
 function setDriverPage(pageName) {
-  const allowed = new Set(["check-in", "my-attendance", "location", "notices"]);
+  const allowed = new Set(["profile", "check-in", "my-attendance", "location", "notices"]);
   const activePage = allowed.has(pageName) ? pageName : "check-in";
+  document.querySelector("#driver-profile-page")?.classList.toggle("hidden", activePage !== "profile");
   document.querySelector("#driver-check-in-page")?.classList.toggle("hidden", activePage !== "check-in");
   document.querySelector("#driver-my-attendance-page")?.classList.toggle("hidden", activePage !== "my-attendance");
   document.querySelector("#driver-location-page")?.classList.toggle("hidden", activePage !== "location");
@@ -347,8 +366,21 @@ async function loadDriverDashboard() {
     request("/api/driver/location")
   ]);
   currentDriver = driver;
-  document.querySelector("#driver-profile").textContent =
-    `${driver.fullName} · Driver ID: ${driver.username} · Mobile: ${driver.phone}`;
+  const welcomeElement = document.querySelector("#driver-welcome");
+  if (welcomeElement) {
+    const displayName = String(driver.fullName || "").trim() || "Driver";
+    const displayId = String(driver.username || "").trim();
+    welcomeElement.innerHTML = displayId
+      ? `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong> <span class="sidebar-welcome-id">[${escapeHtml(displayId)}]</span>`
+      : `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong>`;
+    welcomeElement.classList.remove("hidden");
+  }
+  const driverProfileEl = document.querySelector("#driver-profile");
+  if (driverProfileEl) {
+    driverProfileEl.textContent =
+      `${driver.fullName} · Driver ID: ${driver.username} · Mobile: ${driver.phone}`;
+  }
+  renderDriverProfile(driver);
   document.querySelector("#driver-notices").innerHTML = renderNotices(notices);
   const routeInput = document.querySelector("#driver-route-note");
   if (routeInput && location?.routeNote) routeInput.value = location.routeNote;
@@ -363,7 +395,7 @@ async function loadDriverDashboard() {
   if (new URLSearchParams(window.location.search).get("embed") === "1") {
     document.body.classList.add("embedded-role-portal");
   }
-  setDriverPage("check-in");
+  setDriverPage("profile");
   document.querySelector(".role-dashboard").classList.remove("hidden");
 }
 

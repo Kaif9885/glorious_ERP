@@ -11,7 +11,7 @@
     <main class="portal-page role-student-page">
       <section id="student-login" class="login-card portal-login-card">
         <h1>Students Attendance</h1>
-        <p class="muted">Main login page par Student select karke Student ID aur apna 10-digit mobile number Password mein enter karein.</p>
+        <p class="muted">Select Student on the main login page and enter your Student ID and password.</p>
         <a class="button button-primary" href="/student">Go to Student Login</a>
         <p id="student-login-error" class="form-error" role="alert"></p>
       </section>
@@ -28,14 +28,14 @@
         </header>
         <aside class="sidebar role-sidebar">
           <nav class="navigation" aria-label="Student dashboard sections">
-            <button class="nav-link active" type="button" data-student-page="attendance">My Attendance</button>
+            <button class="nav-link active" type="button" data-student-page="profile">My Profile</button>
+            <button class="nav-link" type="button" data-student-page="attendance">My Attendance</button>
             <button class="nav-link" type="button" data-student-page="notices">Notices</button>
-            <button class="nav-link" type="button" data-student-page="profile">View Profile</button>
             <button id="student-logout" class="nav-link sidebar-logout-button" type="button">Log Out</button>
           </nav>
         </aside>
         <div class="role-dashboard-main">
-        <section id="student-attendance-page" class="student-page">
+        <section id="student-attendance-page" class="student-page hidden">
           <div class="student-attendance-heading">
             <span class="student-attendance-icon" aria-hidden="true">
               <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -79,11 +79,11 @@
         <section id="student-notices-page" class="student-page hidden">
           <div class="page-heading">
             <h2>School Notices</h2>
-            <p>School administrator dwara publish kiye gaye sabhi notices dekhein.</p>
+            <p>View all notices published by the school administrator.</p>
           </div>
           <div id="student-notice-list" class="notice-list"></div>
         </section>
-        <section id="student-profile-page" class="student-page hidden">
+        <section id="student-profile-page" class="student-page">
           <div class="page-heading">
             <h2>My Profile</h2>
             <p>Your registered student profile details.</p>

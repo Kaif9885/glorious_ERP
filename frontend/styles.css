@@ -788,10 +788,15 @@ input[type="checkbox"] {
 .student-brand-bar {
   display: flex;
   align-items: center;
+  gap: 12px;
   min-height: 56px;
   padding: 8px 20px;
   border-bottom: 1px solid #1d352b;
   background: var(--sidebar);
+}
+
+.student-brand-bar .profile-menu-container {
+  margin-left: auto;
 }
 
 .student-top-brand {
@@ -816,14 +821,25 @@ input[type="checkbox"] {
   line-height: 1.4;
 }
 
-.role-dashboard.has-welcome-bar .role-sidebar {
+.role-dashboard.has-welcome-bar .role-sidebar,
+.app-shell.has-welcome-bar .sidebar {
   top: 96px;
   height: calc(100vh - 96px);
   min-height: 0;
 }
 
-.role-dashboard.has-welcome-bar .role-sidebar .navigation {
+.app-shell.has-welcome-bar .sidebar .brand {
+  display: none;
+}
+
+.role-dashboard.has-welcome-bar .role-sidebar .navigation,
+.app-shell.has-welcome-bar .sidebar .navigation {
   margin-top: 8px;
+}
+
+.app-shell.has-welcome-bar .main-content {
+  min-height: calc(100vh - 96px);
+  padding-top: 22px;
 }
 
 .student-attendance-heading {
@@ -831,6 +847,12 @@ input[type="checkbox"] {
   align-items: center;
   gap: 10px;
   margin-bottom: 14px;
+}
+
+.section-heading-with-icon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .student-attendance-heading h2 {
@@ -1262,6 +1284,7 @@ input[type="checkbox"] {
   min-height: 0;
 }
 
+.embedded-role-portal .student-portal-header,
 .embedded-role-portal .role-sidebar,
 .embedded-role-portal .role-dashboard-main>.portal-dashboard-header {
   display: none !important;
@@ -2605,6 +2628,26 @@ button:disabled {
 
   .portal-page.teacher-portal-page {
     width: calc(100% - 24px);
+  }
+
+  .app-shell.has-welcome-bar .sidebar {
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .app-shell.has-welcome-bar .sidebar .brand {
+    display: flex;
+  }
+
+  .app-shell.has-welcome-bar .student-brand-bar,
+  .app-shell.has-welcome-bar .student-welcome-bar {
+    padding: 8px 12px;
+  }
+
+  .app-shell.has-welcome-bar .main-content {
+    min-height: calc(100vh - 96px);
+    padding: 14px 12px 24px;
   }
 
   .sidebar {

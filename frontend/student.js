@@ -113,7 +113,7 @@ async function loadStudentNotices() {
           <p>${escapeHtml(notice.message)}</p>
         </article>
       `).join("")
-    : '<div class="empty-state">Abhi koi notice publish nahi hua hai.</div>';
+    : '<div class="empty-state">No notices have been published yet.</div>';
 }
 
 function setStudentPage(pageName) {
@@ -157,7 +157,7 @@ async function showStudentPortal() {
   if (new URLSearchParams(window.location.search).get("embed") === "1") {
     document.body.classList.add("embedded-role-portal");
   }
-  setStudentPage("attendance");
+  setStudentPage("profile");
 }
 
 document.querySelectorAll("[data-student-page]").forEach((button) => {

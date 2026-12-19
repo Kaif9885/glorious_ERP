@@ -94,19 +94,19 @@ async function loadTeacherAttendance({ clearError = true } = {}) {
       </tr></tbody>
     </table>`;
   if (!todayRecord) {
-    teacherAttendanceStatus.textContent = "Check-in abhi record nahi hua hai.";
+    teacherAttendanceStatus.textContent = "Login has not been recorded yet today.";
   } else if (todayRecord.checkOut) {
-    teacherAttendanceStatus.textContent = "Aaj ki attendance complete ho gayi hai.";
+    teacherAttendanceStatus.textContent = "Today's attendance is complete.";
   } else {
-    teacherAttendanceStatus.textContent = "Aaj ka check-in record ho gaya hai. Check-out karne ke liye neeche click karein.";
+    teacherAttendanceStatus.textContent = "Today's login is recorded. Click Logout below when leaving.";
   }
   document.querySelector("#teacher-attendance-duration").textContent = todayRecord?.checkOut
     ? `Total working time: ${formatAttendanceDuration(todayRecord.checkIn, todayRecord.checkOut)}`
-    : todayRecord ? "Check-out karne ke baad total working time yahan dikhega." : "";
+    : todayRecord ? "Total working time will appear here after logout." : "";
   checkInButton.disabled = Boolean(todayRecord);
   checkOutButton.disabled = !todayRecord || Boolean(todayRecord.checkOut);
-  checkInButton.textContent = todayRecord ? "Checked in" : "Check in";
-  checkOutButton.textContent = todayRecord?.checkOut ? "Checked out" : "Check out";
+  checkInButton.textContent = todayRecord ? "Logged in" : "Login";
+  checkOutButton.textContent = todayRecord?.checkOut ? "Logged out" : "Logout";
 }
 
 async function loadMyAttendance() {
@@ -129,7 +129,7 @@ async function loadMyAttendance() {
             <td>${escapeHtml(formatAttendanceTime(record.checkOut))}</td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Is month ka attendance record nahi hai.</div>';
+    : '<div class="table-empty">No attendance records found for this month.</div>';
 }
 
 function formatRequestStatus(status) {
@@ -162,7 +162,7 @@ function renderLeaveRequests(requests) {
             <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Abhi koi leave request nahi hai.</div>';
+    : '<div class="table-empty">No leave requests found yet.</div>';
 }
 
 function formatRewardStatus(status) {
@@ -201,7 +201,7 @@ function renderReferrals(referrals) {
             </td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Abhi koi referral submit nahi kiya gaya hai.</div>';
+    : '<div class="table-empty">No referrals submitted yet.</div>';
 }
 
 function renderResignations(resignations) {
@@ -225,7 +225,7 @@ function renderResignations(resignations) {
             </td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Abhi koi resignation request nahi hai.</div>';
+    : '<div class="table-empty">No resignation requests found yet.</div>';
 }
 
 async function loadLeaveData() {
@@ -260,7 +260,7 @@ async function loadResignations() {
   currentTeacherResignations = resignations;
   resignationMinimumDate = addDaysToDate(today, 30);
   document.querySelector("#teacher-resignation-notice").textContent =
-    `Notice date: ${today}. Last working date minimum 30 days baad honi chahiye.`;
+    `Notice date: ${today}. Last working date must be at least 30 days later.`;
   const lastWorkingDate = document.querySelector("#teacher-resignation-last-date");
   lastWorkingDate.min = resignationMinimumDate;
   if (!lastWorkingDate.value || lastWorkingDate.value < resignationMinimumDate) {
@@ -318,7 +318,7 @@ async function loadTeacherNotices() {
           <p>${escapeHtml(notice.message)}</p>
         </article>
       `).join("")
-    : '<div class="empty-state">Abhi koi notice publish nahi hua hai.</div>';
+    : '<div class="empty-state">No notices have been published yet.</div>';
 }
 
 function setTeacherPage(rawPageName) {
@@ -485,7 +485,7 @@ async function loadStudents() {
   mentorMessage.textContent = "";
   const classNumber = mentorClassSelect.value;
   if (!classNumber) {
-    mentorStudentTable.innerHTML = '<div class="table-empty">Is teacher ke liye class assign nahi hai.</div>';
+    mentorStudentTable.innerHTML = '<div class="table-empty">No class is assigned to this teacher yet.</div>';
     return;
   }
 
@@ -506,7 +506,7 @@ async function loadStudents() {
             </td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">Abhi is class mein koi student add nahi hai.</div>';
+    : '<div class="table-empty">No students have been added to this class yet.</div>';
 }
 
 function renderMentorStudentList() {
@@ -540,7 +540,7 @@ function renderMentorStudentList() {
     : `<div class="table-empty">${
         currentMentorStudents.length
           ? "No students match your search."
-          : "Abhi is class mein koi student add nahi hai."
+          : "No students have been added to this class yet."
       }</div>`;
 }
 
@@ -550,7 +550,7 @@ async function loadStudentListOnly() {
   const classNumber = mentorStudentsClassSelect?.value || mentorClassSelect.value;
   if (!classNumber) {
     currentMentorStudents = [];
-    if (mentorRosterTable) mentorRosterTable.innerHTML = '<div class="table-empty">Is teacher ke liye class assign nahi hai.</div>';
+    if (mentorRosterTable) mentorRosterTable.innerHTML = '<div class="table-empty">No class is assigned to this teacher yet.</div>';
     return;
   }
   const { students } = await fetchClassStudents();
@@ -577,7 +577,7 @@ async function loadMentorAttendanceHistory(classStudents = null) {
   if (!historyMonthInput || !historyStudentSelect || !summaryContainer || !tableContainer) return;
 
   historyError.textContent = "";
-  const classNumber = mentorClassSelect.value;
+  const classNumber = mentorHistoryClassSelect?.value || mentorClassSelect.value;
   if (!classNumber) {
     summaryContainer.innerHTML = '<div class="table-empty">No class assigned.</div>';
     tableContainer.innerHTML = "";
@@ -641,7 +641,7 @@ async function loadMentorAttendanceHistory(classStudents = null) {
               <td><span class="status-pill ${rec.status === "Present" ? "present" : ""}">${escapeHtml(rec.status)}</span></td>
             </tr>`).join("")}</tbody>
         </table>`
-      : '<div class="table-empty">Is mahine mein abhi koi student attendance mark nahi hui hai.</div>';
+      : '<div class="table-empty">No student attendance has been marked for this month yet.</div>';
   } catch (error) {
     historyError.textContent = error.message;
   }
@@ -652,6 +652,15 @@ async function loadMentor() {
     request("/api/mentor/me"),
     request("/api/mentor/classes")
   ]);
+  const welcomeElement = document.querySelector("#teacher-welcome");
+  if (welcomeElement) {
+    const displayName = String(teacher.fullName || "").trim() || "Teacher";
+    const displayId = String(teacher.teacherId || "").trim();
+    welcomeElement.innerHTML = displayId
+      ? `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong> <span class="sidebar-welcome-id">[${escapeHtml(displayId)}]</span>`
+      : `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong>`;
+    welcomeElement.classList.remove("hidden");
+  }
   const profileElement = document.querySelector("#mentor-profile");
   if (profileElement) {
     profileElement.textContent = `${teacher.fullName} · Teacher ID: ${teacher.teacherId}`;
@@ -672,7 +681,7 @@ async function loadMentor() {
     mentorHistoryClassSelect.innerHTML = optionsMarkup;
     mentorHistoryClassSelect.disabled = classes.length === 0;
   }
-  mentorStudentForm.querySelectorAll("input, button").forEach((input) => {
+  mentorStudentForm.querySelectorAll("input, button:not(#cancel-add-student-button)").forEach((input) => {
     input.disabled = classes.length === 0;
   });
   const addStudentButton = document.querySelector("#add-student-button");
@@ -688,12 +697,12 @@ async function loadMentor() {
   if (initialPage === "mentor") initialPage = "mentor-add-attendance";
   if (initialPage === "mentor-students") initialPage = "mentor-student-list";
   setTeacherPage([
-    "teacher-attendance", "my-attendance", "leave", "referral", "resignation",
+    "profile", "teacher-attendance", "my-attendance", "leave", "referral", "resignation",
     "mentor-student-list", "mentor-add-attendance", "mentor-student-attendance",
-    "notices", "profile"
+    "notices"
   ].includes(initialPage)
     ? initialPage
-    : "teacher-attendance");
+    : "profile");
 }
 
 document.querySelector("#mentor-history-filter")?.addEventListener("submit", (event) => {
@@ -781,6 +790,7 @@ mentorRosterTable?.addEventListener("click", async (event) => {
       return;
     }
 
+    if (mentorRosterError) mentorRosterError.textContent = "";
     revealButton.disabled = true;
     try {
       const { password } = await request(
@@ -827,6 +837,19 @@ mentorStudentForm.addEventListener("submit", async (event) => {
     );
     mentorStudentForm.reset();
     closeStudentModal();
+    const { classes } = await request("/api/mentor/classes");
+    const updatedOptions = classes.length
+      ? classes.map((item) =>
+          `<option value="${item.classNumber}">Class ${item.classNumber} · ${item.studentCount} students</option>`
+        ).join("")
+      : '<option value="">No class assigned</option>';
+    [mentorClassSelect, mentorStudentsClassSelect, mentorHistoryClassSelect].forEach((select) => {
+      if (!select) return;
+      select.innerHTML = updatedOptions;
+      if (targetClass && [...select.options].some((opt) => opt.value === String(targetClass))) {
+        select.value = String(targetClass);
+      }
+    });
     await loadStudentListOnly();
     if (mentorRosterMessage) {
       mentorRosterMessage.textContent = result.studentId
@@ -1011,7 +1034,7 @@ document.querySelector("#teacher-referral-list").addEventListener("click", async
 
   const deleteButton = event.target.closest("[data-delete-referral]");
   if (!deleteButton) return;
-  if (!window.confirm("Kya aap is referral ko delete karna chahte hain?")) return;
+  if (!window.confirm("Are you sure you want to delete this referral?")) return;
   const messageElement = document.querySelector("#teacher-referral-message");
   messageElement.textContent = "";
   try {
@@ -1109,7 +1132,7 @@ document.querySelector("#teacher-resignation-list").addEventListener("click", as
 
   const deleteButton = event.target.closest("[data-delete-resignation]");
   if (!deleteButton) return;
-  if (!window.confirm("Kya aap is resignation request ko delete karna chahte hain?")) return;
+  if (!window.confirm("Are you sure you want to delete this resignation request?")) return;
   const messageElement = document.querySelector("#teacher-resignation-message");
   messageElement.textContent = "";
   try {

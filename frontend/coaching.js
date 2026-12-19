@@ -34,9 +34,50 @@ function setCoachingMessage(key, message, isError = false) {
   if (success) success.textContent = isError ? "" : message;
 }
 
+function renderCoachingProfile() {
+  const detailsContainer = document.querySelector("#coaching-profile-details");
+  if (!detailsContainer || !coachingUser) return;
+  const roleLabels = {
+    coaching_admin: "Coaching Administrator",
+    coaching_teacher: "Coaching Teacher",
+    coaching_student: "Coaching Student"
+  };
+  const personType = coachingUser.role === "coaching_teacher"
+    ? "teacher"
+    : coachingUser.role === "coaching_student"
+      ? "student"
+      : "";
+  const personRecord = personType
+    ? coachingPeople[personType].find((item) => item.id === coachingUser.personId || item.memberId === coachingUser.username)
+    : null;
+  const rows = [
+    ["Full Name", coachingUser.fullName || "—"],
+    ["User ID", coachingUser.username || "—"],
+    ["Role", roleLabels[coachingUser.role] || coachingUser.role || "—"]
+  ];
+  if (personType) {
+    rows.push(["Class / Batch", personRecord?.className || coachingUser.className || "Not set"]);
+    if (personType === "teacher") {
+      rows.push(["Subject", personRecord?.subject || "Not set"]);
+    }
+    if (personRecord?.mobile) {
+      rows.push(["Mobile Number", personRecord.mobile]);
+    }
+  } else if (coachingUser.phone) {
+    rows.push(["Mobile Number", coachingUser.phone]);
+  }
+  rows.push(["School Code", coachingUser.schoolCode || "GCC"]);
+  detailsContainer.innerHTML = rows.map(([label, value]) => `
+    <div class="profile-detail-item">
+      <dt>${coachingEscape(label)}</dt>
+      <dd>${coachingEscape(value)}</dd>
+    </div>
+  `).join("");
+}
+
 function setCoachingPage(page) {
-  const validPages = ["teacher-login-time", "teacher-attendance", "add-teacher", "add-student", "student-attendance", "assignments", "pyqs"];
-  const selected = validPages.includes(page) ? page : "teacher-login-time";
+  const validPages = ["profile", "teacher-login-time", "teacher-attendance", "add-teacher", "add-student", "student-attendance", "assignments", "pyqs"];
+  const selected = validPages.includes(page) ? page : "profile";
   document.querySelectorAll(".coaching-shell .page-section").forEach((section) => {
     section.classList.toggle("hidden", section.id !== `coaching-${selected}-page`);
   });
@@ -60,6 +101,7 @@ function setCoachingPage(page) {
     document.querySelector("#navigation-backdrop").classList.add("hidden");
     document.querySelector("#menu-toggle").setAttribute("aria-expanded", "false");
   }
+  if (selected === "profile") renderCoachingProfile();
   if (selected === "teacher-login-time") loadCoachingTodayTeacherAttendance();
   if (selected === "teacher-attendance") loadCoachingAttendance("teacher");
   if (selected === "add-teacher") loadCoachingPeople("teacher");
@@ -76,7 +118,7 @@ async function loadCoachingTodayTeacherAttendance() {
     const todayRecords = records.filter((record) => record.date === coachingToday);
     table.innerHTML = todayRecords.length
       ? `<table><thead><tr><th>Date</th><th>Teacher</th><th>ID</th><th>Class / batch</th><th>Status</th><th>Login time</th><th>Logout time</th></tr></thead><tbody>${todayRecords.map((record) => `<tr><td>${coachingEscape(record.date)}</td><td>${coachingEscape(record.fullName)}</td><td>${coachingEscape(record.memberId)}</td><td>${coachingEscape(record.className)}</td><td>${coachingEscape(record.status)}</td><td>${coachingEscape(record.checkIn || "—")}</td><td>${coachingEscape(record.checkOut || "—")}</td></tr>`).join("")}</tbody></table>`
-      : '<div class="table-empty">Aaj ka teacher login record abhi nahi mila.</div>';
+      : '<div class="table-empty">No teacher login records found for today yet.</div>';
   } catch (error) {
     table.innerHTML = `<div class="table-empty">${coachingEscape(error.message)}</div>`;
   }
@@ -95,7 +137,7 @@ function renderCoachingPeople(type) {
   const row = (person) => `<tr><td>${coachingEscape(person.memberId)}</td><td>${coachingEscape(person.fullName)}</td><td>${coachingEscape(person.className)}</td><td>${coachingEscape(type === "teacher" ? person.subject : person.mobile)}</td></tr>`;
   const table = people.length
     ? `<table><thead><tr><th>${type === "teacher" ? "Teacher" : "Student"} ID</th><th>Name</th><th>Class / batch</th><th>${type === "teacher" ? "Subject" : "Mobile"}</th></tr></thead><tbody>${people.map(row).join("")}</tbody></table>`
-    : `<div class="table-empty">Abhi koi coaching ${type} add nahi hua.</div>`;
+    : `<div class="table-empty">No coaching ${type} has been added yet.</div>`;
   const target = document.querySelector(type === "teacher" ? "#coaching-teacher-list" : "#coaching-student-list");
   target.innerHTML = table;
   if (type === "teacher") {
@@ -121,7 +163,7 @@ async function loadCoachingAttendance(type, requestedMonth) {
     const filtered = type === "student" && coachingUser?.role !== "coaching_student"
       ? records.filter((record) => record.memberId === coachingPeople.student.find((person) => String(person.id) === document.querySelector("#coaching-student-attendance-filter select[name=personId]").value)?.memberId)
       : records;
-    table.innerHTML = filtered.length ? `<table><thead><tr><th>Date</th><th>Name</th><th>ID</th><th>Class / batch</th><th>Status</th>${type === "teacher" ? "<th>Check-in</th><th>Check-out</th>" : ""}</tr></thead><tbody>${filtered.map((record) => `<tr><td>${coachingEscape(record.date)}</td><td>${coachingEscape(record.fullName)}</td><td>${coachingEscape(record.memberId)}</td><td>${coachingEscape(record.className)}</td><td>${coachingEscape(record.status)}</td>${type === "teacher" ? `<td>${coachingEscape(record.checkIn || "—")}</td><td>${coachingEscape(record.checkOut || "—")}</td>` : ""}</tr>`).join("")}</tbody></table>` : '<div class="table-empty">Is month ka attendance record nahi mila.</div>';
+    table.innerHTML = filtered.length ? `<table><thead><tr><th>Date</th><th>Name</th><th>ID</th><th>Class / batch</th><th>Status</th>${type === "teacher" ? "<th>Check-in</th><th>Check-out</th>" : ""}</tr></thead><tbody>${filtered.map((record) => `<tr><td>${coachingEscape(record.date)}</td><td>${coachingEscape(record.fullName)}</td><td>${coachingEscape(record.memberId)}</td><td>${coachingEscape(record.className)}</td><td>${coachingEscape(record.status)}</td>${type === "teacher" ? `<td>${coachingEscape(record.checkIn || "—")}</td><td>${coachingEscape(record.checkOut || "—")}</td>` : ""}</tr>`).join("")}</tbody></table>` : '<div class="table-empty">No attendance records found for this month.</div>';
   } catch (error) {
     table.innerHTML = `<div class="table-empty">${coachingEscape(error.message)}</div>`;
   }
@@ -140,7 +182,7 @@ async function loadCoachingAssignments() {
     const visibleAssignments = coachingUser?.role === "coaching_admin" && !className
       ? assignments
       : className ? assignments.filter((item) => item.className === className) : assignments;
-    renderCoachingItems(target, visibleAssignments, "Abhi assignment nahi hai.");
+    renderCoachingItems(target, visibleAssignments, "No assignments available yet.");
   } catch (error) { target.innerHTML = `<div class="table-empty">${coachingEscape(error.message)}</div>`; }
 }
 
@@ -153,7 +195,7 @@ async function loadCoachingPyqs() {
     const visiblePyqs = coachingUser?.role === "coaching_admin" && !className
       ? pyqs
       : className ? pyqs.filter((item) => item.className === className) : pyqs;
-    renderCoachingItems(target, visiblePyqs, "Abhi PYQ add nahi hua hai.");
+    renderCoachingItems(target, visiblePyqs, "No PYQs have been added yet.");
   } catch (error) { target.innerHTML = `<div class="table-empty">${coachingEscape(error.message)}</div>`; }
 }
 
@@ -184,6 +226,7 @@ document.querySelector("#coaching-add-student-form").addEventListener("submit", 
 
 async function loadCoachingPeopleWithReset() {
   await loadCoachingPeople();
+  renderCoachingProfile();
 }
 
 document.querySelector("#coaching-add-assignment-form").addEventListener("submit", (event) => {
@@ -275,7 +318,17 @@ document.querySelector("#coaching-add-pyq-form").elements.examYear.value = Strin
 async function startCoachingPortal() {
   const { user } = await coachingRequest("/api/coaching/me");
   coachingUser = user;
-  document.querySelector("#mobile-admin-name").textContent = user.fullName || "Coaching Portal";
+  const mobileName = document.querySelector("#mobile-admin-name");
+  if (mobileName) mobileName.textContent = user.fullName || "Coaching Portal";
+  const welcomeElement = document.querySelector("#coaching-welcome");
+  if (welcomeElement) {
+    const displayName = String(user.fullName || "").trim() || "Coaching Portal";
+    const displayId = String(user.username || "").trim();
+    welcomeElement.innerHTML = displayId
+      ? `Welcome <strong class="sidebar-welcome-name">${coachingEscape(displayName)}</strong> <span class="sidebar-welcome-id">[${coachingEscape(displayId)}]</span>`
+      : `Welcome <strong class="sidebar-welcome-name">${coachingEscape(displayName)}</strong>`;
+    welcomeElement.classList.remove("hidden");
+  }
   const isAdmin = user.role === "coaching_admin";
   const isTeacher = user.role === "coaching_teacher";
   const isStudent = user.role === "coaching_student";
@@ -286,17 +339,18 @@ async function startCoachingPortal() {
   document.querySelectorAll(".coaching-admin-only").forEach((element) => element.classList.toggle("hidden", !isAdmin));
   document.querySelectorAll(".coaching-admin-browse").forEach((element) => element.classList.toggle("hidden", !isAdmin));
   await loadCoachingPeople();
+  renderCoachingProfile();
   if (isTeacher) {
     const teacherSelect = document.querySelector("#coaching-teacher-attendance-form [name=personId]");
     teacherSelect.value = String(user.personId);
   }
   if (isStudent) {
     document.querySelector("#coaching-student-attendance-filter").classList.add("hidden");
-    document.querySelector("#coaching-student-attendance-page .page-heading p").textContent = "Aapki coaching attendance.";
-    document.querySelector("#coaching-assignments-page .page-heading p").textContent = "Aapki class/batch ke assignments.";
-    document.querySelector("#coaching-pyqs-page .page-heading p").textContent = "Aapki class/batch ke previous year questions.";
+    document.querySelector("#coaching-student-attendance-page .page-heading p").textContent = "Your coaching attendance.";
+    document.querySelector("#coaching-assignments-page .page-heading p").textContent = "Assignments for your class/batch.";
+    document.querySelector("#coaching-pyqs-page .page-heading p").textContent = "Previous year questions for your class/batch.";
   }
-  setCoachingPage(isStudent ? "student-attendance" : "teacher-login-time");
+  setCoachingPage("profile");
 }
 
 startCoachingPortal().catch((error) => {

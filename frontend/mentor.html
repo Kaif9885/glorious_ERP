@@ -11,19 +11,28 @@
     <main class="portal-page teacher-portal-page">
       <section id="mentor-login" class="login-card portal-login-card">
         <h1>Teacher Mentor Login</h1>
-        <p class="muted">Main login page par Teacher select karke Teacher ID aur apna 10-digit mobile number Password mein enter karein.</p>
+        <p class="muted">Select Teacher on the main login page and enter your Teacher ID and registered 10-digit mobile number.</p>
         <a class="button button-primary" href="/teacher">Go to Teacher Login</a>
         <p id="mentor-page-error" class="form-error" role="alert"></p>
       </section>
 
-      <section id="mentor-dashboard" class="portal-dashboard teacher-dashboard role-dashboard hidden">
+      <section id="mentor-dashboard" class="portal-dashboard teacher-dashboard role-dashboard has-welcome-bar hidden">
+        <header class="student-portal-header">
+          <div class="student-brand-bar">
+            <a class="brand student-top-brand" href="/teacher/dashboard" aria-label="Glorious High-Tech School">
+              <img src="/assets/ghsc-logo-transparent.png" alt="">
+              <span><strong>Glorious</strong><small>High-Tech School</small></span>
+            </a>
+          </div>
+          <div id="teacher-welcome" class="student-welcome-bar hidden" aria-live="polite"></div>
+        </header>
         <aside class="sidebar role-sidebar">
-          <a class="brand" href="/teacher/dashboard" aria-label="Glorious High-Tech School"><img src="/assets/ghsc-logo-transparent.png" alt=""><span><strong>Glorious</strong><small>High-Tech School</small></span></a>
           <nav class="navigation teacher-navigation" aria-label="Teacher dashboard sections">
+            <button class="teacher-nav-link active" type="button" data-teacher-page="profile">My Profile</button>
             <div class="nav-group">
-              <button id="teacher-attendance-group-toggle" class="teacher-nav-parent active" type="button" aria-controls="teacher-attendance-subnav" aria-expanded="true">Teacher</button>
-              <div id="teacher-attendance-subnav" class="teacher-sub-navigation">
-                <button class="teacher-sub-nav-link active" type="button" data-teacher-page="teacher-attendance">Teacher Check-in</button>
+              <button id="teacher-attendance-group-toggle" class="teacher-nav-parent" type="button" aria-controls="teacher-attendance-subnav" aria-expanded="false">Teacher</button>
+              <div id="teacher-attendance-subnav" class="teacher-sub-navigation hidden">
+                <button class="teacher-sub-nav-link" type="button" data-teacher-page="teacher-attendance">Teacher Login</button>
                 <button class="teacher-sub-nav-link" type="button" data-teacher-page="my-attendance">My Attendance</button>
                 <button class="teacher-sub-nav-link" type="button" data-teacher-page="leave">Leave</button>
                 <button class="teacher-sub-nav-link" type="button" data-teacher-page="referral">Referral</button>
@@ -39,7 +48,6 @@
               </div>
             </div>
             <button class="teacher-nav-link" type="button" data-teacher-page="notices">Notices</button>
-            <button class="teacher-nav-link" type="button" data-teacher-page="profile">View Profile</button>
             <button id="mentor-logout" class="teacher-nav-link sidebar-logout-button" type="button">Log Out</button>
           </nav>
         </aside>
@@ -48,20 +56,20 @@
 
         <div class="teacher-workspace">
           <div class="teacher-content">
-            <section id="teacher-attendance-page" class="teacher-page">
+            <section id="teacher-attendance-page" class="teacher-page hidden">
               <div class="page-heading">
-                <h2>Teacher Attendance</h2>
-                <p>Apni daily attendance check-in aur check-out karein.</p>
+                <h2>Teacher</h2>
+                <p>Manage your daily login and logout attendance.</p>
               </div>
               <section class="content-card portal-section">
-                <h2>Today's attendance</h2>
-                <p id="teacher-attendance-status" class="portal-message teacher-attendance-status" role="status">Attendance check ho rahi hai...</p>
+                <h2>Today's Login</h2>
+                <p id="teacher-attendance-status" class="portal-message teacher-attendance-status" role="status">Checking attendance...</p>
                 <p id="teacher-attendance-error" class="portal-error" role="alert"></p>
                 <div id="teacher-attendance-details" class="teacher-attendance-details"></div>
                 <p id="teacher-attendance-duration" class="teacher-attendance-duration"></p>
                 <div class="teacher-attendance-actions">
-                  <button id="teacher-check-in" class="button button-primary" type="button">Check in</button>
-                  <button id="teacher-check-out" class="button button-secondary" type="button">Check out</button>
+                  <button id="teacher-check-in" class="button button-primary" type="button">Login</button>
+                  <button id="teacher-check-out" class="button button-secondary" type="button">Logout</button>
                 </div>
               </section>
             </section>
@@ -69,7 +77,7 @@
             <section id="my-attendance-page" class="teacher-page hidden">
               <div class="page-heading">
                 <h2>My Attendance</h2>
-                <p>Apna check-in aur check-out record dekhein.</p>
+                <p>View your daily login and logout records.</p>
               </div>
               <form id="teacher-attendance-filter" class="report-filter content-card">
                 <label for="teacher-attendance-month">Month</label>
@@ -84,7 +92,7 @@
               <div class="page-heading page-heading-row">
                 <div>
                   <h2>Leave</h2>
-                  <p>Leave balance, naya leave request aur request history ek hi jagah dekhein.</p>
+                  <p>View your leave balance, submit a new leave request, and track request history.</p>
                 </div>
                 <button id="apply-leave-button" class="button button-primary" type="button">Apply leave</button>
               </div>
@@ -107,7 +115,7 @@
               <div class="page-heading page-heading-row">
                 <div>
                   <h2>Referral</h2>
-                  <p>Referral details submit karein aur admin dwara diya gaya reward amount dekhein.</p>
+                  <p>Submit referral details and track reward amounts approved by admin.</p>
                 </div>
                 <button id="add-referral-button" class="button button-primary" type="button">Add referral</button>
               </div>
@@ -124,7 +132,7 @@
               <div class="page-heading page-heading-row">
                 <div>
                   <h2>Resign App</h2>
-                  <p id="teacher-resignation-notice">Minimum 30 din ka notice period required hai.</p>
+                  <p id="teacher-resignation-notice">A minimum 30-day notice period is required.</p>
                 </div>
                 <button id="add-resignation-button" class="button button-primary" type="button">Apply resignation</button>
               </div>
@@ -177,7 +185,7 @@
               <section class="content-card portal-section">
                 <div class="page-heading">
                   <h2>Student Attendance</h2>
-                  <p class="muted">Month aur student select karke class ki attendance history check karein.</p>
+                  <p class="muted">Select a month and student to check class attendance history.</p>
                 </div>
                 <form id="mentor-history-filter" class="report-filter">
                   <label for="mentor-history-month">Month</label>
@@ -202,13 +210,13 @@
             <section id="notices-page" class="teacher-page hidden">
               <div class="page-heading">
                 <h2>School Notices</h2>
-                <p>School administrator dwara publish kiye gaye sabhi notices dekhein.</p>
+                <p>View all notices published by the school administrator.</p>
               </div>
               <p id="teacher-notices-error" class="portal-error" role="alert"></p>
               <div id="teacher-notice-list" class="notice-list"></div>
             </section>
 
-            <section id="profile-page" class="teacher-page hidden">
+            <section id="profile-page" class="teacher-page">
               <div class="page-heading">
                 <h2>My Profile</h2>
                 <p>Your registered teacher profile details.</p>
