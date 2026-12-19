@@ -2475,6 +2475,11 @@ button:disabled {
   gap: 6px;
 }
 
+.modal-card .student-id-field:not([hidden]) {
+  display: grid;
+  gap: 6px;
+}
+
 .modal-card label {
   margin-top: 1px;
   color: #9daea4;

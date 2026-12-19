@@ -10,7 +10,7 @@ A school attendance app backed by PostgreSQL. Neon connection settings are read 
 - Teachers page lists each teacher's School ID, name, subject, class, phone, and salary.
 - Admin can add a teacher or remove a teacher from the active list.
 - Teacher Attendance expands in the sidebar to show the Teacher Login and My Attendance sections underneath it.
-- In the Owner's Teacher Mentors section, selecting a Teacher ID and Class assigns that teacher immediately. If a class already has a different mentor, the Owner must confirm before changing the assignment. The class roster then appears with a form to add students; Student ID and class roll number are generated automatically, and the student's unique mobile number is used as their password.
+- In the Owner's Teacher Mentors section, selecting a Teacher ID and Class assigns that teacher immediately. If a class already has a different mentor, the Owner must confirm before changing the assignment. The class roster then appears with a form to add students; new permanent Student IDs are generated as `GSI` plus five digits, the class roll number is generated automatically, and the student's mobile number is the initial password. Existing Student IDs remain unchanged.
 - Teacher sign-in at `/mentor` opens a left-side navigation on laptop. Teacher Attendance expands to Teacher Login, My Attendance, My Leave Balance, Leave Request, Referral, and Resign App; Mentor is a separate section. Teachers can check in/out, review their monthly attendance record, submit and track leave/referral/resignation requests, manage students in assigned classes, and mark student attendance.
 - Students sign in at `/student` through the unified login by entering their registered mobile number in the Password field. They can view only their own monthly attendance. Mentors can add or update a student's mobile number for existing student records.
 - The Owner can create, list, and deactivate driver accounts from the Drivers page. Drivers sign in with their Driver ID and registered mobile-number password, and can read school-wide notices in `/driver`.
@@ -36,10 +36,13 @@ A school attendance app backed by PostgreSQL. Neon connection settings are read 
 3. Run `npm install` once.
 4. Copy `.env.example` to `.env` and replace `DATABASE_URL` with the pooled connection string from Neon. Keep the connection string private.
 5. If you have an existing local SQLite database to import, set `DATABASE_URL_UNPOOLED` to Neon’s direct connection string and run `npm run migrate:neon` once.
-6. Run `npm run dev`.
-7. Open `http://localhost:3000`.
+6. Set `STUDENT_PASSWORD_ENCRYPTION_KEY` to a persistent base64-encoded 32-byte key. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` and keep it outside source control.
+7. Run `npm run dev`.
+8. Open `http://localhost:3000`.
 
 PostgreSQL tables and demo accounts are created automatically the first time the server starts. The SQLite import script preserves existing IDs and skips rows that already exist in Neon.
+
+Student passwords are bcrypt-hashed for login and AES-256-GCM encrypted separately for authorized password recovery. Developer users can view all student passwords; admins and teachers can view passwords only for students in their school or assigned classes. Password views are audited. Keep the encryption key secret, persistent, and backed up; existing bcrypt-only passwords cannot be recovered and must be reset before they can be viewed.
 
 ## Demo accounts
 

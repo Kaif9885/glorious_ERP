@@ -5,6 +5,11 @@ const path = require("node:path");
 const { AsyncLocalStorage } = require("node:async_hooks");
 const bcrypt = require("bcryptjs");
 const { Pool, types } = require("pg");
+const {
+  decryptStudentPassword,
+  encryptStudentPassword,
+  validateStudentPasswordEncryptionKey
+} = require("./student-passwords");
 
 types.setTypeParser(20, (value) => Number.parseInt(value, 10));
 
@@ -106,8 +111,11 @@ const db = {
     };
   },
   async initialize() {
+    validateStudentPasswordEncryptionKey();
     await db.exec(await fs.readFile(schemaPath, "utf8"));
     await db.exec(`
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS password_encrypted TEXT NOT NULL DEFAULT '';
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_amount INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_status TEXT NOT NULL DEFAULT 'pending';
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_notes TEXT NOT NULL DEFAULT '';
@@ -120,12 +128,28 @@ const db = {
       ALTER TABLE daily_expenses ADD COLUMN IF NOT EXISTS expense_date_end TEXT NOT NULL DEFAULT '';
       ALTER TABLE coaching_people ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
     `);
+    await backfillStudentPasswordHashes();
     await seedDemoAccounts();
   },
   async close() {
     await pool.end();
   }
 };
+
+async function backfillStudentPasswordHashes() {
+  const students = await db.prepare(
+    `SELECT id, password_encrypted AS "passwordEncrypted"
+     FROM students
+     WHERE password_hash = '' AND password_encrypted <> ''`
+  ).all();
+
+  for (const student of students) {
+    const password = decryptStudentPassword(student.passwordEncrypted);
+    await db.prepare(
+      "UPDATE students SET password_hash = ? WHERE id = ? AND password_hash = ''"
+    ).run(bcrypt.hashSync(password, 10), student.id);
+  }
+}
 
 async function addDemoAccount(userid, password, name, role, schoolCode = "GHSC", phone = "") {
   const exists = await db.prepare(
@@ -164,15 +188,31 @@ async function addDemoStudent() {
 
   for (const [studentId, name, classNumber, rollNumber, mobile] of demoStudents) {
     const exists = await db.prepare(
-      "SELECT id FROM students WHERE student_id = ? AND school_code = 'GHSC'"
+      `SELECT id, password_hash, password_encrypted
+       FROM students WHERE student_id = ? AND school_code = 'GHSC'`
     ).get(studentId);
-    if (exists) continue;
+    if (exists) {
+      if (!exists.password_encrypted && bcrypt.compareSync(mobile, exists.password_hash)) {
+        await db.prepare(
+          "UPDATE students SET password_encrypted = ? WHERE id = ? AND password_encrypted = ''"
+        ).run(encryptStudentPassword(mobile), exists.id);
+      }
+      continue;
+    }
 
     await db.prepare(
       `INSERT INTO students
-       (student_id, name, class_number, roll_number, mobile_no, password_hash, school_code)
-       VALUES (?, ?, ?, ?, ?, ?, 'GHSC')`
-    ).run(studentId, name, classNumber, rollNumber, mobile, bcrypt.hashSync(mobile, 10));
+       (student_id, name, class_number, roll_number, mobile_no, password_hash, password_encrypted, school_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'GHSC')`
+    ).run(
+      studentId,
+      name,
+      classNumber,
+      rollNumber,
+      mobile,
+      bcrypt.hashSync(mobile, 10),
+      encryptStudentPassword(mobile)
+    );
   }
 }
 

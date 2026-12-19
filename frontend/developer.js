@@ -25,11 +25,10 @@ const developerSections = {
     columns: [
       ["ID", "id"], ["Student ID", "studentId"], ["Name", "name"],
       ["Class", "classNumber"], ["Roll number", "rollNumber"],
-      ["Mobile", "mobileNo"], ["Password", "passwordSet"],
+      ["Mobile", "mobileNo"], ["Password", "passwordAvailable"],
       ["School", "schoolCode"], ["Status", "isActive"], ["Created", "createdAt"]
     ],
     fields: [
-      { key: "studentId", label: "Student ID", required: true, maxLength: 30 },
       { key: "name", label: "Name", required: true, maxLength: 100 },
       { key: "classNumber", label: "Class", type: "number", required: true, min: 1, max: 10 },
       { key: "rollNumber", label: "Roll number", required: true, maxLength: 20 },
@@ -102,8 +101,10 @@ function displayValue(record, key) {
   if (key === "isActive") {
     return `<span class="status ${record[key] ? "" : "inactive"}">${record[key] ? "Active" : "Inactive"}</span>`;
   }
-  if (key === "passwordSet") {
-    return `<span class="password-state">${record[key] ? "Set" : "Not set"}</span>`;
+  if (key === "passwordAvailable") {
+    return record[key]
+      ? `<button class="edit-button" type="button" data-reveal-student-password="${record.id}">View</button> <span class="password-state" hidden data-revealed-password></span>`
+      : '<span class="password-state">Reset required</span>';
   }
   if (key === "createdAt" && record[key]) {
     return escapeHtml(new Date(record[key]).toLocaleString());
@@ -122,6 +123,8 @@ async function loadDeveloperSection(name = currentSection) {
   document.querySelector("#add-record-button").textContent = section.addLabel;
   document.querySelector("#record-count").textContent = "Loading...";
   document.querySelector("#page-error").textContent = "";
+  document.querySelector("#page-message").textContent = "";
+  document.querySelector("#page-message").hidden = true;
   listContent.innerHTML = '<div class="empty">Loading records...</div>';
   try {
     const result = await developerRequest(section.endpoint);
@@ -153,7 +156,12 @@ function openEditor(record = null) {
     : section.addLabel;
   document.querySelector("#dialog-error").textContent = "";
   document.querySelector("#save-record").disabled = false;
-  document.querySelector("#record-fields").innerHTML = section.fields.map((field) => {
+  const studentIdField = currentSection === "students"
+    ? record
+      ? `<label class="field"><span>Student ID (permanent)</span><input value="${escapeHtml(record.studentId)}" readonly></label>`
+      : '<p class="field-note">Student ID will be generated automatically when saved.</p>'
+    : "";
+  document.querySelector("#record-fields").innerHTML = studentIdField + section.fields.map((field) => {
     const value = field.key === "isActive"
       ? String(record ? Number(Boolean(record.isActive)) : 1)
       : record?.[field.key] ?? (field.key === "schoolCode" ? "GHSC" : field.key === "role" ? section.defaultRole : "");
@@ -177,6 +185,7 @@ async function saveRecord(event) {
   error.textContent = "";
   if (!recordForm.reportValidity()) return;
 
+  const isAddingStudent = currentSection === "students" && !editingRecord;
   const formData = new FormData(recordForm);
   const payload = Object.fromEntries(formData.entries());
   if (Object.hasOwn(payload, "classNumber")) payload.classNumber = Number(payload.classNumber);
@@ -187,9 +196,14 @@ async function saveRecord(event) {
     const writeEndpoint = section.writeEndpoint || section.endpoint;
     const url = editingRecord ? `${writeEndpoint}/${editingRecord.id}` : writeEndpoint;
     const method = editingRecord ? "PUT" : "POST";
-    await developerRequest(url, { method, body: JSON.stringify(payload) });
+    const result = await developerRequest(url, { method, body: JSON.stringify(payload) });
     recordDialog.close();
     await loadDeveloperSection(currentSection);
+    if (isAddingStudent) {
+      const message = document.querySelector("#page-message");
+      message.textContent = `${result.message} Student ID: ${result.studentId}`;
+      message.hidden = false;
+    }
   } catch (saveError) {
     error.textContent = saveError.message;
   } finally {
@@ -218,7 +232,35 @@ document.querySelectorAll(".nav-button").forEach((button) => {
   button.addEventListener("click", () => loadDeveloperSection(button.dataset.section));
 });
 document.querySelector("#add-record-button").addEventListener("click", () => openEditor());
-listContent.addEventListener("click", (event) => {
+listContent.addEventListener("click", async (event) => {
+  const revealButton = event.target.closest("[data-reveal-student-password]");
+  if (revealButton) {
+    const passwordValue = revealButton.parentElement.querySelector("[data-revealed-password]");
+    if (revealButton.dataset.revealed === "true") {
+      revealButton.dataset.revealed = "false";
+      revealButton.textContent = "View";
+      passwordValue.textContent = "";
+      passwordValue.hidden = true;
+      return;
+    }
+
+    revealButton.disabled = true;
+    try {
+      const { password } = await developerRequest(
+        `/api/developer/students/${encodeURIComponent(revealButton.dataset.revealStudentPassword)}/password`
+      );
+      passwordValue.textContent = password;
+      passwordValue.hidden = false;
+      revealButton.dataset.revealed = "true";
+      revealButton.textContent = "Hide";
+    } catch (error) {
+      document.querySelector("#page-error").textContent = error.message;
+    } finally {
+      revealButton.disabled = false;
+    }
+    return;
+  }
+
   const editButton = event.target.closest("[data-edit-id]");
   if (!editButton) return;
   const record = currentRecords.find((item) => item.id === Number(editButton.dataset.editId));

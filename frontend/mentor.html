@@ -227,11 +227,14 @@
     <div id="mentor-student-modal" class="modal-backdrop hidden">
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mentor-student-modal-title">
         <h2 id="mentor-student-modal-title">Add student to this class</h2>
+        <p class="muted">Student ID will be generated automatically after adding.</p>
         <form id="mentor-student-form" class="form-stack">
           <label for="mentor-student-name">First name</label>
           <input id="mentor-student-name" name="firstName" maxlength="100" required>
-          <label for="mentor-student-id">Student ID</label>
-          <input id="mentor-student-id" name="studentId" maxlength="30" required>
+          <div id="mentor-student-id-field" class="student-id-field">
+            <label for="mentor-student-id">Student ID (permanent)</label>
+            <input id="mentor-student-id" maxlength="30" readonly>
+          </div>
           <label for="mentor-student-roll">Roll number</label>
           <input id="mentor-student-roll" name="rollNumber" maxlength="20" required>
           <label for="mentor-student-mobile">Student mobile number</label>

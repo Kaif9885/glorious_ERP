@@ -522,13 +522,16 @@ function renderMentorStudentList() {
 
   mentorRosterTable.innerHTML = filtered.length
     ? `<table>
-        <thead><tr><th>First name</th><th>Student ID</th><th>Roll number</th><th>Mobile number</th><th></th></tr></thead>
+        <thead><tr><th>First name</th><th>Student ID</th><th>Roll number</th><th>Mobile number</th><th>Password</th><th></th></tr></thead>
         <tbody>${filtered.map((student) => `
           <tr>
             <td>${escapeHtml(student.firstName)}</td>
             <td>${escapeHtml(student.studentId)}</td>
             <td>${escapeHtml(student.rollNumber)}</td>
             <td>${escapeHtml(student.mobile || "—")}</td>
+            <td>${student.passwordAvailable
+              ? `<button class="edit-button" type="button" data-reveal-mentor-password="${student.userId}">View</button> <span hidden data-revealed-password></span>`
+              : '<span>Reset required</span>'}</td>
             <td>
               <button class="edit-button" type="button" data-edit-student="${student.userId}">Edit</button>
             </td>
@@ -741,6 +744,7 @@ function openStudentModal(student = null) {
     editingStudentUserId = student.userId;
     if (titleEl) titleEl.textContent = "Edit student";
     if (submitBtn) submitBtn.textContent = "Save changes";
+    document.querySelector("#mentor-student-id-field").hidden = false;
     document.querySelector("#mentor-student-name").value = student.firstName || "";
     document.querySelector("#mentor-student-id").value = student.studentId || "";
     document.querySelector("#mentor-student-roll").value = student.rollNumber || "";
@@ -749,6 +753,7 @@ function openStudentModal(student = null) {
     editingStudentUserId = null;
     if (titleEl) titleEl.textContent = "Add student to this class";
     if (submitBtn) submitBtn.textContent = "Add student";
+    document.querySelector("#mentor-student-id-field").hidden = true;
   }
 
   modal.classList.remove("hidden");
@@ -764,7 +769,35 @@ document.querySelector("#add-student-button")?.addEventListener("click", () => o
 document.querySelector("#cancel-add-student-button")?.addEventListener("click", closeStudentModal);
 document.querySelector("#mentor-student-search")?.addEventListener("input", renderMentorStudentList);
 
-mentorRosterTable?.addEventListener("click", (event) => {
+mentorRosterTable?.addEventListener("click", async (event) => {
+  const revealButton = event.target.closest("[data-reveal-mentor-password]");
+  if (revealButton) {
+    const passwordValue = revealButton.parentElement.querySelector("[data-revealed-password]");
+    if (revealButton.dataset.revealed === "true") {
+      revealButton.dataset.revealed = "false";
+      revealButton.textContent = "View";
+      passwordValue.textContent = "";
+      passwordValue.hidden = true;
+      return;
+    }
+
+    revealButton.disabled = true;
+    try {
+      const { password } = await request(
+        `/api/mentor/students/${encodeURIComponent(revealButton.dataset.revealMentorPassword)}/password`
+      );
+      passwordValue.textContent = password;
+      passwordValue.hidden = false;
+      revealButton.dataset.revealed = "true";
+      revealButton.textContent = "Hide";
+    } catch (error) {
+      if (mentorRosterError) mentorRosterError.textContent = error.message;
+    } finally {
+      revealButton.disabled = false;
+    }
+    return;
+  }
+
   const button = event.target.closest("[data-edit-student]");
   if (!button) return;
   const studentUserId = button.dataset.editStudent;
@@ -786,7 +819,6 @@ mentorStudentForm.addEventListener("submit", async (event) => {
         method: isEditing ? "PUT" : "POST",
         body: JSON.stringify({
           firstName: formData.get("firstName"),
-          studentId: formData.get("studentId"),
           rollNumber: formData.get("rollNumber"),
           mobile: formData.get("mobile"),
           classNumber: targetClass
@@ -796,7 +828,11 @@ mentorStudentForm.addEventListener("submit", async (event) => {
     mentorStudentForm.reset();
     closeStudentModal();
     await loadStudentListOnly();
-    if (mentorRosterMessage) mentorRosterMessage.textContent = result.message;
+    if (mentorRosterMessage) {
+      mentorRosterMessage.textContent = result.studentId
+        ? `${result.message} Student ID: ${result.studentId}`
+        : result.message;
+    }
   } catch (error) {
     mentorStudentError.textContent = error.message;
   }

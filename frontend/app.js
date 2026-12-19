@@ -641,7 +641,7 @@ async function loadTeacherMentors() {
 }
 
 async function loadAssignedClassStudents(classNumber, requestNumber) {
-  const { mentor, students, studentId, rollNumber } = await request(
+  const { mentor, students, rollNumber } = await request(
     `/api/mentors/${encodeURIComponent(classNumber)}/students`
   );
   if (
@@ -652,16 +652,18 @@ async function loadAssignedClassStudents(classNumber, requestNumber) {
   document.querySelector("#assigned-class-title").textContent = `Class ${classNumber} students`;
   document.querySelector("#assigned-class-mentor").textContent =
     `Mentor: ${mentor.teacherName} (${mentor.teacherId})`;
-  document.querySelector("#assigned-student-id").value = studentId;
   document.querySelector("#assigned-student-roll").value = rollNumber;
   document.querySelector("#assigned-student-list").innerHTML = students.length
     ? `<table>
-        <thead><tr><th>Student name</th><th>Student ID</th><th>Roll number</th></tr></thead>
+        <thead><tr><th>Student name</th><th>Student ID</th><th>Roll number</th><th>Password</th></tr></thead>
         <tbody>${students.map((student) => `
           <tr>
             <td>${escapeHtml(student.firstName)}</td>
             <td>${escapeHtml(student.studentId)}</td>
             <td>${escapeHtml(student.rollNumber)}</td>
+            <td>${student.passwordAvailable
+              ? `<button class="edit-button" type="button" data-reveal-admin-password="${student.id}" data-class-number="${classNumber}">View</button> <span hidden data-revealed-password></span>`
+              : '<span>Reset required</span>'}</td>
           </tr>`).join("")}</tbody>
       </table>`
     : '<div class="table-empty">No students are assigned to this class yet.</div>';
@@ -753,7 +755,7 @@ async function addAssignedClassStudent(event) {
       })
     });
     form.reset();
-    showToast(result.message);
+    showToast(`${result.message} Student ID: ${result.studentId}`);
     await loadAssignedClassStudents(classNumber, mentorSelectionRequest);
   } catch (error) {
     errorElement.textContent = error.message;
@@ -1094,7 +1096,7 @@ function selectLoginRole(role, { focusInput = false, updateHistory = false } = {
     admin: { title: "Admin Login", label: "Admin ID", placeholder: "admin" },
     founder: { title: "Founder Login", label: "Founder ID", placeholder: "founder" },
     teacher: { title: "Teacher Login", label: "Teacher ID", placeholder: "For example, T001" },
-    student: { title: "Student Login", label: "Student ID", placeholder: "For example, STU001" },
+    student: { title: "Student Login", label: "Student ID", placeholder: "For example, GSI12345" },
     driver: { title: "Driver Login", label: "Driver ID", placeholder: "For example, D001" }
   };
   const roleSelectPage = document.querySelector("#role-select-page");
@@ -2386,6 +2388,34 @@ document.querySelector("#mentor-class-number").addEventListener("change", () => 
 });
 
 document.querySelector("#assigned-student-form").addEventListener("submit", addAssignedClassStudent);
+
+document.querySelector("#assigned-student-list").addEventListener("click", async (event) => {
+  const revealButton = event.target.closest("[data-reveal-admin-password]");
+  if (!revealButton) return;
+  const passwordValue = revealButton.parentElement.querySelector("[data-revealed-password]");
+  if (revealButton.dataset.revealed === "true") {
+    revealButton.dataset.revealed = "false";
+    revealButton.textContent = "View";
+    passwordValue.textContent = "";
+    passwordValue.hidden = true;
+    return;
+  }
+
+  revealButton.disabled = true;
+  try {
+    const { password } = await request(
+      `/api/mentors/${encodeURIComponent(revealButton.dataset.classNumber)}/students/${encodeURIComponent(revealButton.dataset.revealAdminPassword)}/password`
+    );
+    passwordValue.textContent = password;
+    passwordValue.hidden = false;
+    revealButton.dataset.revealed = "true";
+    revealButton.textContent = "Hide";
+  } catch (error) {
+    document.querySelector("#assigned-student-error").textContent = error.message;
+  } finally {
+    revealButton.disabled = false;
+  }
+});
 
 document.querySelector("#add-notice-button").addEventListener("click", () => {
   document.querySelector("#notice-form").reset();

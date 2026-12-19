@@ -5,6 +5,10 @@ const express = require("express");
 const session = require("express-session");
 const bcrypt = require("bcryptjs");
 const db = require("../database/db");
+const {
+  decryptStudentPassword,
+  encryptStudentPassword
+} = require("../database/student-passwords");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -645,6 +649,22 @@ function requireDeveloper(req, res, next) {
   next();
 }
 
+async function respondWithStudentPassword(res, student, accessorType, accessorUserId = null) {
+  if (!student) {
+    return res.status(404).json({ error: "Student was not found." });
+  }
+  if (!student.passwordEncrypted) {
+    return res.status(409).json({ error: "This password was saved before encrypted recovery was enabled. Set a new password first." });
+  }
+
+  const password = decryptStudentPassword(student.passwordEncrypted);
+  await db.prepare(
+    `INSERT INTO student_password_access_log (student_id, accessor_type, accessor_user_id)
+     VALUES (?, ?, ?)`
+  ).run(student.id, accessorType, accessorUserId);
+  res.json({ password });
+}
+
 app.post("/api/developer/login", (req, res) => {
   const expectedUsername = process.env.DEVELOPER_USERNAME;
   const expectedPassword = process.env.DEVELOPER_PASSWORD;
@@ -692,11 +712,23 @@ app.get("/api/developer/students", requireDeveloper, async (req, res) => {
             students.class_number AS "classNumber", students.roll_number AS "rollNumber",
             students.mobile_no AS "mobileNo", students.school_code AS "schoolCode",
             students.is_active AS "isActive", students.created_at AS "createdAt",
-            (students.password_hash <> '') AS "passwordSet"
+            (students.password_encrypted <> '') AS "passwordAvailable"
      FROM students
      ORDER BY students.class_number, students.roll_number, students.name`
   ).all();
   res.json({ students });
+});
+
+app.get("/api/developer/students/:id/password", requireDeveloper, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    return res.status(400).json({ error: "Choose a valid student." });
+  }
+  const student = await db.prepare(
+    `SELECT id, password_encrypted AS "passwordEncrypted"
+     FROM students WHERE id = ?`
+  ).get(id);
+  await respondWithStudentPassword(res, student, "developer");
 });
 
 app.get("/api/developer/teachers", requireDeveloper, async (req, res) => {
@@ -730,38 +762,40 @@ function isValidDeveloperPassword(value, required) {
 }
 
 app.post("/api/developer/students", requireDeveloper, async (req, res) => {
-  const studentId = typeof req.body?.studentId === "string" ? req.body.studentId.trim() : "";
   const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
   const classNumber = Number(req.body?.classNumber);
   const rollNumber = typeof req.body?.rollNumber === "string" ? req.body.rollNumber.trim() : "";
   const mobileNo = typeof req.body?.mobileNo === "string" ? req.body.mobileNo.trim() : "";
   const password = typeof req.body?.password === "string" ? req.body.password : "";
   const targetSchoolCode = req.body?.schoolCode;
-  if (!/^[A-Za-z0-9_-]{1,30}$/.test(studentId) || !name || name.length > 100 ||
+  if (!name || name.length > 100 ||
       !Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10 ||
       !/^[A-Za-z0-9_-]{1,20}$/.test(rollNumber) || !/^[6-9]\d{9}$/.test(mobileNo) ||
       !isValidDeveloperSchoolCode(targetSchoolCode) || !isValidDeveloperPassword(password, true)) {
-    return res.status(400).json({ error: "Enter a valid student ID, name, class, roll number, mobile, school, and password (6–64 characters)." });
+    return res.status(400).json({ error: "Enter a valid name, class, roll number, mobile, school, and password (6–64 characters)." });
   }
 
+  let student;
   try {
-    await db.prepare(
-      `INSERT INTO students
-       (student_id, name, class_number, roll_number, mobile_no, password_hash, school_code)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(studentId, name, classNumber, rollNumber, mobileNo, bcrypt.hashSync(password, 10), targetSchoolCode);
+    student = await createStudentAccount({
+      firstName: name,
+      classNumber,
+      rollNumber,
+      mobile: mobileNo,
+      password,
+      schoolCode: targetSchoolCode
+    });
   } catch (error) {
     if (error.code === "23505") {
-      return res.status(409).json({ error: "Student ID, roll number, or mobile number is already in use at this school." });
+      return res.status(409).json({ error: "Roll number or mobile number is already in use at this school." });
     }
     throw error;
   }
-  res.status(201).json({ message: "Student added." });
+  res.status(201).json({ message: "Student added.", studentId: student.studentId });
 });
 
 app.put("/api/developer/students/:id", requireDeveloper, async (req, res) => {
   const id = Number(req.params.id);
-  const studentId = typeof req.body?.studentId === "string" ? req.body.studentId.trim() : "";
   const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
   const classNumber = Number(req.body?.classNumber);
   const rollNumber = typeof req.body?.rollNumber === "string" ? req.body.rollNumber.trim() : "";
@@ -769,8 +803,8 @@ app.put("/api/developer/students/:id", requireDeveloper, async (req, res) => {
   const password = typeof req.body?.password === "string" ? req.body.password : "";
   const targetSchoolCode = req.body?.schoolCode;
   const isActive = req.body?.isActive === false || req.body?.isActive === 0 ? 0 : 1;
-  if (!Number.isSafeInteger(id) || id < 1 || !/^[A-Za-z0-9_-]{1,30}$/.test(studentId) ||
-      !name || name.length > 100 || !Number.isSafeInteger(classNumber) || classNumber < 1 ||
+  if (!Number.isSafeInteger(id) || id < 1 || !name || name.length > 100 ||
+      !Number.isSafeInteger(classNumber) || classNumber < 1 ||
       classNumber > 10 || !/^[A-Za-z0-9_-]{1,20}$/.test(rollNumber) ||
       !/^[6-9]\d{9}$/.test(mobileNo) || !isValidDeveloperSchoolCode(targetSchoolCode) ||
       !isValidDeveloperPassword(password, false)) {
@@ -778,18 +812,21 @@ app.put("/api/developer/students/:id", requireDeveloper, async (req, res) => {
   }
 
   try {
+    const newPasswordHash = password ? bcrypt.hashSync(password, 10) : "";
+    const newEncryptedPassword = password ? encryptStudentPassword(password) : "";
     const result = await db.prepare(
       `UPDATE students
-       SET student_id = ?, name = ?, class_number = ?, roll_number = ?, mobile_no = ?,
+       SET name = ?, class_number = ?, roll_number = ?, mobile_no = ?,
            school_code = ?, is_active = ?,
-           password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END
+           password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END,
+           password_encrypted = CASE WHEN ? = '' THEN password_encrypted ELSE ? END
        WHERE id = ?`
-    ).run(studentId, name, classNumber, rollNumber, mobileNo, targetSchoolCode, isActive,
-      password, password ? bcrypt.hashSync(password, 10) : "", id);
+    ).run(name, classNumber, rollNumber, mobileNo, targetSchoolCode, isActive,
+      password, newPasswordHash, password, newEncryptedPassword, id);
     if (!result.changes) return res.status(404).json({ error: "Student was not found." });
   } catch (error) {
     if (error.code === "23505") {
-      return res.status(409).json({ error: "Student ID, roll number, or mobile number is already in use at this school." });
+      return res.status(409).json({ error: "Roll number or mobile number is already in use at this school." });
     }
     throw error;
   }
@@ -1197,8 +1234,15 @@ app.post("/api/student/change-password", async (req, res) => {
 
   const savePasswordAndSecurity = db.transaction(async () => {
     await db.prepare(
-      "UPDATE students SET password_hash = ? WHERE id = ? AND school_code = ?"
-    ).run(bcrypt.hashSync(normalizedNewPassword, 10), matches[0].id, schoolCode);
+      `UPDATE students
+       SET password_hash = ?, password_encrypted = ?
+       WHERE id = ? AND school_code = ?`
+    ).run(
+      bcrypt.hashSync(normalizedNewPassword, 10),
+      encryptStudentPassword(normalizedNewPassword),
+      matches[0].id,
+      schoolCode
+    );
 
     await db.prepare(
       `INSERT INTO student_security_answers
@@ -1334,8 +1378,15 @@ app.post("/api/student/forgot-password/reset", async (req, res) => {
   studentResetTokens.delete(resetToken);
 
   await db.prepare(
-    "UPDATE users SET password_hash = ? WHERE id = ? AND school_code = ?"
-  ).run(bcrypt.hashSync(normalizedNewPassword, 10), tokenEntry.userId, schoolCode);
+    `UPDATE students
+     SET password_hash = ?, password_encrypted = ?
+     WHERE id = ? AND school_code = ?`
+  ).run(
+    bcrypt.hashSync(normalizedNewPassword, 10),
+    encryptStudentPassword(normalizedNewPassword),
+    tokenEntry.userId,
+    schoolCode
+  );
 
   res.json({
     studentId: tokenEntry.studentId,
@@ -2292,19 +2343,7 @@ app.delete("/api/drivers/:id", requireAdmin, async (req, res) => {
   res.json({ message: "Driver account deactivated." });
 });
 
-async function getNextStudentIdentifiers(classNumber) {
-  const usedStudentIds = new Set((await db.prepare(
-    `SELECT student_id AS identifier FROM students WHERE school_code = ?
-     UNION
-     SELECT userid AS identifier FROM users WHERE school_code = ?`
-  ).all(schoolCode, schoolCode)).map((row) => row.identifier));
-  let studentSequence = 1;
-  let studentId;
-  do {
-    studentId = `STU${String(studentSequence).padStart(3, "0")}`;
-    studentSequence += 1;
-  } while (usedStudentIds.has(studentId));
-
+async function getNextStudentRollNumber(classNumber) {
   const usedRollNumbers = new Set((await db.prepare(
     `SELECT roll_number FROM students
      WHERE class_number = ? AND school_code = ?`
@@ -2314,17 +2353,53 @@ async function getNextStudentIdentifiers(classNumber) {
   let rollNumber = 1;
   while (usedRollNumbers.has(rollNumber)) rollNumber += 1;
 
-  return { studentId, rollNumber: String(rollNumber) };
+  return String(rollNumber);
 }
 
-async function createStudentAccount({ studentId, rollNumber, firstName, mobile, classNumber }) {
-  const passwordHash = bcrypt.hashSync(mobile, 10);
-  const student = await db.prepare(
-    `INSERT INTO students
-     (student_id, name, roll_number, class_number, mobile_no, password_hash, school_code)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(studentId, firstName, rollNumber, classNumber, mobile, passwordHash, schoolCode);
-  return Number(student.lastInsertRowid);
+async function createStudentAccount({
+  rollNumber,
+  firstName,
+  mobile,
+  classNumber,
+  password = mobile,
+  schoolCode: studentSchoolCode = schoolCode
+}) {
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const encryptedPassword = encryptStudentPassword(password);
+  while (true) {
+    let idNumber;
+    try {
+      ({ idNumber } = await db.prepare(
+        "SELECT nextval('student_id_number_seq') AS \"idNumber\""
+      ).get());
+    } catch (error) {
+      if (error.code === "2200H") {
+        throw new Error("All five-digit GSI student IDs have been used.");
+      }
+      throw error;
+    }
+
+    const studentId = `GSI${String(idNumber).padStart(5, "0")}`;
+    const student = await db.prepare(
+      `INSERT INTO students
+       (student_id, name, roll_number, class_number, mobile_no, password_hash, password_encrypted, school_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (student_id) DO NOTHING
+       RETURNING id`
+    ).run(
+      studentId,
+      firstName,
+      rollNumber,
+      classNumber,
+      mobile,
+      passwordHash,
+      encryptedPassword,
+      studentSchoolCode
+    );
+    if (student.changes) {
+      return { id: student.lastInsertRowid, studentId };
+    }
+  }
 }
 
 app.get("/api/mentors", requireAdmin, async (req, res) => {
@@ -2362,8 +2437,9 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => 
     return res.status(404).json({ error: "Assign an active teacher to this class first." });
   }
   const students = await db.prepare(
-    `SELECT students.name AS "firstName", students.student_id AS "studentId",
-            students.roll_number AS "rollNumber"
+    `SELECT students.id, students.name AS "firstName", students.student_id AS "studentId",
+            students.roll_number AS "rollNumber",
+            (students.password_encrypted <> '') AS "passwordAvailable"
      FROM students
      WHERE students.class_number = ? AND students.school_code = ?
        AND students.is_active = 1
@@ -2373,8 +2449,26 @@ app.get("/api/mentors/:classNumber/students", requireAdmin, async (req, res) => 
     classNumber,
     mentor,
     students,
-    ...await getNextStudentIdentifiers(classNumber)
+    rollNumber: await getNextStudentRollNumber(classNumber)
   });
+});
+
+app.get("/api/mentors/:classNumber/students/:studentId/password", requireAdmin, async (req, res) => {
+  const classNumber = Number(req.params.classNumber);
+  const studentId = Number(req.params.studentId);
+  if (req.session.user.schoolCode !== schoolCode) {
+    return res.status(403).json({ error: "You cannot view student passwords for this school." });
+  }
+  if (!Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10 ||
+      !Number.isSafeInteger(studentId) || studentId < 1) {
+    return res.status(400).json({ error: "Choose a valid class and student." });
+  }
+  const student = await db.prepare(
+    `SELECT id, password_encrypted AS "passwordEncrypted"
+     FROM students
+     WHERE id = ? AND class_number = ? AND school_code = ? AND is_active = 1`
+  ).get(studentId, classNumber, schoolCode);
+  await respondWithStudentPassword(res, student, "admin", req.session.user.id);
 });
 
 app.post("/api/mentors", requireAdmin, async (req, res) => {
@@ -2446,25 +2540,26 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, async (req, res) =>
   let student;
   try {
     student = await db.transaction(async () => {
-      const identifiers = await getNextStudentIdentifiers(classNumber);
-      const userId = await createStudentAccount({
-        ...identifiers,
+      const rollNumber = await getNextStudentRollNumber(classNumber);
+      const student = await createStudentAccount({
+        rollNumber,
         firstName,
         mobile,
         classNumber
       });
-      return { ...identifiers, firstName, userId };
+      return { ...student, rollNumber, firstName };
     })();
   } catch (error) {
     if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
-      return res.status(409).json({ error: "The generated Student ID or roll number is already in use. Try again." });
+      return res.status(409).json({ error: "Roll number or mobile number is already in use. Try again." });
     }
     throw error;
   }
   res.status(201).json({
     message: `Student added to Class ${classNumber}.`,
     student,
-    ...await getNextStudentIdentifiers(classNumber)
+    studentId: student.studentId,
+    rollNumber: await getNextStudentRollNumber(classNumber)
   });
 });
 
@@ -2808,18 +2903,14 @@ app.get("/api/mentor/classes", requireMentor, async (req, res) => {
 });
 
 app.post("/api/mentor/students", requireMentor, async (req, res) => {
-  const { firstName, studentId, rollNumber, mobile, classNumber } = req.body || {};
+  const { firstName, rollNumber, mobile, classNumber } = req.body || {};
   const normalizedName = typeof firstName === "string" ? firstName.trim() : "";
-  const normalizedStudentId = typeof studentId === "string" ? studentId.trim() : "";
   const normalizedRollNumber = typeof rollNumber === "string" ? rollNumber.trim() : "";
   const normalizedMobile = typeof mobile === "string" ? mobile.trim() : "";
   const normalizedClassNumber = Number(classNumber);
 
   if (!normalizedName || normalizedName.length > 100) {
     return res.status(400).json({ error: "Enter the student's first name (100 characters or fewer)." });
-  }
-  if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedStudentId)) {
-    return res.status(400).json({ error: "Student ID can use letters, numbers, - or _." });
   }
   if (!/^[A-Za-z0-9_-]{1,20}$/.test(normalizedRollNumber)) {
     return res.status(400).json({ error: "Roll number can use letters, numbers, - or _." });
@@ -2839,15 +2930,6 @@ app.post("/api/mentor/students", requireMentor, async (req, res) => {
     return res.status(403).json({ error: "You can only add students to your assigned class." });
   }
 
-  const duplicateStudentId = await db.prepare(
-    "SELECT id FROM students WHERE student_id = ? AND school_code = ?"
-  ).get(normalizedStudentId, schoolCode);
-  const duplicateUserId = await db.prepare(
-    "SELECT id FROM students WHERE student_id = ? AND school_code = ?"
-  ).get(normalizedStudentId, schoolCode);
-  if (duplicateStudentId || duplicateUserId) {
-    return res.status(409).json({ error: "This Student ID is already in use." });
-  }
   const duplicateRollNumber = await db.prepare(
     `SELECT id FROM students
      WHERE roll_number = ? AND class_number = ? AND school_code = ?`
@@ -2863,8 +2945,7 @@ app.post("/api/mentor/students", requireMentor, async (req, res) => {
   }
 
   const addStudent = db.transaction(async () => {
-    await createStudentAccount({
-      studentId: normalizedStudentId,
+    return createStudentAccount({
       rollNumber: normalizedRollNumber,
       firstName: normalizedName,
       mobile: normalizedMobile,
@@ -2872,16 +2953,20 @@ app.post("/api/mentor/students", requireMentor, async (req, res) => {
     });
   });
 
+  let student;
   try {
-    await addStudent();
+    student = await addStudent();
   } catch (error) {
     if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
-      return res.status(409).json({ error: "Student ID or roll number is already in use." });
+      return res.status(409).json({ error: "Roll number or mobile number is already in use." });
     }
     throw error;
   }
 
-  res.status(201).json({ message: `Student added to Class ${normalizedClassNumber}.` });
+  res.status(201).json({
+    message: `Student added to Class ${normalizedClassNumber}.`,
+    studentId: student.studentId
+  });
 });
 
 app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, res) => {
@@ -2902,6 +2987,7 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, 
   const students = await db.prepare(
     `SELECT students.id AS "userId", students.name AS "firstName", students.mobile_no AS mobile,
             students.student_id AS "studentId", students.roll_number AS "rollNumber",
+            (students.password_encrypted <> '') AS "passwordAvailable",
             student_attendance.status AS "attendanceStatus"
      FROM students
 
@@ -2914,6 +3000,23 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, 
   ).all(today, classNumber, schoolCode);
 
   res.json({ classNumber, today, students });
+});
+
+app.get("/api/mentor/students/:studentId/password", requireMentor, async (req, res) => {
+  const studentId = Number(req.params.studentId);
+  if (!Number.isSafeInteger(studentId) || studentId < 1) {
+    return res.status(400).json({ error: "Choose a valid student." });
+  }
+  const student = await db.prepare(
+    `SELECT students.id, students.password_encrypted AS "passwordEncrypted"
+     FROM students
+     JOIN teacher_mentors
+       ON teacher_mentors.class_number = students.class_number
+       AND teacher_mentors.school_code = students.school_code
+     WHERE students.id = ? AND students.school_code = ? AND students.is_active = 1
+       AND teacher_mentors.teacher_user_id = ?`
+  ).get(studentId, schoolCode, req.session.user.id);
+  await respondWithStudentPassword(res, student, "teacher", req.session.user.id);
 });
 
 app.patch("/api/mentor/students/:studentId/mobile", requireMentor, async (req, res) => {
@@ -2945,8 +3048,11 @@ app.patch("/api/mentor/students/:studentId/mobile", requireMentor, async (req, r
   if (phoneInUse) {
     return res.status(409).json({ error: "This mobile number is already used by another student." });
   }
-  await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?")
-    .run(mobile, bcrypt.hashSync(mobile, 10), studentUserId);
+  await db.prepare(
+    `UPDATE students
+     SET mobile_no = ?, password_hash = ?, password_encrypted = ?
+     WHERE id = ? AND school_code = ?`
+  ).run(mobile, bcrypt.hashSync(mobile, 10), encryptStudentPassword(mobile), studentUserId, schoolCode);
   res.json({ message: "Student mobile number saved." });
 });
 
@@ -2955,17 +3061,13 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
   if (!Number.isSafeInteger(studentUserId) || studentUserId < 1) {
     return res.status(400).json({ error: "Choose a valid student." });
   }
-  const { firstName, studentId, rollNumber, mobile } = req.body || {};
+  const { firstName, rollNumber, mobile } = req.body || {};
   const normalizedName = typeof firstName === "string" ? firstName.trim() : "";
-  const normalizedStudentId = typeof studentId === "string" ? studentId.trim() : "";
   const normalizedRollNumber = typeof rollNumber === "string" ? rollNumber.trim() : "";
   const normalizedMobile = typeof mobile === "string" ? mobile.trim() : "";
 
   if (!normalizedName || normalizedName.length > 100) {
     return res.status(400).json({ error: "Enter the student's first name (100 characters or fewer)." });
-  }
-  if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedStudentId)) {
-    return res.status(400).json({ error: "Student ID can use letters, numbers, - or _." });
   }
   if (!/^[A-Za-z0-9_-]{1,20}$/.test(normalizedRollNumber)) {
     return res.status(400).json({ error: "Roll number can use letters, numbers, - or _." });
@@ -2989,19 +3091,9 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
     return res.status(404).json({ error: "Student was not found in your assigned classes." });
   }
 
-  const duplicateStudentId = await db.prepare(
-    "SELECT id FROM students WHERE student_id = ? AND school_code = ? AND user_id != ?"
-  ).get(normalizedStudentId, schoolCode, studentUserId);
-  const duplicateUserId = await db.prepare(
-    "SELECT id FROM students WHERE student_id = ? AND school_code = ? AND id != ?"
-  ).get(normalizedStudentId, schoolCode, studentUserId);
-  if (duplicateStudentId || duplicateUserId) {
-    return res.status(409).json({ error: "This Student ID is already in use." });
-  }
-
   const duplicateRoll = await db.prepare(
     `SELECT id FROM students
-     WHERE roll_number = ? AND class_number = ? AND school_code = ? AND user_id != ?`
+     WHERE roll_number = ? AND class_number = ? AND school_code = ? AND id != ?`
   ).get(normalizedRollNumber, existing.classNumber, schoolCode, studentUserId);
   if (duplicateRoll) {
     return res.status(409).json({ error: "This roll number is already in use in this class." });
@@ -3018,28 +3110,28 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
   const updateStudent = db.transaction(async () => {
     await db.prepare(
       `UPDATE students
-       SET student_id = ?, name = ?, mobile_no = ?, password_hash = ?
+       SET name = ?, mobile_no = ?, password_hash = ?, password_encrypted = ?
        WHERE id = ? AND school_code = ?`
     ).run(
-      normalizedStudentId,
       normalizedName,
       normalizedMobile,
       bcrypt.hashSync(normalizedMobile, 10),
+      encryptStudentPassword(normalizedMobile),
       studentUserId,
       schoolCode
     );
     await db.prepare(
       `UPDATE students
-       SET student_id = ?, roll_number = ?
+       SET roll_number = ?
        WHERE id = ? AND school_code = ?`
-    ).run(normalizedStudentId, normalizedRollNumber, studentUserId, schoolCode);
+    ).run(normalizedRollNumber, studentUserId, schoolCode);
   });
 
   try {
     await updateStudent();
   } catch (error) {
     if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
-      return res.status(409).json({ error: "Student ID or roll number is already in use." });
+      return res.status(409).json({ error: "Roll number or mobile number is already in use." });
     }
     throw error;
   }

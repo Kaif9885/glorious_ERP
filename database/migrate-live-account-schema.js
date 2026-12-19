@@ -202,6 +202,7 @@ async function migrate(client) {
     ALTER TABLE students ADD COLUMN name TEXT;
     ALTER TABLE students ADD COLUMN mobile_no TEXT;
     ALTER TABLE students ADD COLUMN password_hash TEXT;
+    ALTER TABLE students ADD COLUMN password_encrypted TEXT NOT NULL DEFAULT '';
     ALTER TABLE students ADD COLUMN is_active INTEGER;
     UPDATE students profile
     SET name = account.full_name,
