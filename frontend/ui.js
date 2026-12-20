@@ -68,7 +68,13 @@ function enhanceTablesWithSearch() {
 
     if (existingWrap) {
       const countEl = existingWrap.querySelector(".table-search-count");
-      if (countEl) countEl.textContent = `${rows.length} rows`;
+      const searchInput = existingWrap.querySelector(".table-search-input");
+      const nextCount = searchInput?.value.trim()
+        ? countEl?.textContent || `${rows.length} rows`
+        : `${rows.length} rows`;
+      if (countEl && countEl.textContent !== nextCount) {
+        countEl.textContent = nextCount;
+      }
       return;
     }
 
@@ -116,15 +122,22 @@ function enableModalEscapeClose() {
   });
 }
 
-decorateSchoolHeadings();
-attachPasswordToggles();
-enhanceTablesWithSearch();
-enableModalEscapeClose();
-
-const uiObserver = new MutationObserver(() => {
+function runUiEnhancements() {
   decorateSchoolHeadings();
   attachPasswordToggles();
   enhanceTablesWithSearch();
+}
+
+runUiEnhancements();
+enableModalEscapeClose();
+
+const uiObserver = new MutationObserver(() => {
+  uiObserver.disconnect();
+  try {
+    runUiEnhancements();
+  } finally {
+    uiObserver.observe(document.body, { childList: true, subtree: true });
+  }
 });
 
 uiObserver.observe(document.body, { childList: true, subtree: true });

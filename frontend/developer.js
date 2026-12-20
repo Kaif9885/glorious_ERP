@@ -2,9 +2,9 @@ const userColumns = [
   ["ID", "id"], ["User ID", "userid"], ["Name", "name"],
   ["Password", "passwordSet"], ["Role", "role"], ["School", "schoolCode"],
   ["Subject", "subject"], ["Class teacher", "classTeacher"], ["Phone", "phone"],
-  ["Salary", "salary"], ["Status", "isActive"], ["Created", "createdAt"]
+  ["Salary", "salary"], ["Founder access", "founderAccess"], ["Status", "isActive"], ["Created", "createdAt"]
 ];
-const userFields = (roles) => [
+const userFields = (roles, includeFounderAccess = true) => [
   { key: "userid", label: "User ID", required: true, maxLength: 30 },
   { key: "name", label: "Name", required: true, maxLength: 100 },
   { key: "password", label: "Password", type: "password", requiredOnCreate: true, minLength: 6, maxLength: 64, autocomplete: "new-password" },
@@ -14,6 +14,7 @@ const userFields = (roles) => [
   { key: "classTeacher", label: "Class teacher", maxLength: 100 },
   { key: "phone", label: "Phone", type: "tel", maxLength: 30 },
   { key: "salary", label: "Salary", type: "number", required: true, min: 0, step: 1 },
+  ...(includeFounderAccess ? [{ key: "founderAccess", label: "Founder access", type: "select", required: true, options: [["0", "No"], ["1", "Yes"]] }] : []),
   { key: "isActive", label: "Status", type: "select", required: true, options: [["1", "Active"], ["0", "Inactive"]] }
 ];
 const developerSections = {
@@ -45,8 +46,8 @@ const developerSections = {
     key: "teachers",
     addLabel: "Add teacher",
     defaultRole: "teacher",
-    columns: userColumns,
-    fields: userFields([["teacher", "Teacher"]])
+    columns: userColumns.filter(([, key]) => key !== "founderAccess"),
+    fields: userFields([["teacher", "Teacher"]], false)
   },
   admins: {
     title: "Admin / Owner",
@@ -100,6 +101,9 @@ function showDashboard() {
 function displayValue(record, key) {
   if (key === "isActive") {
     return `<span class="status ${record[key] ? "" : "inactive"}">${record[key] ? "Active" : "Inactive"}</span>`;
+  }
+  if (key === "founderAccess") {
+    return `<span class="status ${record[key] ? "" : "inactive"}">${record[key] ? "Enabled" : "Disabled"}</span>`;
   }
   if (key === "passwordAvailable") {
     return record[key]
@@ -191,6 +195,7 @@ async function saveRecord(event) {
   if (Object.hasOwn(payload, "classNumber")) payload.classNumber = Number(payload.classNumber);
   if (Object.hasOwn(payload, "salary")) payload.salary = Number(payload.salary);
   if (Object.hasOwn(payload, "isActive")) payload.isActive = payload.isActive === "1";
+  if (Object.hasOwn(payload, "founderAccess")) payload.founderAccess = payload.founderAccess === "1";
   submitButton.disabled = true;
   try {
     const writeEndpoint = section.writeEndpoint || section.endpoint;

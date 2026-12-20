@@ -94,10 +94,20 @@
               <div class="page-heading page-heading-row">
                 <div>
                   <h2>Leave</h2>
-                  <p>Apply for leave by selecting the dates and entering your reason.</p>
+                  <p>Apply for leave and track your applications.</p>
                 </div>
                 <button id="apply-leave-button" class="button button-primary" type="button">Apply for Leave</button>
               </div>
+              <p id="teacher-leave-page-error" class="portal-error" role="alert"></p>
+              <div class="stats-grid portal-summary">
+                <article class="stat-card"><strong id="teacher-leave-pending-count">0</strong><span>Pending</span></article>
+                <article class="stat-card"><strong id="teacher-leave-approved-count">0</strong><span>Approved</span></article>
+                <article class="stat-card"><strong id="teacher-leave-rejected-count">0</strong><span>Rejected</span></article>
+              </div>
+              <section class="content-card">
+                <h3>My leave applications</h3>
+                <div id="teacher-leave-list" class="table-card portal-table"></div>
+              </section>
             </section>
 
             <section id="referral-page" class="teacher-page hidden">

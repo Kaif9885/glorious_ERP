@@ -50,18 +50,7 @@
           <button class="nav-link active" type="button" data-page="profile">My Profile</button>
           <button class="nav-link admin-only" type="button" data-page="dashboard">Dashboard</button>
           <button class="nav-link admin-only" type="button" data-page="teachers">Teachers</button>
-          <div id="teacher-attendance-nav" class="nav-group admin-only">
-            <button class="nav-link" type="button" data-page="teacher-attendance" aria-controls="teacher-attendance-subnav" aria-expanded="false">Teacher Attendance</button>
-            <div id="teacher-attendance-subnav" class="sub-navigation hidden" aria-label="Teacher attendance sections">
-              <button class="sub-nav-link active" type="button" data-attendance-tab="login" aria-current="page">Teacher Login</button>
-              <button class="sub-nav-link" type="button" data-attendance-tab="my-attendance">My Attendance</button>
-              <button class="sub-nav-link" type="button" data-attendance-tab="my-leave-balance">My Leave Balance</button>
-              <button class="sub-nav-link" type="button" data-attendance-tab="leave-request">Leave Request</button>
-              <button class="sub-nav-link" type="button" data-attendance-tab="referral">Referral</button>
-              <button class="sub-nav-link" type="button" data-attendance-tab="resignation">Resign App</button>
-            </div>
-          </div>
-          <button class="nav-link admin-only" type="button" data-page="report">Teacher Attendance Report</button>
+          <button class="nav-link admin-only" type="button" data-page="students">Students</button>
           <div id="mentor-nav" class="nav-group admin-only">
             <button class="nav-link" type="button" data-page="teacher-mentors" aria-controls="mentor-subnav" aria-expanded="false">Mentor</button>
             <div id="mentor-subnav" class="sub-navigation hidden" aria-label="Mentor sections">
@@ -71,6 +60,7 @@
           <button class="nav-link admin-only" type="button" data-page="drivers">Drivers</button>
           <button class="nav-link admin-only" type="button" data-page="referrals">Referrals</button>
           <button class="nav-link admin-only" type="button" data-page="resignations">Resignations</button>
+          <button class="nav-link admin-only" type="button" data-page="leave-applications">Teacher Leave Applications</button>
           <button class="nav-link admin-only" type="button" data-page="notices">Notices</button>
           <div id="founder-nav" class="nav-group founder-only hidden">
             <button id="founder-nav-button" class="nav-link" type="button" aria-controls="founder-subnav" aria-expanded="false">Founder</button>
@@ -418,6 +408,26 @@
           </section>
         </section>
 
+        <section id="students-page" class="page-section hidden admin-only">
+          <div class="page-heading page-heading-row">
+            <div><h1>Students</h1><p>View and manage student accounts for all classes.</p></div>
+            <button id="management-add-student-button" class="button button-primary" type="button">Add new student</button>
+          </div>
+          <form id="management-student-filter" class="attendance-range-form content-card">
+            <label class="attendance-range-field" for="management-student-class-filter"><span>Class</span>
+              <select id="management-student-class-filter" name="classNumber"><option value="all">All classes</option>
+                <option value="1">Class 1</option><option value="2">Class 2</option><option value="3">Class 3</option>
+                <option value="4">Class 4</option><option value="5">Class 5</option><option value="6">Class 6</option>
+                <option value="7">Class 7</option><option value="8">Class 8</option><option value="9">Class 9</option><option value="10">Class 10</option>
+              </select>
+            </label>
+            <label class="attendance-range-field" for="management-student-name-filter"><span>Student name</span>
+              <input id="management-student-name-filter" name="name" type="search" placeholder="Search by name">
+            </label>
+          </form>
+          <div id="management-student-list" class="table-card"></div>
+        </section>
+
         <section id="teacher-mentors-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Mentors</h1>
@@ -493,6 +503,14 @@
           <div id="admin-referral-list" class="table-card"></div>
         </section>
 
+        <section id="leave-applications-page" class="page-section hidden admin-only">
+          <div class="page-heading">
+            <h1>Teacher Leave Applications</h1>
+            <p id="leave-approval-stage">Applications appear here when they reach your approval stage.</p>
+          </div>
+          <p id="admin-leave-error" class="portal-error" role="alert"></p>
+          <div id="admin-leave-list" class="table-card"></div>
+        </section>
         <section id="resignations-page" class="page-section hidden admin-only">
           <div class="page-heading">
             <h1>Teacher Resignations</h1>
@@ -702,6 +720,65 @@
           <div class="modal-actions">
             <button class="button button-primary" type="submit">Save</button>
             <button id="cancel-notice-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="management-student-form-card" class="modal-backdrop hidden">
+      <section class="modal-card management-student-modal" role="dialog" aria-modal="true" aria-labelledby="management-student-modal-title">
+        <h2 id="management-student-modal-title">Add new student</h2>
+        <form id="management-student-form" class="form-stack">
+          <label for="management-student-name">Student name</label>
+          <input id="management-student-name" name="name" maxlength="100" autocomplete="name" required>
+          <label for="management-student-class">Class</label>
+          <select id="management-student-class" name="classNumber" required>
+            <option value="">Select class</option>
+            <option value="1">Class 1</option><option value="2">Class 2</option>
+            <option value="3">Class 3</option><option value="4">Class 4</option>
+            <option value="5">Class 5</option><option value="6">Class 6</option>
+            <option value="7">Class 7</option><option value="8">Class 8</option>
+            <option value="9">Class 9</option><option value="10">Class 10</option>
+          </select>
+          <label for="management-student-roll">Roll number</label>
+          <input id="management-student-roll" name="rollNumber" maxlength="20" required>
+          <label for="management-student-mobile">Mobile</label>
+          <input id="management-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="management-student-password">Password</label>
+          <input id="management-student-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required>
+          <p id="management-student-form-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save student</button>
+            <button id="management-cancel-student-button" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="management-edit-student-modal" class="modal-backdrop hidden">
+      <section class="modal-card management-student-modal" role="dialog" aria-modal="true" aria-labelledby="management-edit-student-title">
+        <h2 id="management-edit-student-title">Edit student</h2>
+        <form id="management-edit-student-form" class="form-stack">
+          <label for="management-edit-student-name">Student name</label>
+          <input id="management-edit-student-name" name="name" maxlength="100" required>
+          <label for="management-edit-student-class">Class</label>
+          <select id="management-edit-student-class" name="classNumber" required>
+            <option value="1">Class 1</option><option value="2">Class 2</option>
+            <option value="3">Class 3</option><option value="4">Class 4</option>
+            <option value="5">Class 5</option><option value="6">Class 6</option>
+            <option value="7">Class 7</option><option value="8">Class 8</option>
+            <option value="9">Class 9</option><option value="10">Class 10</option>
+          </select>
+          <label for="management-edit-student-roll">Roll number</label>
+          <input id="management-edit-student-roll" name="rollNumber" maxlength="20" required>
+          <label for="management-edit-student-mobile">Mobile</label>
+          <input id="management-edit-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="management-edit-student-password">New password <span class="muted">(leave blank to keep current)</span></label>
+          <input id="management-edit-student-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password">
+          <p id="management-edit-student-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="button button-primary" type="submit">Save changes</button>
+            <button id="management-cancel-edit-student-button" class="button button-secondary" type="button">Cancel</button>
           </div>
         </form>
       </section>

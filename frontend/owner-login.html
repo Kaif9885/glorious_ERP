@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#10211a">
-    <title>Admin Login | Glorious High-Tech School</title>
+    <title>School Management Login | Glorious High-Tech School</title>
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
@@ -12,7 +12,6 @@
       <div class="login-portal login-page-wrap">
         <a href="/" class="portal-back-link">← School Portal</a>
         <form id="login-form" class="login-panel">
-          <input id="login-role" name="role" type="hidden" value="admin">
           <div class="login-panel-header">
             <div class="login-panel-identity">
               <span class="role-logo role-logo-sm" aria-hidden="true">
@@ -23,14 +22,15 @@
                 </svg>
               </span>
               <div>
-                <h1 class="login-panel-heading">Admin Login</h1>
-                <p class="muted">Enter your ID, password, and security code.</p>
+                <h1 class="login-panel-heading">School Management Login</h1>
+                <p class="muted">Sign in with your Admin, Managing Director, Principal, or Director ID.</p>
               </div>
             </div>
           </div>
           <div class="form-stack">
-            <label for="login-id">Admin ID</label>
-            <input id="login-id" name="username" autocomplete="username" value="admin" placeholder="admin" maxlength="30" required>
+            <input id="login-role" name="role" type="hidden" value="management">
+            <label id="login-id-label" for="login-id">Management ID</label>
+            <input id="login-id" name="username" autocomplete="username" placeholder="Enter your management ID" maxlength="30" required>
             <label for="login-password">Password (10-digit mobile number)</label>
             <input id="login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="Enter your 10-digit mobile number" title="Enter your registered 10-digit mobile number" required>
             <div class="security-code-title">

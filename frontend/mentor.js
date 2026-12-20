@@ -24,7 +24,7 @@ let parentSelectedTeacherPage = null;
 
 async function request(url, options = {}) {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 30000);
   let response;
   try {
     response = await fetch(url, {
@@ -62,6 +62,18 @@ function escapeHtml(value) {
     '"': "&quot;",
     "'": "&#039;"
   })[character]);
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC"
+  });
 }
 
 function formatAttendanceTime(value) {
@@ -207,6 +219,47 @@ function renderResignations(resignations) {
     : '<div class="table-empty">No resignation requests found yet.</div>';
 }
 
+function formatLeaveStatus(status) {
+  return {
+    pending_md: "Pending Managing Director",
+    pending_principal: "Pending Principal",
+    approved: "Approved",
+    rejected: "Rejected"
+  }[status] || status || "Pending";
+}
+
+function formatLeaveApproval(status) {
+  if (status === "approved") return "Approved";
+  if (status === "rejected") return "Rejected";
+  return "Pending";
+}
+
+function renderTeacherLeaveRequests(requests) {
+  return requests.length
+    ? `<table>
+        <thead><tr><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th>Director</th></tr></thead>
+        <tbody>${requests.map((item) => `
+          <tr>
+            <td>${escapeHtml(formatDate(item.fromDate))}</td>
+            <td>${escapeHtml(formatDate(item.toDate))}</td>
+            <td>${escapeHtml(item.reason)}</td>
+            <td>${escapeHtml(formatLeaveStatus(item.status))}</td>
+            <td>${escapeHtml(formatLeaveApproval(item.mdStatus))}</td>
+            <td>${escapeHtml(formatLeaveApproval(item.principalStatus))}</td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : '<div class="table-empty">No leave applications found yet.</div>';
+}
+
+async function loadLeaveData() {
+  const leaveList = document.querySelector("#teacher-leave-list");
+  leaveList.innerHTML = '<div class="table-empty">Loading leave applications...</div>';
+  const { requests, summary } = await request("/api/mentor/leave-requests");
+  document.querySelector("#teacher-leave-pending-count").textContent = summary.pending;
+  document.querySelector("#teacher-leave-approved-count").textContent = summary.approved;
+  document.querySelector("#teacher-leave-rejected-count").textContent = summary.rejected;
+  leaveList.innerHTML = renderTeacherLeaveRequests(requests);
+}
 async function loadReferrals() {
   const { referrals, summary } = await request("/api/mentor/referrals");
   currentTeacherReferrals = referrals;
@@ -337,7 +390,7 @@ function setTeacherPage(rawPageName) {
   const loaders = {
     "teacher-attendance": loadTeacherAttendance,
     "my-attendance": loadMyAttendance,
-    leave: () => {},
+    leave: loadLeaveData,
     referral: loadReferrals,
     resignation: loadResignations,
     "mentor-student-list": loadStudentListOnly,
@@ -349,7 +402,7 @@ function setTeacherPage(rawPageName) {
   const errors = {
     "teacher-attendance": teacherAttendanceError,
     "my-attendance": document.querySelector("#my-attendance-error"),
-    leave: document.querySelector("#teacher-leave-error"),
+    leave: document.querySelector("#teacher-leave-page-error"),
     referral: document.querySelector("#teacher-referral-error"),
     resignation: document.querySelector("#teacher-resignation-error"),
     "mentor-student-list": mentorRosterError,
@@ -359,7 +412,7 @@ function setTeacherPage(rawPageName) {
     profile: document.querySelector("#teacher-profile-error")
   };
   if (errors[pageName]) errors[pageName].textContent = "";
-  loaders[pageName]().catch((error) => {
+  Promise.resolve(loaders[pageName]?.()).catch((error) => {
     if (errors[pageName]) {
       errors[pageName].textContent = error.message;
     } else {
@@ -453,14 +506,21 @@ function syncClassSelectors(nextValue) {
 async function loadStudents() {
   mentorAttendanceError.textContent = "";
   mentorMessage.textContent = "";
-  const classNumber = mentorClassSelect.value;
+  const classNumber =
+    mentorClassSelect.value ||
+    mentorStudentsClassSelect?.value ||
+    mentorHistoryClassSelect?.value;
   if (!classNumber) {
     mentorStudentTable.innerHTML = '<div class="table-empty">No class is assigned to this teacher yet.</div>';
     return;
   }
+  syncClassSelectors(classNumber);
+  mentorStudentTable.innerHTML = '<div class="table-empty">Loading students...</div>';
 
   const { students, today } = await fetchClassStudents();
-  document.querySelector("#mentor-attendance-date").textContent = `Date: ${today}`;
+  if (today) {
+    document.querySelector("#mentor-attendance-date").textContent = `Date: ${today}`;
+  }
   mentorStudentTable.innerHTML = students.length
     ? `<table>
         <thead><tr><th>First name</th><th>Student ID</th><th>Roll number</th><th>Present</th></tr></thead>
@@ -676,6 +736,9 @@ async function loadMentor({ teacher, today }) {
     const addStudentButton = document.querySelector("#add-student-button");
     if (addStudentButton) addStudentButton.disabled = classes.length === 0;
     document.querySelector("#save-student-attendance").disabled = classes.length === 0;
+    if (initialPage === "mentor-add-attendance") await loadStudents();
+    else if (initialPage === "mentor-student-list") await loadStudentListOnly();
+    else if (initialPage === "mentor-student-attendance") await loadStudentHistoryPage();
   } catch (error) {
     document.querySelector("#teacher-dashboard-error").textContent = `Some student tools could not load: ${error.message}`;
     mentorClassSelect.innerHTML = '<option value="">Classes unavailable</option>';
@@ -954,7 +1017,8 @@ document.querySelector("#teacher-leave-form").addEventListener("submit", async (
     event,
     "/api/mentor/leave-requests",
     "#teacher-leave-error",
-    "#teacher-leave-message"
+    "#teacher-leave-message",
+    loadLeaveData
   );
 });
 

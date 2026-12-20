@@ -5,11 +5,15 @@ const appView = document.querySelector("#app-view");
 const toast = document.querySelector("#toast");
 
 let currentUser = null;
+const schoolManagementRoles = new Set(["admin", "managing_director", "principal", "director"]);
 let currentTeachers = [];
 let currentDrivers = [];
 let currentAdminReferrals = [];
 let currentAdminResignations = [];
+let currentAdminLeaveRequests = [];
 let currentMentorAssignments = [];
+let currentManagementStudents = [];
+let editingManagementStudentId = null;
 let mentorSelectionRequest = 0;
 let editingTeacherId = null;
 let editingDriverId = null;
@@ -144,7 +148,7 @@ function renderAppProfile(user) {
 }
 
 function setPage(pageName) {
-  if (currentUser && !["admin", "founder"].includes(currentUser.role)) return;
+  if (currentUser && !schoolManagementRoles.has(currentUser.role) && currentUser.role !== "founder") return;
   if (currentUser?.role === "founder" && !["profile", "founder-login", "founder-attendance", "fee-collection", "daily-expenses"].includes(pageName)) return;
   const attendancePageNames = new Set([
     "teacher-attendance",
@@ -197,10 +201,6 @@ function setPage(pageName) {
   const founderNavigationButton = founderNavigation.querySelector("#founder-nav-button");
   founderNavigationButton.classList.toggle("active", founderNavigationOpen);
   founderNavigationButton.setAttribute("aria-expanded", String(founderNavigationOpen));
-  const attendanceNavigation = document.querySelector("#teacher-attendance-nav");
-  const attendanceNavigationButton = attendanceNavigation.querySelector("[data-page]");
-  attendanceNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !attendanceNavigationOpen);
-  attendanceNavigationButton.setAttribute("aria-expanded", String(attendanceNavigationOpen));
   const mentorNavigation = document.querySelector("#mentor-nav");
   mentorNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !mentorNavigationOpen);
   mentorNavigation.querySelector("[data-page]").setAttribute("aria-expanded", String(mentorNavigationOpen));
@@ -209,13 +209,12 @@ function setPage(pageName) {
   });
   if (!attendanceNavigationOpen) closeMobileNavigation();
 
-  document.querySelector("#teacher-login-tab").classList.toggle("hidden", pageName !== "teacher-attendance");
-  document.querySelector("#my-attendance-tab").classList.toggle("hidden", pageName !== "my-attendance");
 
   const loaders = {
     profile: () => renderAppProfile(currentUser),
     dashboard: loadDashboard,
     teachers: loadTeachers,
+    students: loadManagementStudents,
     "fee-collection": loadFeeCollection,
     "daily-expenses": loadDailyExpenses,
     "founder-login": loadFounderAttendance,
@@ -230,6 +229,7 @@ function setPage(pageName) {
     drivers: loadDrivers,
     referrals: loadAdminReferrals,
     resignations: loadAdminResignations,
+    "leave-applications": loadAdminLeaveApplications,
     report: async () => {
       await loadTeachers();
       await loadReport();
@@ -245,7 +245,7 @@ function setPage(pageName) {
       loadDrivers().catch(() => {});
     }, 10000);
   }
-  loaders[pageName]?.().catch((error) => showToast(error.message));
+  Promise.resolve(loaders[pageName]?.()).catch((error) => showToast(error.message));
 }
 
 async function loadFounderAttendance() {
@@ -478,6 +478,25 @@ async function loadTeachers() {
     : "all";
 }
 
+function renderManagementStudents() {
+  const classFilter = document.querySelector("#management-student-class-filter").value;
+  const nameFilter = document.querySelector("#management-student-name-filter").value.trim().toLocaleLowerCase();
+  const students = currentManagementStudents.filter((student) =>
+    (classFilter === "all" || String(student.classNumber) === classFilter) &&
+    (!nameFilter || student.name.toLocaleLowerCase().includes(nameFilter))
+  );
+  const list = document.querySelector("#management-student-list");
+  list.innerHTML = students.length
+    ? `<table><thead><tr><th>Student ID</th><th>Name</th><th>Class</th><th>Roll number</th><th>Mobile</th><th>Password</th><th>Status</th><th>Actions</th></tr></thead><tbody>${students.map((student) => `<tr><td>${escapeHtml(student.studentId)}</td><td>${escapeHtml(student.name)}</td><td>Class ${escapeHtml(student.classNumber)}</td><td>${escapeHtml(student.rollNumber)}</td><td>${escapeHtml(student.mobile)}</td><td>${student.passwordAvailable ? `<button class="edit-button" type="button" data-show-management-student-password="${student.id}">View</button> <span hidden data-management-student-password></span>` : "Reset required"}</td><td>${student.isActive ? "Active" : "Inactive"}</td><td><button class="edit-button" type="button" data-edit-management-student="${student.id}">Edit</button></td></tr>`).join("")}</tbody></table>`
+    : '<div class="table-empty">No students match these filters.</div>';
+}
+
+async function loadManagementStudents() {
+  const { students } = await request("/api/management/students");
+  currentManagementStudents = students;
+  renderManagementStudents();
+}
+
 function formatDriverLocationStatus(driver) {
   if (driver.isSharing) return '<span class="status-pill present">Sharing live</span>';
   if (driver.latitude !== null && driver.latitude !== undefined) return '<span class="status-pill pending">Offline</span>';
@@ -630,6 +649,42 @@ function renderAdminResignations(resignations) {
     </table>`;
 }
 
+function leaveStatusClass(status) {
+  if (status === "approved") return "present";
+  if (status?.startsWith("pending_")) return "pending";
+  return "";
+}
+
+function renderAdminLeaveApplications(requests, canReview) {
+  if (!requests.length) {
+    return '<div class="table-empty">No leave applications are waiting at this approval stage.</div>';
+  }
+  return `<table>
+    <thead><tr><th>Teacher</th><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th>Director</th>${canReview ? "<th>Action</th>" : ""}</tr></thead>
+    <tbody>${requests.map((item) => `<tr>
+      <td>${escapeHtml(item.teacherName)} (${escapeHtml(item.teacherId)})</td>
+      <td>${escapeHtml(formatDate(item.fromDate))}</td>
+      <td>${escapeHtml(formatDate(item.toDate))}</td>
+      <td>${escapeHtml(item.reason)}</td>
+      <td><span class="status-pill ${leaveStatusClass(item.status)}">${escapeHtml(formatRequestStatus(item.status))}</span></td>
+      <td>${escapeHtml(formatApprovalStep(item.mdStatus))}</td>
+      <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
+      <td>${escapeHtml(formatApprovalStep(item.directorStatus))}</td>
+      ${canReview ? `<td class="table-actions"><button class="edit-button" type="button" data-leave-review="${item.id}" data-leave-decision="approve">Approve</button><button class="delete-button" type="button" data-leave-review="${item.id}" data-leave-decision="reject">Reject</button></td>` : ""}
+    </tr>`).join("")}</tbody>
+  </table>`;
+}
+
+async function loadAdminLeaveApplications() {
+  const error = document.querySelector("#admin-leave-error");
+  if (error) error.textContent = "";
+  const { requests, stage, canReview, message } = await request("/api/leave-requests");
+  currentAdminLeaveRequests = requests;
+  document.querySelector("#leave-approval-stage").textContent = stage
+    ? `Showing applications waiting for ${stage} approval.`
+    : message;
+  document.querySelector("#admin-leave-list").innerHTML = renderAdminLeaveApplications(requests, canReview);
+}
 async function loadAdminResignations() {
   const { resignations, summary } = await request("/api/resignations");
   currentAdminResignations = resignations;
@@ -849,6 +904,7 @@ function formatRequestStatus(status) {
   const labels = {
     pending_md: "Pending Managing Director",
     pending_principal: "Pending Principal",
+    pending_director: "Pending Director",
     approved: "Approved",
     rejected: "Rejected"
   };
@@ -863,7 +919,7 @@ function formatApprovalStep(status) {
 
 function renderLeaveRequests(requests) {
   return requests.length
-    ? `<table><thead><tr><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th></tr></thead><tbody>${requests.map((requestItem) => `
+    ? `<table><thead><tr><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th>Director</th></tr></thead><tbody>${requests.map((requestItem) => `
         <tr>
           <td>${escapeHtml(formatDate(requestItem.fromDate))}</td>
           <td>${escapeHtml(formatDate(requestItem.toDate))}</td>
@@ -871,6 +927,7 @@ function renderLeaveRequests(requests) {
           <td>${escapeHtml(formatRequestStatus(requestItem.status))}</td>
           <td>${escapeHtml(formatApprovalStep(requestItem.mdStatus))}</td>
           <td>${escapeHtml(formatApprovalStep(requestItem.principalStatus))}</td>
+          <td>${escapeHtml(formatApprovalStep(requestItem.directorStatus))}</td>
         </tr>`).join("")}</tbody></table>`
     : '<div class="table-empty">No leave requests found yet.</div>';
 }
@@ -899,6 +956,7 @@ function renderResignations(resignations) {
           <td>${escapeHtml(formatRequestStatus(requestItem.status))}</td>
           <td>${escapeHtml(formatApprovalStep(requestItem.mdStatus))}</td>
           <td>${escapeHtml(formatApprovalStep(requestItem.principalStatus))}</td>
+          <td>${escapeHtml(formatApprovalStep(requestItem.directorStatus))}</td>
         </tr>`).join("")}</tbody></table>`
     : '<div class="table-empty">No resignation requests found yet.</div>';
 }
@@ -1065,6 +1123,9 @@ function renderProfilePicture(imageSource) {
 function dashboardPathForRole(role) {
   return {
     admin: "/admin/dashboard",
+    managing_director: "/admin/dashboard",
+    principal: "/admin/dashboard",
+    director: "/admin/dashboard",
     founder: "/founder/dashboard",
     teacher: "/teacher/dashboard",
     student: "/student/dashboard",
@@ -1073,7 +1134,7 @@ function dashboardPathForRole(role) {
 }
 
 function showApp(user) {
-  if (!user || !["admin", "founder"].includes(user.role)) {
+  if (!user || (!schoolManagementRoles.has(user.role) && user.role !== "founder")) {
     window.location.replace(dashboardPathForRole(user?.role));
     return;
   }
@@ -1090,9 +1151,16 @@ function showApp(user) {
   if (welcomeElement) {
     const displayName = String(user.fullName || "").trim() || (isFounder ? "School Founder" : "School Administrator");
     const displayId = String(user.username || "").trim();
+    const managementRoleLabels = {
+      admin: "Admin",
+      managing_director: "Managing Director",
+      principal: "Principal",
+      director: "Director"
+    };
+    const roleLabel = !isFounder ? managementRoleLabels[user.role] : "";
     welcomeElement.innerHTML = displayId
-      ? `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong> <span class="sidebar-welcome-id">[${escapeHtml(displayId)}]</span>`
-      : `Welcome <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong>`;
+      ? `Welcome${roleLabel ? ` <span class="sidebar-welcome-role">${escapeHtml(roleLabel)}</span>` : ""} <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong> <span class="sidebar-welcome-id">[${escapeHtml(displayId)}]</span>`
+      : `Welcome${roleLabel ? ` <span class="sidebar-welcome-role">${escapeHtml(roleLabel)}</span>` : ""} <strong class="sidebar-welcome-name">${escapeHtml(displayName)}</strong>`;
     welcomeElement.classList.remove("hidden");
   }
   renderAppProfile(user);
@@ -1244,6 +1312,134 @@ document.querySelector("#refresh-security-code")?.addEventListener("click", () =
 
 document.querySelectorAll("[data-page]").forEach((button) => {
   button.addEventListener("click", () => setPage(button.dataset.page));
+});
+
+document.querySelector("#management-add-student-button").addEventListener("click", () => {
+  document.querySelector("#management-student-form").reset();
+  document.querySelector("#management-student-form-error").textContent = "";
+  document.querySelector("#management-student-form-card").classList.remove("hidden");
+  document.querySelector("#management-student-name").focus();
+});
+
+document.querySelector("#management-cancel-student-button").addEventListener("click", () => {
+  document.querySelector("#management-student-form-card").classList.add("hidden");
+});
+
+document.querySelector("#management-student-form-card").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) event.currentTarget.classList.add("hidden");
+});
+
+document.querySelector("#management-student-filter").addEventListener("input", renderManagementStudents);
+
+document.querySelector("#management-student-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const errorElement = document.querySelector("#management-student-form-error");
+  errorElement.textContent = "";
+  const submitButton = form.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  try {
+    const result = await request("/api/management/students", {
+      method: "POST",
+      body: JSON.stringify({
+        name: data.get("name"),
+        classNumber: data.get("classNumber"),
+        rollNumber: data.get("rollNumber"),
+        mobile: data.get("mobile"),
+        password: data.get("password")
+      })
+    });
+    document.querySelector("#management-student-form-card").classList.add("hidden");
+    form.reset();
+    showToast(`${result.message} Student ID: ${result.student.studentId}`);
+    await loadManagementStudents();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#management-student-list").addEventListener("click", async (event) => {
+  const viewButton = event.target.closest("[data-show-management-student-password]");
+  if (viewButton) {
+    const passwordValue = viewButton.parentElement.querySelector("[data-management-student-password]");
+    if (viewButton.dataset.revealed === "true") {
+      viewButton.dataset.revealed = "false";
+      viewButton.textContent = "View";
+      passwordValue.textContent = "";
+      passwordValue.hidden = true;
+      return;
+    }
+    viewButton.disabled = true;
+    try {
+      const { password } = await request(`/api/management/students/${encodeURIComponent(viewButton.dataset.showManagementStudentPassword)}/password`);
+      passwordValue.textContent = password;
+      passwordValue.hidden = false;
+      viewButton.dataset.revealed = "true";
+      viewButton.textContent = "Hide";
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      viewButton.disabled = false;
+    }
+    return;
+  }
+  const editButton = event.target.closest("[data-edit-management-student]");
+  if (!editButton) return;
+  const student = currentManagementStudents.find((item) => String(item.id) === editButton.dataset.editManagementStudent);
+  if (!student) return;
+  editingManagementStudentId = student.id;
+  const form = document.querySelector("#management-edit-student-form");
+  form.elements.name.value = student.name;
+  form.elements.classNumber.value = String(student.classNumber);
+  form.elements.rollNumber.value = student.rollNumber;
+  form.elements.mobile.value = student.mobile;
+  form.elements.password.value = "";
+  document.querySelector("#management-edit-student-error").textContent = "";
+  document.querySelector("#management-edit-student-modal").classList.remove("hidden");
+  document.querySelector("#management-edit-student-name").focus();
+});
+
+document.querySelector("#management-edit-student-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingManagementStudentId) return;
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const errorElement = document.querySelector("#management-edit-student-error");
+  const submitButton = form.querySelector('button[type="submit"]');
+  errorElement.textContent = "";
+  submitButton.disabled = true;
+  try {
+    const result = await request(`/api/management/students/${encodeURIComponent(editingManagementStudentId)}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: data.get("name"), classNumber: data.get("classNumber"),
+        rollNumber: data.get("rollNumber"), mobile: data.get("mobile"), password: data.get("password")
+      })
+    });
+    document.querySelector("#management-edit-student-modal").classList.add("hidden");
+    editingManagementStudentId = null;
+    showToast(result.message);
+    await loadManagementStudents();
+  } catch (error) {
+    errorElement.textContent = error.message;
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#management-cancel-edit-student-button").addEventListener("click", () => {
+  editingManagementStudentId = null;
+  document.querySelector("#management-edit-student-modal").classList.add("hidden");
+});
+
+document.querySelector("#management-edit-student-modal").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) {
+    editingManagementStudentId = null;
+    event.currentTarget.classList.add("hidden");
+  }
 });
 
 document.querySelectorAll("[data-mentor-tab]").forEach((button) => {
@@ -2036,7 +2232,7 @@ document.querySelector("#active-attendance-table").addEventListener("click", asy
 
 document.querySelectorAll("[data-attendance-tab]").forEach((button) => {
   button.addEventListener("click", () => {
-    if (currentUser && currentUser.role !== "admin") {
+    if (currentUser && !schoolManagementRoles.has(currentUser.role)) {
       setPage(button.dataset.attendanceTab === "login" ? "teacher-attendance" : button.dataset.attendanceTab);
       return;
     }
@@ -2572,6 +2768,9 @@ document.addEventListener("keydown", (event) => {
     closeModal(document.querySelector("#referral-reward-modal"));
     closeModal(document.querySelector("#resignation-review-modal"));
     closeModal(document.querySelector("#notice-modal"));
+    document.querySelector("#management-student-form-card").classList.add("hidden");
+    editingManagementStudentId = null;
+    document.querySelector("#management-edit-student-modal").classList.add("hidden");
   }
 });
 
@@ -2592,11 +2791,29 @@ if (loginForm && !isDashboardPath) {
   loadSecurityCode();
 }
 
+
+document.querySelector("#admin-leave-list")?.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-leave-review]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const result = await request(`/api/leave-requests/${encodeURIComponent(button.dataset.leaveReview)}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ decision: button.dataset.leaveDecision })
+    });
+    showToast(result.message);
+    await loadAdminLeaveApplications();
+  } catch (error) {
+    document.querySelector("#admin-leave-error").textContent = error.message;
+    button.disabled = false;
+  }
+});
+
 request("/api/me")
   .then(({ user }) => {
     if (isDashboardPath) {
       const expectedRole = isFounderDashboardPath ? "founder" : "admin";
-      if (user.role === expectedRole) {
+      if (expectedRole === "admin" ? schoolManagementRoles.has(user.role) : user.role === expectedRole) {
         showApp(user);
       } else {
         window.location.replace(dashboardPathForRole(user.role));
@@ -2613,7 +2830,27 @@ request("/api/me")
   })
   .catch((error) => {
     if (isDashboardPath) {
-      window.location.replace(isFounderDashboardPath ? "/founder" : "/admin");
+      if (error.status === 401) {
+        window.location.replace(isFounderDashboardPath ? "/founder" : "/admin");
+        return;
+      }
+      const errorView = document.createElement("main");
+      errorView.className = "login-view";
+      const errorPanel = document.createElement("section");
+      errorPanel.className = "login-card";
+      const heading = document.createElement("h1");
+      heading.textContent = "School Management could not load";
+      const message = document.createElement("p");
+      message.className = "muted";
+      message.textContent = error.message || "The server could not load your account.";
+      const retryButton = document.createElement("button");
+      retryButton.className = "button button-primary";
+      retryButton.type = "button";
+      retryButton.textContent = "Try again";
+      retryButton.addEventListener("click", () => window.location.reload());
+      errorPanel.append(heading, message, retryButton);
+      errorView.append(errorPanel);
+      document.body.replaceChildren(errorView);
       return;
     }
     if (error.status !== 401 && loginError) {

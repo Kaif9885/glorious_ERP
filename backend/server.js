@@ -14,6 +14,7 @@ const app = express();
 app.set("trust proxy", 1);
 const port = process.env.PORT || 3000;
 const schoolCode = "GHSC";
+const schoolManagementRoles = new Set(["admin", "managing_director", "principal", "director"]);
 
 app.use(express.json());
 app.use("/api", (req, res, next) => {
@@ -409,15 +410,15 @@ function isSunday(date) {
 }
 
 function requireAdmin(req, res, next) {
-  if (req.session.user?.role !== "admin") {
-    return res.status(401).json({ error: "Please sign in as the school administrator." });
+  if (!schoolManagementRoles.has(req.session.user?.role) || req.session.user.schoolCode !== schoolCode) {
+    return res.status(401).json({ error: "Please sign in to School Management." });
   }
 
   next();
 }
 
 function requireFinanceAccess(req, res, next) {
-  if (!req.session.user || !["admin", "founder"].includes(req.session.user.role) || req.session.user.schoolCode !== schoolCode) {
+  if (!req.session.user || (!schoolManagementRoles.has(req.session.user.role) && req.session.user.role !== "founder") || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in as an administrator or founder." });
   }
   next();
@@ -427,7 +428,10 @@ function requireFounder(req, res, next) {
   if (req.session.user?.role !== "founder" || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in as the founder." });
   }
-  next();
+  isSessionActiveForRole(req.session.user, "founder").then((active) => {
+    if (!active) return res.status(401).json({ error: "Founder access is not enabled for this account." });
+    next();
+  }).catch(next);
 }
 
 async function requireCoachingAdmin(req, res, next) {
@@ -756,6 +760,7 @@ app.get("/api/developer/teachers", requireDeveloper, async (req, res) => {
   const teachers = await db.prepare(
     `SELECT id, userid, name, role, school_code AS "schoolCode", subject,
             class_teacher AS "classTeacher", phone, salary, is_active AS "isActive",
+            founder_access AS "founderAccess",
             created_at AS "createdAt", (password_hash <> '') AS "passwordSet"
      FROM users WHERE role = 'teacher' ORDER BY name`
   ).all();
@@ -766,6 +771,7 @@ app.get("/api/developer/admins", requireDeveloper, async (req, res) => {
   const admins = await db.prepare(
     `SELECT id, userid, name, role, school_code AS "schoolCode", subject,
             class_teacher AS "classTeacher", phone, salary, is_active AS "isActive",
+            founder_access AS "founderAccess",
             created_at AS "createdAt", (password_hash <> '') AS "passwordSet"
      FROM users WHERE role <> 'teacher' ORDER BY role, name`
   ).all();
@@ -866,6 +872,7 @@ app.post("/api/developer/users", requireDeveloper, async (req, res) => {
   const classTeacher = typeof req.body?.classTeacher === "string" ? req.body.classTeacher.trim() : "";
   const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
   const salary = Number(req.body?.salary);
+  const founderAccess = role === "teacher" ? 0 : req.body?.founderAccess === true || req.body?.founderAccess === 1 ? 1 : 0;
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(userid) || !name || name.length > 100 ||
       !developerUserRoles.includes(role) || !isValidDeveloperSchoolCode(targetSchoolCode) ||
       subject.length > 100 || classTeacher.length > 100 || phone.length > 30 ||
@@ -875,9 +882,9 @@ app.post("/api/developer/users", requireDeveloper, async (req, res) => {
   try {
     await db.prepare(
       `INSERT INTO users
-       (userid, name, password_hash, role, school_code, subject, class_teacher, phone, salary)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(userid, name, bcrypt.hashSync(password, 10), role, targetSchoolCode, subject, classTeacher, phone, salary);
+       (userid, name, password_hash, role, school_code, subject, class_teacher, phone, salary, founder_access)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(userid, name, bcrypt.hashSync(password, 10), role, targetSchoolCode, subject, classTeacher, phone, salary, founderAccess);
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "This user ID is already in use at this school." });
     throw error;
@@ -897,6 +904,7 @@ app.put("/api/developer/users/:id", requireDeveloper, async (req, res) => {
   const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
   const salary = Number(req.body?.salary);
   const isActive = req.body?.isActive === false || req.body?.isActive === 0 ? 0 : 1;
+  const founderAccess = role === "teacher" ? 0 : req.body?.founderAccess === true || req.body?.founderAccess === 1 ? 1 : 0;
   if (!Number.isSafeInteger(id) || id < 1 || !/^[A-Za-z0-9_-]{1,30}$/.test(userid) ||
       !name || name.length > 100 || !developerUserRoles.includes(role) ||
       !isValidDeveloperSchoolCode(targetSchoolCode) || subject.length > 100 ||
@@ -908,10 +916,10 @@ app.put("/api/developer/users/:id", requireDeveloper, async (req, res) => {
     const result = await db.prepare(
       `UPDATE users
        SET userid = ?, name = ?, role = ?, school_code = ?, subject = ?,
-           class_teacher = ?, phone = ?, salary = ?, is_active = ?,
+           class_teacher = ?, phone = ?, salary = ?, is_active = ?, founder_access = ?,
            password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END
        WHERE id = ?`
-    ).run(userid, name, role, targetSchoolCode, subject, classTeacher, phone, salary, isActive,
+    ).run(userid, name, role, targetSchoolCode, subject, classTeacher, phone, salary, isActive, founderAccess,
       password, password ? bcrypt.hashSync(password, 10) : "", id);
     if (!result.changes) return res.status(404).json({ error: "User was not found." });
   } catch (error) {
@@ -926,8 +934,8 @@ app.post("/api/login", async (req, res, next) => {
   const normalizedUsername = typeof username === "string" ? username.trim() : "";
   const normalizedPassword = typeof password === "string" ? password.trim() : "";
   const normalizedMobile = normalizedPassword;
-  if (!["admin", "owner", "founder", "teacher", "student", "driver", "coaching"].includes(role)) {
-    return res.status(400).json({ error: "Choose Admin, Founder, Teacher, Student, Driver, or Coaching." });
+  if (!["admin", "owner", "management", "managing_director", "principal", "director", "founder", "teacher", "student", "driver", "coaching"].includes(role)) {
+    return res.status(400).json({ error: "Choose a School Management role, Founder, Teacher, Student, Driver, or Coaching." });
   }
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedUsername)) {
     return res.status(400).json({ error: "Enter a valid ID for the selected role." });
@@ -940,6 +948,10 @@ app.post("/api/login", async (req, res, next) => {
     if (!normalizedPassword || normalizedPassword.length > 64) {
       return res.status(400).json({ error: "Enter your password." });
     }
+  } else if (role === "founder") {
+    if (!normalizedPassword || normalizedPassword.length > 64) {
+      return res.status(400).json({ error: "Enter your password." });
+    }
   } else if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
     return res.status(400).json({ error: "Enter your registered 10-digit mobile number in the password field." });
   }
@@ -948,7 +960,28 @@ app.post("/api/login", async (req, res, next) => {
   }
 
   let user;
-  if (role === "admin" || role === "owner") {
+  if (role === "management") {
+    const matches = await db.prepare(
+      `SELECT * FROM users
+       WHERE userid = ? AND role IN ('admin', 'managing_director', 'principal', 'director')
+         AND school_code = ? AND is_active = 1`
+    ).all(normalizedUsername, schoolCode);
+    if (matches.length !== 1) {
+      return res.status(401).json({ error: "Management ID or mobile password is incorrect." });
+    }
+    user = matches[0];
+    if (user.role === "admin" && !user.phone) {
+      if (!bcrypt.compareSync(normalizedMobile, user.password_hash)) {
+        return res.status(401).json({ error: "Management ID or mobile password is incorrect." });
+      }
+      await db.prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ? AND phone = ''")
+        .run(normalizedMobile, bcrypt.hashSync(normalizedMobile, 10), user.id);
+      user.phone = normalizedMobile;
+    }
+    if (user.phone !== normalizedMobile || !bcrypt.compareSync(normalizedMobile, user.password_hash)) {
+      return res.status(401).json({ error: "Management ID or mobile password is incorrect." });
+    }
+  } else if (role === "admin" || role === "owner") {
     user = await db.prepare(
       `SELECT * FROM users
        WHERE userid = ? AND role = 'admin' AND school_code = ? AND is_active = 1`
@@ -967,11 +1000,13 @@ app.post("/api/login", async (req, res, next) => {
   } else if (role === "founder") {
     user = await db.prepare(
       `SELECT * FROM users
-       WHERE userid = ? AND role = 'founder' AND school_code = ? AND is_active = 1`
+       WHERE userid = ? AND (role = 'founder' OR founder_access = 1)
+         AND school_code = ? AND is_active = 1`
     ).get(normalizedUsername, schoolCode);
-    if (!user || user.phone !== normalizedMobile || !bcrypt.compareSync(normalizedMobile, user.password_hash)) {
+    if (!user || !bcrypt.compareSync(normalizedPassword, user.password_hash)) {
       return res.status(401).json({ error: "Founder ID or mobile password is incorrect." });
     }
+    user.role = "founder";
   } else if (role === "coaching") {
     const coachingAdminId = process.env.COACHING_ADMIN_ID || "coachadmin";
     user = await db.prepare(
@@ -2435,6 +2470,102 @@ async function createStudentAccount({
   }
 }
 
+app.get("/api/management/students", requireAdmin, async (req, res) => {
+  const students = await db.prepare(
+    `SELECT id, student_id AS "studentId", name, class_number AS "classNumber",
+            roll_number AS "rollNumber", mobile_no AS mobile, is_active AS "isActive",
+            (password_encrypted <> '') AS "passwordAvailable"
+     FROM students
+     WHERE school_code = ?
+     ORDER BY class_number, roll_number, name`
+  ).all(schoolCode);
+  res.json({ students });
+});
+
+app.post("/api/management/students", requireAdmin, async (req, res) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const classNumber = Number(req.body?.classNumber);
+  const rollNumber = typeof req.body?.rollNumber === "string" ? req.body.rollNumber.trim() : String(req.body?.rollNumber ?? "").trim();
+  const mobile = typeof req.body?.mobile === "string" ? req.body.mobile.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (!name || name.length > 100) {
+    return res.status(400).json({ error: "Enter the student's name (100 characters or fewer)." });
+  }
+  if (!Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10) {
+    return res.status(400).json({ error: "Choose a class from Class 1 to Class 10." });
+  }
+  if (!rollNumber || rollNumber.length > 20) {
+    return res.status(400).json({ error: "Enter a valid roll number (20 characters or fewer)." });
+  }
+  if (!/^[6-9]\d{9}$/.test(mobile)) {
+    return res.status(400).json({ error: "Enter a valid 10-digit mobile number." });
+  }
+  if (password.length < 6 || password.length > 128) {
+    return res.status(400).json({ error: "Password must be between 6 and 128 characters." });
+  }
+  try {
+    const duplicate = await db.prepare(
+      `SELECT id FROM students WHERE school_code = ? AND
+       (mobile_no = ? OR (class_number = ? AND roll_number = ?)) LIMIT 1`
+    ).get(schoolCode, mobile, classNumber, rollNumber);
+    if (duplicate) {
+      return res.status(409).json({ error: "That mobile number or class roll number is already in use." });
+    }
+    const student = await createStudentAccount({ rollNumber, firstName: name, mobile, classNumber, password });
+    res.status(201).json({ message: "Student added.", student: { ...student, name, classNumber, rollNumber, mobile } });
+  } catch (error) {
+    if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
+      return res.status(409).json({ error: "That mobile number or class roll number is already in use." });
+    }
+    throw error;
+  }
+});
+
+app.get("/api/management/students/:id/password", requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    return res.status(400).json({ error: "Choose a valid student." });
+  }
+  const student = await db.prepare(
+    `SELECT id, password_encrypted AS "passwordEncrypted"
+     FROM students WHERE id = ? AND school_code = ?`
+  ).get(id, schoolCode);
+  await respondWithStudentPassword(res, student, "admin", req.session.user.id);
+});
+
+app.put("/api/management/students/:id", requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const classNumber = Number(req.body?.classNumber);
+  const rollNumber = typeof req.body?.rollNumber === "string" ? req.body.rollNumber.trim() : "";
+  const mobile = typeof req.body?.mobile === "string" ? req.body.mobile.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (!Number.isSafeInteger(id) || id < 1 || !name || name.length > 100 ||
+      !Number.isSafeInteger(classNumber) || classNumber < 1 || classNumber > 10 ||
+      !rollNumber || rollNumber.length > 20 || !/^[6-9]\d{9}$/.test(mobile) ||
+      (password && (password.length < 6 || password.length > 128))) {
+    return res.status(400).json({ error: "Enter valid student details. A new password must be at least 6 characters." });
+  }
+  try {
+    const newPasswordHash = password ? bcrypt.hashSync(password, 10) : "";
+    const newEncryptedPassword = password ? encryptStudentPassword(password) : "";
+    const result = await db.prepare(
+      `UPDATE students SET name = ?, class_number = ?, roll_number = ?, mobile_no = ?,
+         password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END,
+         password_encrypted = CASE WHEN ? = '' THEN password_encrypted ELSE ? END
+       WHERE id = ? AND school_code = ?`
+    ).run(name, classNumber, rollNumber, mobile, password, newPasswordHash,
+      password, newEncryptedPassword, id, schoolCode);
+    if (!result.changes) return res.status(404).json({ error: "Student was not found." });
+  } catch (error) {
+    if (error.code === "23505" || error.code?.startsWith("SQLITE_CONSTRAINT")) {
+      return res.status(409).json({ error: "That mobile number or class roll number is already in use." });
+    }
+    throw error;
+  }
+  res.json({ message: "Student details updated." });
+});
+
 app.get("/api/mentors", requireAdmin, async (req, res) => {
   const mentors = await db.prepare(
     `SELECT teacher_mentors.id, teacher_mentors.class_number AS "classNumber",
@@ -2644,6 +2775,7 @@ app.get("/api/mentor/leave-requests", requireMentor, async (req, res) => {
   const requests = await db.prepare(
     `SELECT id, from_date AS "fromDate", to_date AS "toDate", reason, status,
             md_status AS "mdStatus", principal_status AS "principalStatus",
+            director_status AS "directorStatus",
             created_at AS "createdAt"
      FROM leave_requests
      WHERE user_id = ? AND school_code = ?
@@ -2676,6 +2808,90 @@ app.post("/api/mentor/leave-requests", requireMentor, async (req, res) => {
   });
 });
 
+app.get("/api/leave-requests", requireAdmin, async (req, res) => {
+  const stageByRole = {
+    managing_director: { status: "pending_md", label: "Managing Director" },
+    principal: { status: "pending_principal", label: "Principal" },
+    director: { status: "pending_director", label: "Director" }
+  };
+  const stage = stageByRole[req.session.user.role];
+  if (!stage) {
+    return res.json({
+      requests: [],
+      stage: null,
+      canReview: false,
+      message: "Leave applications are routed to the Managing Director, Principal, then Director."
+    });
+  }
+  const requests = await db.prepare(
+    `SELECT leave_requests.id, leave_requests.from_date AS "fromDate",
+            leave_requests.to_date AS "toDate", leave_requests.reason,
+            leave_requests.status, leave_requests.md_status AS "mdStatus",
+            leave_requests.principal_status AS "principalStatus",
+            leave_requests.director_status AS "directorStatus",
+            leave_requests.created_at AS "createdAt",
+            users.userid AS "teacherId", users.name AS "teacherName"
+     FROM leave_requests
+     JOIN users ON users.id = leave_requests.user_id
+     WHERE leave_requests.school_code = ? AND leave_requests.status = ?
+     ORDER BY leave_requests.created_at ASC, leave_requests.id ASC`
+  ).all(schoolCode, stage.status);
+  res.json({ requests, stage: stage.label, canReview: true });
+});
+
+app.put("/api/leave-requests/:id/review", requireAdmin, async (req, res) => {
+  const requestId = Number(req.params.id);
+  if (!Number.isSafeInteger(requestId) || requestId < 1) {
+    return res.status(400).json({ error: "Choose a valid leave application." });
+  }
+  const stageByRole = {
+    managing_director: { status: "pending_md", field: "md_status", label: "Managing Director" },
+    principal: { status: "pending_principal", field: "principal_status", label: "Principal" },
+    director: { status: "pending_director", field: "director_status", label: "Director" }
+  };
+  const stage = stageByRole[req.session.user.role];
+  if (!stage) {
+    return res.status(403).json({ error: "Your role cannot approve leave applications." });
+  }
+  const decision = req.body?.decision;
+  if (!["approve", "reject"].includes(decision)) {
+    return res.status(400).json({ error: "Choose approve or reject." });
+  }
+  const nextStatus = decision === "reject"
+    ? "rejected"
+    : req.session.user.role === "managing_director"
+      ? "pending_principal"
+      : req.session.user.role === "principal"
+        ? "pending_director"
+        : "approved";
+  const reviewStatus = decision === "approve" ? "approved" : "rejected";
+  const byColumn = req.session.user.role === "managing_director"
+    ? "md_by"
+    : req.session.user.role === "principal"
+      ? "principal_by"
+      : "director_by";
+  const atColumn = req.session.user.role === "managing_director"
+    ? "md_at"
+    : req.session.user.role === "principal"
+      ? "principal_at"
+      : "director_at";
+  const updated = await db.prepare(
+    `UPDATE leave_requests
+     SET status = ?, ${stage.field} = ?, ${byColumn} = ?, ${atColumn} = ?
+     WHERE id = ? AND school_code = ? AND status = ?`
+  ).run(nextStatus, reviewStatus, req.session.user.id, new Date().toISOString(),
+    requestId, schoolCode, stage.status);
+  if (!updated.changes) {
+    return res.status(409).json({ error: "This application is no longer waiting for your review." });
+  }
+  res.json({
+    message: decision === "reject"
+      ? `Leave application rejected by the ${stage.label}.`
+      : nextStatus === "approved"
+        ? "Leave application fully approved by the Director."
+        : `Leave application approved by the ${stage.label} and sent to the next approver.`
+  });
+});
 function validateReferralPayload(body) {
   const { name, mobileNumber, position, notes = "" } = body || {};
   if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
@@ -3008,30 +3224,30 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, 
     return res.status(400).json({ error: "Choose a class from Class 1 to Class 10." });
   }
 
-  const assignment = await db.prepare(
-    `SELECT id FROM teacher_mentors
-     WHERE teacher_user_id = ? AND class_number = ? AND school_code = ?`
-  ).get(req.session.user.id, classNumber, schoolCode);
-  if (!assignment) {
-    return res.status(403).json({ error: "You can only view your assigned class." });
-  }
-
   const today = getSchoolDate();
-  const students = await db.prepare(
+  const rows = await db.prepare(
     `SELECT students.id AS "userId", students.name AS "firstName", students.mobile_no AS mobile,
             students.student_id AS "studentId", students.roll_number AS "rollNumber",
             (students.password_encrypted <> '') AS "passwordAvailable",
             student_attendance.status AS "attendanceStatus"
-     FROM students
-
+     FROM teacher_mentors
+     LEFT JOIN students
+       ON students.class_number = teacher_mentors.class_number
+       AND students.school_code = teacher_mentors.school_code
+       AND students.is_active = 1
      LEFT JOIN student_attendance
        ON student_attendance.student_id = students.id
        AND student_attendance.attendance_date = ?
-     WHERE students.class_number = ? AND students.school_code = ?
-       AND students.is_active = 1
+     WHERE teacher_mentors.teacher_user_id = ?
+       AND teacher_mentors.class_number = ?
+       AND teacher_mentors.school_code = ?
      ORDER BY students.roll_number`
-  ).all(today, classNumber, schoolCode);
+  ).all(today, req.session.user.id, classNumber, schoolCode);
 
+  if (!rows.length) {
+    return res.status(403).json({ error: "You can only view your assigned class." });
+  }
+  const students = rows.filter((student) => student.userId !== null);
   res.json({ classNumber, today, students });
 });
 
@@ -3768,6 +3984,7 @@ app.get("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) => 
   const requests = await db.prepare(
     `SELECT id, from_date AS "fromDate", to_date AS "toDate", reason, status,
             md_status AS "mdStatus", principal_status AS "principalStatus",
+            director_status AS "directorStatus",
             created_at AS "createdAt"
      FROM leave_requests
      WHERE user_id = ? AND school_code = ?
@@ -4250,6 +4467,9 @@ app.delete("/api/notices/:id", requireAdmin, async (req, res) => {
 function getDashboardPathForRole(role) {
   return {
     admin: "/admin/dashboard",
+    managing_director: "/admin/dashboard",
+    principal: "/admin/dashboard",
+    director: "/admin/dashboard",
     founder: "/founder/dashboard",
     teacher: "/teacher/dashboard",
     student: "/student/dashboard",
@@ -4260,6 +4480,9 @@ function getDashboardPathForRole(role) {
 function getLoginPathForRole(role) {
   return {
     admin: "/admin",
+    managing_director: "/admin",
+    principal: "/admin",
+    director: "/admin",
     founder: "/founder",
     teacher: "/teacher",
     student: "/student",
@@ -4268,7 +4491,10 @@ function getLoginPathForRole(role) {
 }
 
 async function isSessionActiveForRole(user, expectedRole) {
-  if (!user || user.role !== expectedRole || user.schoolCode !== schoolCode) {
+  const roleMatches = expectedRole === "admin"
+    ? schoolManagementRoles.has(user?.role)
+    : user?.role === expectedRole;
+  if (!user || !roleMatches || user.schoolCode !== schoolCode) {
     return false;
   }
   if (expectedRole === "student") {
@@ -4278,10 +4504,18 @@ async function isSessionActiveForRole(user, expectedRole) {
     ).get(user.id, schoolCode);
     return Boolean(activeStudent);
   }
+  if (expectedRole === "founder") {
+    const allowedUser = await db.prepare(
+      `SELECT id FROM users
+       WHERE id = ? AND school_code = ? AND is_active = 1
+         AND (role = 'founder' OR founder_access = 1)`
+    ).get(user.id, schoolCode);
+    return Boolean(allowedUser);
+  }
   const activeUser = await db.prepare(
     `SELECT id FROM users
      WHERE id = ? AND role = ? AND school_code = ? AND is_active = 1`
-  ).get(user.id, expectedRole, schoolCode);
+  ).get(user.id, expectedRole === "admin" ? user.role : expectedRole, schoolCode);
   return Boolean(activeUser);
 }
 
@@ -4314,7 +4548,10 @@ function requireRolePage(expectedRole) {
     if (!user) {
       return res.redirect(getLoginPathForRole(expectedRole));
     }
-    if (user.role !== expectedRole) {
+    const roleMatches = expectedRole === "admin"
+      ? schoolManagementRoles.has(user.role)
+      : user.role === expectedRole;
+    if (!roleMatches) {
       return res.status(403).send(renderForbiddenPage(user.role));
     }
     const active = await isSessionActiveForRole(user, expectedRole);
@@ -4441,6 +4678,10 @@ app.use(express.static(path.join(__dirname, "..", "frontend")));
 
 app.use((error, req, res, next) => {
   console.error(error);
+  const msg = String(error?.message || "");
+  if (msg.includes("Connection terminated") || msg.includes("timeout")) {
+    return res.status(503).json({ error: "Database connection timed out. Please refresh and try again." });
+  }
   res.status(500).json({ error: "Something went wrong on the server." });
 });
 

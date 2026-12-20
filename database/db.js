@@ -22,7 +22,12 @@ const pool = new Pool({
   connectionString,
   max: Number(process.env.PGPOOL_MAX || 5),
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 15_000
+  connectionTimeoutMillis: 15_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000
+});
+pool.on("error", (err) => {
+  console.error("PostgreSQL idle pool error:", err.message);
 });
 const transactionContext = new AsyncLocalStorage();
 const schemaPath = path.join(__dirname, "schema.sql");
@@ -56,15 +61,38 @@ function getExecutor() {
   return transactionContext.getStore() || pool;
 }
 
+function isTransientConnectionError(error) {
+  const msg = String(error?.message || "");
+  return (
+    msg.includes("Connection terminated") ||
+    msg.includes("timeout") ||
+    error?.code === "ECONNRESET" ||
+    error?.code === "ETIMEDOUT" ||
+    error?.code === "57P01"
+  );
+}
+
+async function runQuery(queryText, values) {
+  const inTransaction = Boolean(transactionContext.getStore());
+  try {
+    return await getExecutor().query(queryText, values);
+  } catch (error) {
+    if (!inTransaction && isTransientConnectionError(error)) {
+      return await pool.query(queryText, values);
+    }
+    throw error;
+  }
+}
+
 function prepare(sql) {
   const statement = toPostgresPlaceholders(sql);
   return {
     async get(...values) {
-      const result = await getExecutor().query(statement, values);
+      const result = await runQuery(statement, values);
       return result.rows[0];
     },
     async all(...values) {
-      const result = await getExecutor().query(statement, values);
+      const result = await runQuery(statement, values);
       return result.rows;
     },
     async run(...values) {
@@ -79,7 +107,7 @@ function prepare(sql) {
             : "id";
         query += ` RETURNING ${pk}`;
       }
-      const result = await getExecutor().query(query, values);
+      const result = await runQuery(query, values);
       const returnedId = result.rows[0]?.id ?? result.rows[0]?.user_id;
       return {
         changes: result.rowCount,
@@ -92,7 +120,7 @@ function prepare(sql) {
 const db = {
   prepare,
   async exec(sql) {
-    return getExecutor().query(sql);
+    return runQuery(sql, []);
   },
   transaction(callback) {
     return async (...args) => {
@@ -114,6 +142,14 @@ const db = {
     validateStudentPasswordEncryptionKey();
     await db.exec(await fs.readFile(schemaPath, "utf8"));
     await db.exec(`
+      ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS director_status TEXT;
+      ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS director_by INTEGER REFERENCES users(id);
+      ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS director_at TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS founder_access INTEGER NOT NULL DEFAULT 0 CHECK (founder_access IN (0, 1));
+      UPDATE users SET founder_access = 0 WHERE role = 'teacher';
+      ALTER TABLE leave_requests DROP CONSTRAINT IF EXISTS leave_requests_status_check;
+      ALTER TABLE leave_requests ADD CONSTRAINT leave_requests_status_check
+        CHECK (status IN ('pending_md', 'pending_principal', 'pending_director', 'approved', 'rejected'));
       ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
       ALTER TABLE students ADD COLUMN IF NOT EXISTS password_encrypted TEXT NOT NULL DEFAULT '';
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_amount INTEGER NOT NULL DEFAULT 0;

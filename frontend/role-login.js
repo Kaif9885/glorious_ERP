@@ -12,6 +12,9 @@ const roleInputEl = document.querySelector("#login-role");
 function dashboardPathForRole(role) {
   return {
     admin: "/admin/dashboard",
+    managing_director: "/admin/dashboard",
+    principal: "/admin/dashboard",
+    director: "/admin/dashboard",
     founder: "/founder/dashboard",
     teacher: "/teacher/dashboard",
     student: "/student/dashboard",
@@ -95,6 +98,24 @@ if (loginForm) {
 }
 
 loadSecurityCode();
+const managementRoleIds = {
+  admin: "admin",
+  managing_director: "managingdirector",
+  principal: "principal",
+  director: "director"
+};
+const managementRoleLabels = {
+  admin: "Admin",
+  managing_director: "Managing Director",
+  principal: "Principal",
+  director: "Director"
+};
+const loginIdLabelEl = document.querySelector("#login-id-label");
+roleInputEl?.addEventListener("change", () => {
+  const role = roleInputEl.value;
+  if (managementRoleIds[role]) loginIdEl.value = managementRoleIds[role];
+  if (loginIdLabelEl) loginIdLabelEl.textContent = `${managementRoleLabels[role] || "Account"} ID`;
+});
 if (["admin", "founder"].includes(roleInputEl?.value)) {
   loginPasswordEl?.focus();
 } else {
