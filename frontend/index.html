@@ -106,9 +106,41 @@
                 <small>Coaching Classes</small>
               </span>
             </a>
+
+            <button class="role-option glori-role-option" id="glori-home-open" type="button" aria-controls="glori-home-card" aria-expanded="false">
+              <span class="role-logo" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <circle cx="24" cy="24" r="17"></circle>
+                  <ellipse cx="24" cy="24" rx="8" ry="17" transform="rotate(45 24 24)"></ellipse>
+                  <path d="M24 12v24M12 24h24"></path>
+                  <circle cx="24" cy="24" r="3.5" fill="currentColor"></circle>
+                </svg>
+              </span>
+              <span class="role-meta"><strong>Glori</strong><small>Ask the portal assistant</small></span>
+            </button>
           </nav>
+          <section class="home-tools" aria-label="Download the mobile app">
+            <div class="home-app-card">
+              <a class="home-app-qr" href="https://expo.dev/accounts/mdkaif92398/projects/glorious-high-tech-school/builds" target="_blank" rel="noopener noreferrer" aria-label="Open Glorious School Android app builds">
+                <img src="/assets/app-download-qr.svg" alt="QR code to open Glorious School Android app builds">
+              </a>
+              <div class="home-tool-copy">
+                <h2>Get the Android App</h2>
+                <p>Scan the QR code with your phone or open the app builds page.</p>
+                <a class="home-tool-button" href="https://expo.dev/accounts/mdkaif92398/projects/glorious-high-tech-school/builds" target="_blank" rel="noopener noreferrer">Download app</a>
+              </div>
+            </div>
+          </section>
+          <section class="glori-home-card hidden" id="glori-home-card" aria-label="Glori AI portal guide">
+            <div class="glori-home-intro"><span class="glori-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="12"/><ellipse cx="16" cy="16" rx="5.5" ry="12" transform="rotate(45 16 16)"/><path d="M16 7.5v17M7.5 16h17"/><circle cx="16" cy="16" r="2.3"/></svg></span><div><h2>Glori</h2><p>Portal AI Guide · Ask about admissions, staff, attendance, fees or login.</p></div><button id="glori-home-close" type="button" aria-label="Close Glori assistant">×</button></div>
+            <div id="glori-home-messages" class="glori-home-messages" aria-live="polite"><p class="glori-message glori-reply">Namaste! Main Glori hoon. Portal mein kya karna hai, poochhiye.</p></div>
+            <div class="glori-suggestions"><button type="button" data-glori-prompt="Student admission kaise kare">Student admission</button><button type="button" data-glori-prompt="Teacher add aur offer letter kaise kare">Teacher add</button><button type="button" data-glori-prompt="Attendance kaise dekhe">Attendance</button><button type="button" data-glori-prompt="Fee collection kaise kare">Fee collection</button></div>
+            <form class="glori-form glori-home-form"><label class="glori-sr-only" for="glori-home-question">Ask Glori</label><input id="glori-home-question" name="question" maxlength="300" placeholder="Apna sawaal likhiye…" autocomplete="off" required><button type="submit">Ask Glori</button></form>
+            <p class="glori-note">Glori gives help for using this portal.</p>
+          </section>
         </div>
       </div>
     </main>
+    <script src="/glori.js"></script>
   </body>
 </html>

@@ -3,7 +3,7 @@
     "name": "Glorious High-Tech School",
     "slug": "glorious-high-tech-school",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/ghsc-logo-transparent.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0e1e18",
@@ -21,11 +21,13 @@
     },
     "android": {
       "package": "com.gloriousschool.erp",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#0e1e18",
         "foregroundImage": "./assets/ghsc-logo-transparent.png"
       },
       "permissions": [
+        "INTERNET",
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -44,6 +46,11 @@
       ],
       "expo-secure-store",
       "expo-asset"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "f5a32aab-2020-4f9a-b77e-acd3b36770b2"
+      }
+    }
   }
 }
