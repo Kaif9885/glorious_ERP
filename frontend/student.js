@@ -87,7 +87,7 @@ function renderStudentProfile(student) {
     ["Full Name", student.firstName || "—"],
     ["Student ID", student.studentId || "—"],
     ["Roll Number", student.rollNumber || "—"],
-    ["Class", student.classNumber ? `Class ${student.classNumber}` : "—"],
+    ["Class", student.classNumber === null || student.classNumber === undefined ? "—" : studentClassLabel(student.classNumber)],
     ["Mobile Number", student.phone || "Not set"],
     ["Class Mentor", student.mentorName || "Not assigned"],
     ["School Code", student.schoolCode || "—"],
@@ -99,6 +99,13 @@ function renderStudentProfile(student) {
       <dd>${escapeHtml(value)}</dd>
     </div>
   `).join("");
+}
+
+function studentClassLabel(value) {
+  return Number(value) === -2 ? "Nursery"
+    : Number(value) === -1 ? "LKG"
+      : Number(value) === 0 ? "UKG"
+        : `Class ${value}`;
 }
 
 async function loadStudentNotices() {
@@ -145,7 +152,7 @@ async function showStudentPortal() {
   const profileElement = document.querySelector("#student-profile");
   if (profileElement) {
     profileElement.textContent =
-      `${student.firstName} · Student ID: ${student.studentId} · Roll no: ${student.rollNumber} · Class ${student.classNumber}`;
+      `${student.firstName} · Student ID: ${student.studentId} · Roll no: ${student.rollNumber} · ${studentClassLabel(student.classNumber)}`;
   }
   renderStudentProfile(student);
   if (fromDateInput) fromDateInput.max = today;

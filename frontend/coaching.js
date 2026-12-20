@@ -76,7 +76,7 @@ function renderCoachingProfile() {
 }
 
 function setCoachingPage(page) {
-  const validPages = ["profile", "teacher-login-time", "teacher-attendance", "add-teacher", "add-student", "student-attendance", "assignments", "pyqs"];
+  const validPages = ["profile", "teacher-login-time", "teacher-attendance", "add-teacher", "add-student", "fees", "student-attendance", "assignments", "pyqs"];
   const selected = validPages.includes(page) ? page : "profile";
   document.querySelectorAll(".coaching-shell .page-section").forEach((section) => {
     section.classList.toggle("hidden", section.id !== `coaching-${selected}-page`);
@@ -84,7 +84,7 @@ function setCoachingPage(page) {
   document.querySelectorAll("[data-coaching-page]").forEach((button) => {
     button.classList.toggle("active", button.dataset.coachingPage === selected);
   });
-  const adminOpen = ["add-teacher", "add-student"].includes(selected);
+  const adminOpen = ["add-teacher", "add-student", "fees"].includes(selected);
   const teacherOpen = ["teacher-login-time", "teacher-attendance"].includes(selected);
   const studentOpen = ["student-attendance", "assignments", "pyqs"].includes(selected);
   document.querySelector("#coaching-admin-subnav").classList.toggle("hidden", !adminOpen);
@@ -106,6 +106,7 @@ function setCoachingPage(page) {
   if (selected === "teacher-attendance") loadCoachingAttendance("teacher");
   if (selected === "add-teacher") loadCoachingPeople("teacher");
   if (selected === "add-student") loadCoachingPeople("student");
+  if (selected === "fees") loadCoachingFees();
   if (selected === "student-attendance") loadCoachingAttendance("student");
   if (selected === "assignments") loadCoachingAssignments();
   if (selected === "pyqs") loadCoachingPyqs();
@@ -134,9 +135,11 @@ function fillCoachingSelect(select, people, placeholder) {
 
 function renderCoachingPeople(type) {
   const people = coachingPeople[type];
-  const row = (person) => `<tr><td>${coachingEscape(person.memberId)}</td><td>${coachingEscape(person.fullName)}</td><td>${coachingEscape(person.className)}</td><td>${coachingEscape(type === "teacher" ? person.subject : person.mobile)}</td></tr>`;
+  const row = (person) => type === "teacher"
+    ? `<tr><td>${coachingEscape(person.memberId)}</td><td>${coachingEscape(person.fullName)}</td><td>${coachingEscape(person.subject)}</td><td>${coachingEscape(person.className)}</td><td>${coachingEscape(person.medium || "—")}</td><td>${coachingEscape(person.mobile)}</td></tr>`
+    : `<tr><td>${coachingEscape(person.memberId)}</td><td>${coachingEscape(person.fullName)}</td><td>${coachingEscape(person.className)}</td><td>${coachingEscape(person.mobile)}</td><td>${coachingEscape(person.medium || "—")}</td></tr>`;
   const table = people.length
-    ? `<table><thead><tr><th>${type === "teacher" ? "Teacher" : "Student"} ID</th><th>Name</th><th>Class / batch</th><th>${type === "teacher" ? "Subject" : "Mobile"}</th></tr></thead><tbody>${people.map(row).join("")}</tbody></table>`
+    ? `<table><thead><tr>${type === "teacher" ? "<th>Teacher ID</th><th>Name</th><th>Subject</th><th>Class teacher of</th><th>Medium</th><th>Mobile</th>" : "<th>Student ID</th><th>Name</th><th>Class</th><th>Mobile</th><th>Medium</th>"}</tr></thead><tbody>${people.map(row).join("")}</tbody></table>`
     : `<div class="table-empty">No coaching ${type} has been added yet.</div>`;
   const target = document.querySelector(type === "teacher" ? "#coaching-teacher-list" : "#coaching-student-list");
   target.innerHTML = table;
@@ -144,6 +147,7 @@ function renderCoachingPeople(type) {
     document.querySelectorAll("#coaching-teacher-attendance-form select[name=personId]").forEach((select) => fillCoachingSelect(select, people, "Select teacher"));
   } else {
     document.querySelectorAll("#coaching-student-attendance-form select[name=personId], #coaching-student-attendance-filter select[name=personId], [data-student-class-filter]").forEach((select) => fillCoachingSelect(select, people, "Select student"));
+    fillCoachingSelect(document.querySelector("#coaching-fee-form select[name=studentId]"), people, "Select student");
   }
 }
 
@@ -155,18 +159,40 @@ async function loadCoachingPeople() {
   }
 }
 
-async function loadCoachingAttendance(type, requestedMonth) {
-  const month = requestedMonth || coachingCurrentMonth;
+async function loadCoachingAttendance(type, requestedFrom, requestedTo) {
+  const filter = document.querySelector(`#coaching-${type}-attendance-filter`);
+  const from = requestedFrom || filter.elements.from.value || `${coachingCurrentMonth}-01`;
+  const to = requestedTo || filter.elements.to.value || coachingToday;
   const table = document.querySelector(`#coaching-${type}-attendance-table`);
   try {
-    const { records } = await coachingRequest(`/api/coaching/attendance?type=${type}&month=${encodeURIComponent(month)}`);
-    const filtered = type === "student" && coachingUser?.role !== "coaching_student"
-      ? records.filter((record) => record.memberId === coachingPeople.student.find((person) => String(person.id) === document.querySelector("#coaching-student-attendance-filter select[name=personId]").value)?.memberId)
-      : records;
-    table.innerHTML = filtered.length ? `<table><thead><tr><th>Date</th><th>Name</th><th>ID</th><th>Class / batch</th><th>Status</th>${type === "teacher" ? "<th>Check-in</th><th>Check-out</th>" : ""}</tr></thead><tbody>${filtered.map((record) => `<tr><td>${coachingEscape(record.date)}</td><td>${coachingEscape(record.fullName)}</td><td>${coachingEscape(record.memberId)}</td><td>${coachingEscape(record.className)}</td><td>${coachingEscape(record.status)}</td>${type === "teacher" ? `<td>${coachingEscape(record.checkIn || "—")}</td><td>${coachingEscape(record.checkOut || "—")}</td>` : ""}</tr>`).join("")}</tbody></table>` : '<div class="table-empty">No attendance records found for this month.</div>';
+    const { records } = await coachingRequest(`/api/coaching/attendance?type=${type}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+    const selectedId = type === "student" && coachingUser?.role === "coaching_admin" ? document.querySelector("#coaching-student-attendance-filter select[name=personId]").value : "";
+    const filtered = selectedId ? records.filter((record) => String(coachingPeople.student.find((person) => String(person.id) === selectedId)?.memberId) === record.memberId) : records;
+    table.innerHTML = filtered.length ? `<table><thead><tr><th>Date</th><th>Name</th><th>ID</th><th>Class / batch</th><th>Status</th>${type === "teacher" ? "<th>Check-in</th><th>Check-out</th>" : ""}</tr></thead><tbody>${filtered.map((record) => `<tr><td>${coachingEscape(record.date)}</td><td>${coachingEscape(record.fullName)}</td><td>${coachingEscape(record.memberId)}</td><td>${coachingEscape(record.className)}</td><td>${coachingEscape(record.status)}</td>${type === "teacher" ? `<td>${coachingEscape(record.checkIn || "—")}</td><td>${coachingEscape(record.checkOut || "—")}</td>` : ""}</tr>`).join("")}</tbody></table>` : '<div class="table-empty">No attendance records found for this date range.</div>';
   } catch (error) {
     table.innerHTML = `<div class="table-empty">${coachingEscape(error.message)}</div>`;
   }
+}
+
+async function loadCoachingFees() {
+  const table = document.querySelector("#coaching-fee-list");
+  try {
+    const { students, payments } = await coachingRequest("/api/coaching/fees");
+    coachingPeople.student = students;
+    renderCoachingPeople("student");
+    table.innerHTML = payments.length ? `<table><thead><tr><th>Date</th><th>Student</th><th>Class</th><th>Fee</th><th>Amount</th><th>Method</th></tr></thead><tbody>${payments.map((payment) => `<tr><td>${coachingEscape(payment.paidOn)}</td><td>${coachingEscape(payment.studentName)} · ${coachingEscape(payment.studentId)}</td><td>${coachingEscape(payment.classGroup)}</td><td>${coachingEscape(payment.feeType)}</td><td>₹${Number(payment.amount).toLocaleString("en-IN")}</td><td>${coachingEscape(payment.paymentMethod)}</td></tr>`).join("")}</tbody></table>` : '<div class="table-empty">No fee payments recorded yet.</div>';
+  } catch (error) { table.innerHTML = `<div class="table-empty">${coachingEscape(error.message)}</div>`; }
+}
+
+function downloadCoachingOfferLetter(teacher) {
+  const safe = coachingEscape;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Offer Letter - ${safe(teacher.fullName)}</title><style>body{font:16px Arial,sans-serif;color:#17251f;margin:48px auto;max-width:760px;line-height:1.6;padding:36px;border:1px solid #ccd5cf}header{display:flex;align-items:center;gap:16px;border-bottom:3px solid #f5b72d;padding-bottom:18px}header img{width:72px;height:72px}h1{color:#10211a}h2{margin-top:32px}.details{background:#f3f6f3;padding:18px;border-radius:8px}footer{margin-top:50px}</style></head><body><header><img src="${location.origin}/assets/coaching-logo.svg" alt="Glorious Coaching Centre logo"><div><h1>Glorious Coaching Centre</h1><div>Teacher Offer Letter</div></div></header><p>Date: ${safe(coachingToday)}</p><p>Dear <strong>${safe(teacher.fullName)}</strong>,</p><p>We are pleased to offer you the position of teacher at Glorious Coaching Centre. Your teaching assignment and account details are below.</p><div class="details"><p><strong>Teacher ID:</strong> ${safe(teacher.memberId)}</p><p><strong>Subject:</strong> ${safe(teacher.subject)}</p><p><strong>Class teacher of:</strong> ${safe(teacher.className)}</p><p><strong>Medium:</strong> ${safe(teacher.medium)}</p><p><strong>Mobile number:</strong> ${safe(teacher.mobile)}</p><p><strong>Initial login password:</strong> ${safe(teacher.password)}</p></div><h2>Instructions</h2><ol><li>Keep your Teacher ID and initial password private.</li><li>Sign in to the coaching portal and change your password if the portal provides that option.</li><li>Follow the coaching centre’s class schedule and academic instructions shared by the administration.</li></ol><footer><p>Regards,</p><p><strong>Coaching Administrator</strong><br>Glorious Coaching Centre</p></footer></body></html>`;
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `Glorious-Coaching-Offer-${teacher.memberId}.html`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function renderCoachingItems(target, items, emptyText) {
@@ -216,7 +242,20 @@ document.querySelectorAll("[data-coaching-page]").forEach((button) => {
 
 document.querySelector("#coaching-add-teacher-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  submitCoachingForm(event.currentTarget, "/api/coaching/people", "add-teacher", loadCoachingPeopleWithReset);
+  const form = event.currentTarget;
+  setCoachingMessage("add-teacher", "");
+  const payload = Object.fromEntries(new FormData(form).entries());
+  delete payload.memberId;
+  delete payload.generatedPassword;
+  coachingRequest("/api/coaching/people", { method: "POST", body: JSON.stringify(payload) })
+    .then(async (result) => {
+      form.reset();
+      form.elements.memberId.value = result.teacher.memberId;
+      form.elements.generatedPassword.value = result.teacher.password;
+      downloadCoachingOfferLetter(result.teacher);
+      setCoachingMessage("add-teacher", `Teacher added. ID: ${result.teacher.memberId}; initial password is in the downloaded offer letter.`);
+      await loadCoachingPeopleWithReset();
+    }).catch((error) => setCoachingMessage("add-teacher", error.message, true));
 });
 
 document.querySelector("#coaching-add-student-form").addEventListener("submit", (event) => {
@@ -242,23 +281,41 @@ document.querySelector("#coaching-add-pyq-form").addEventListener("submit", (eve
 document.querySelector("#coaching-teacher-attendance-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  submitCoachingForm(form, "/api/coaching/attendance", "teacher-attendance", () => loadCoachingAttendance("teacher", document.querySelector("#coaching-teacher-attendance-filter [name=month]").value));
+  submitCoachingForm(form, "/api/coaching/attendance", "teacher-attendance", () => loadCoachingAttendance("teacher"));
 });
 
 document.querySelector("#coaching-student-attendance-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  submitCoachingForm(form, "/api/coaching/attendance", "student-attendance", () => loadCoachingAttendance("student", document.querySelector("#coaching-student-attendance-filter [name=month]").value));
+  submitCoachingForm(form, "/api/coaching/attendance", "student-attendance", () => loadCoachingAttendance("student"));
 });
 
 document.querySelector("#coaching-teacher-attendance-filter").addEventListener("submit", (event) => {
   event.preventDefault();
-  loadCoachingAttendance("teacher", event.currentTarget.elements.month.value);
+  loadCoachingAttendance("teacher", event.currentTarget.elements.from.value, event.currentTarget.elements.to.value);
 });
 
 document.querySelector("#coaching-student-attendance-filter").addEventListener("submit", (event) => {
   event.preventDefault();
-  loadCoachingAttendance("student", event.currentTarget.elements.month.value);
+  loadCoachingAttendance("student", event.currentTarget.elements.from.value, event.currentTarget.elements.to.value);
+});
+
+document.querySelector("#coaching-fee-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitCoachingForm(event.currentTarget, "/api/coaching/fees", "coaching-fee", loadCoachingFees);
+});
+document.querySelector("#coaching-fee-form [name=classGroup]").addEventListener("change", (event) => {
+  const studentSelect = document.querySelector("#coaching-fee-form [name=studentId]");
+  const selectedGroup = event.currentTarget.value;
+  studentSelect.innerHTML = `<option value="">Select student</option>${coachingPeople.student.filter((person) => person.className === selectedGroup).map((person) => `<option value="${person.id}">${coachingEscape(person.fullName)} · ${coachingEscape(person.memberId)}</option>`).join("")}`;
+});
+document.querySelector("#coaching-fee-form [name=studentId]").addEventListener("change", (event) => {
+  const student = coachingPeople.student.find((person) => String(person.id) === event.currentTarget.value);
+  if (!student) return;
+  const classSelect = document.querySelector("#coaching-fee-form [name=classGroup]");
+  classSelect.value = student.className;
+  classSelect.dispatchEvent(new Event("change"));
+  event.currentTarget.value = String(student.id);
 });
 
 document.querySelectorAll("[data-student-class-filter]").forEach((select) => {
@@ -285,8 +342,7 @@ document.querySelector("#coaching-admin-nav-button").addEventListener("click", (
 });
 
 document.querySelector("#coaching-student-attendance-filter [name=personId]").addEventListener("change", () => {
-  const month = document.querySelector("#coaching-student-attendance-filter [name=month]").value || coachingCurrentMonth;
-  loadCoachingAttendance("student", month);
+  loadCoachingAttendance("student");
 });
 
 document.querySelector("#coaching-logout").addEventListener("click", async () => {
@@ -312,8 +368,10 @@ for (const form of ["#coaching-teacher-attendance-form", "#coaching-student-atte
   document.querySelector(form).elements.date.value = coachingToday;
 }
 for (const form of ["#coaching-teacher-attendance-filter", "#coaching-student-attendance-filter"]) {
-  document.querySelector(form).elements.month.value = coachingCurrentMonth;
+  document.querySelector(form).elements.from.value = `${coachingCurrentMonth}-01`;
+  document.querySelector(form).elements.to.value = coachingToday;
 }
+document.querySelector("#coaching-fee-form").elements.paidOn.value = coachingToday;
 document.querySelector("#coaching-add-pyq-form").elements.examYear.value = String(new Date().getFullYear());
 async function startCoachingPortal() {
   const { user } = await coachingRequest("/api/coaching/me");

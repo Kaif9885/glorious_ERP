@@ -16,13 +16,16 @@
               <img src="/assets/ghsc-logo-transparent.png" alt="">
               <span><strong>Glorious</strong><small>High-Tech School</small></span>
             </a>
+            <button id="driver-menu-toggle" class="portal-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="driver-navigation">
+              <span></span><span></span><span></span>
+            </button>
           </div>
           <div id="driver-welcome" class="student-welcome-bar hidden" aria-live="polite"></div>
         </header>
         <aside class="sidebar role-sidebar">
-          <nav class="navigation" aria-label="Driver dashboard sections">
+          <nav id="driver-navigation" class="navigation" aria-label="Driver dashboard sections">
             <button class="nav-link active" type="button" data-driver-page="profile">My Profile</button>
-            <button class="nav-link" type="button" data-driver-page="check-in">Driver Check-in</button>
+            <button class="nav-link" type="button" data-driver-page="check-in">Driver Login / Logout</button>
             <button class="nav-link" type="button" data-driver-page="my-attendance">My Attendance</button>
             <button class="nav-link" type="button" data-driver-page="location">Live Location</button>
             <button class="nav-link" type="button" data-driver-page="notices">School Notices</button>
@@ -34,8 +37,8 @@
 
         <section id="driver-check-in-page" class="driver-page hidden">
           <div class="page-heading">
-            <h2>Driver Attendance</h2>
-            <p>Record your daily attendance check-in and check-out.</p>
+            <h2>Driver Login / Logout</h2>
+            <p>Record your daily login and logout time.</p>
           </div>
           <section class="content-card portal-section">
             <h2>Today's attendance</h2>
@@ -44,8 +47,8 @@
             <div id="driver-attendance-details" class="teacher-attendance-details"></div>
             <p id="driver-attendance-duration" class="teacher-attendance-duration"></p>
             <div class="teacher-attendance-actions">
-              <button id="driver-check-in" class="button button-primary" type="button">Check in</button>
-              <button id="driver-check-out" class="button button-secondary" type="button">Check out</button>
+              <button id="driver-check-in" class="button button-primary" type="button">Login</button>
+              <button id="driver-check-out" class="button button-secondary" type="button">Logout</button>
             </div>
           </section>
         </section>

@@ -49,17 +49,28 @@
         <nav id="main-navigation" class="navigation" aria-label="Main navigation">
           <button class="nav-link active" type="button" data-page="profile">My Profile</button>
           <button class="nav-link admin-only" type="button" data-page="dashboard">Dashboard</button>
-          <button class="nav-link admin-only" type="button" data-page="teachers">Teachers</button>
-          <button class="nav-link admin-only" type="button" data-page="students">Students</button>
+          <div id="admission-nav" class="nav-group admin-only">
+            <button class="nav-link" type="button" data-nav-parent="admission" aria-controls="admission-subnav" aria-expanded="false">Admission</button>
+            <div id="admission-subnav" class="sub-navigation hidden" aria-label="Admission sections">
+              <button class="sub-nav-link" type="button" data-page="students" data-open-modal="student">Admission Form</button>
+              <button class="sub-nav-link" type="button" data-page="students" data-open-modal="student">Add New Student</button>
+            </div>
+          </div>
+          <div id="teachers-nav" class="nav-group admin-only">
+            <button class="nav-link" type="button" data-nav-parent="teachers" aria-controls="teachers-subnav" aria-expanded="false">Teachers</button>
+            <div id="teachers-subnav" class="sub-navigation hidden" aria-label="Teacher sections">
+              <button class="sub-nav-link" type="button" data-page="teachers" data-open-modal="teacher">Add Teachers</button>
+            </div>
+          </div>
           <div id="mentor-nav" class="nav-group admin-only">
-            <button class="nav-link" type="button" data-page="teacher-mentors" aria-controls="mentor-subnav" aria-expanded="false">Mentor</button>
+            <button class="nav-link" type="button" data-page="teacher-mentors" aria-controls="mentor-subnav" aria-expanded="false">Teacher Mentors</button>
             <div id="mentor-subnav" class="sub-navigation hidden" aria-label="Mentor sections">
               <button class="sub-nav-link" type="button" data-mentor-tab="teacher-mentors">Teacher Mentors</button>
             </div>
           </div>
           <button class="nav-link admin-only" type="button" data-page="drivers">Drivers</button>
-          <button class="nav-link admin-only" type="button" data-page="referrals">Referrals</button>
-          <button class="nav-link admin-only" type="button" data-page="resignations">Resignations</button>
+          <button class="nav-link admin-only" type="button" data-page="referrals">Teacher Referrals</button>
+          <button class="nav-link admin-only" type="button" data-page="resignations">Teacher Resignations</button>
           <button class="nav-link admin-only" type="button" data-page="leave-applications">Teacher Leave Applications</button>
           <button class="nav-link admin-only" type="button" data-page="notices">Notices</button>
           <div id="founder-nav" class="nav-group founder-only hidden">
@@ -95,11 +106,9 @@
           </section>
         </section>
         <section id="dashboard-page" class="page-section hidden admin-only">
-          <div class="page-heading">
-            <div class="school-dashboard-title">
-              <img src="/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo">
-              <div><h1>Glorious High-Tech School</h1><p>Dashboard</p></div>
-            </div>
+          <div class="student-attendance-heading dashboard-page-heading">
+            <span class="student-attendance-icon" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="11" r="6" fill="#f4b52f33"></circle><path d="M12 19h12l2 12-8-3-8 3 2-12Z" fill="#f4b52f24"></path><path d="M15 23l2 2 4-4"></path></svg></span>
+            <div><h1>Dashboard</h1></div>
           </div>
           <div class="stats-grid">
             <article class="stat-card"><strong id="teacher-count">0</strong><span>Teachers</span></article>
@@ -416,6 +425,7 @@
           <form id="management-student-filter" class="attendance-range-form content-card">
             <label class="attendance-range-field" for="management-student-class-filter"><span>Class</span>
               <select id="management-student-class-filter" name="classNumber"><option value="all">All classes</option>
+                <option value="-2">Nursery</option><option value="-1">LKG</option><option value="0">UKG</option>
                 <option value="1">Class 1</option><option value="2">Class 2</option><option value="3">Class 3</option>
                 <option value="4">Class 4</option><option value="5">Class 5</option><option value="6">Class 6</option>
                 <option value="7">Class 7</option><option value="8">Class 8</option><option value="9">Class 9</option><option value="10">Class 10</option>
@@ -442,6 +452,7 @@
               <label for="mentor-class-number">Class</label>
               <select id="mentor-class-number" name="classNumber" required>
                 <option value="">Select class</option>
+                <option value="-2">Nursery</option><option value="-1">LKG</option><option value="0">UKG</option>
                 <option value="1">Class 1</option><option value="2">Class 2</option>
                 <option value="3">Class 3</option><option value="4">Class 4</option>
                 <option value="5">Class 5</option><option value="6">Class 6</option>
@@ -563,24 +574,24 @@
 
     <div id="teacher-modal" class="modal-backdrop hidden">
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-modal-title">
-        <h2 id="teacher-modal-title">New teacher</h2>
+        <h2 id="teacher-modal-title">Add teacher</h2>
         <form id="teacher-form" class="form-stack">
-          <label for="teacher-name">Name</label>
+          <label for="teacher-name">Teacher name</label>
           <input id="teacher-name" name="fullName" maxlength="100" required>
-          <label for="teacher-id">School ID (e.g. T003)</label>
-          <input id="teacher-id" name="username" maxlength="30" required>
-          <label for="teacher-subject">Subject</label>
+          <label for="teacher-id">Teacher ID (auto-generated)</label>
+          <input id="teacher-id" name="username" maxlength="30" readonly placeholder="Generated after saving">
+          <label for="teacher-subject">Subject name</label>
           <input id="teacher-subject" name="subject" maxlength="100" required>
           <label for="teacher-class">Class teacher of</label>
           <select id="teacher-class" name="classTeacher" required>
-            <option value="">Select class</option>
-            <option>6-A</option><option>7-A</option><option>8-A</option>
-            <option>9-A</option><option>10-A</option><option>11-A</option><option>12-A</option>
+            <option value="">Select level</option>
+            <option value="Play">Play</option><option value="Primary">Primary</option>
           </select>
-          <label for="teacher-phone">Phone</label>
+          <label for="teacher-phone">Mobile number</label>
           <input id="teacher-phone" name="phone" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
           <label for="teacher-salary">Salary (₹)</label>
           <input id="teacher-salary" name="salary" type="number" min="0" step="1" required>
+          <p class="muted">Teacher ID and initial password will be generated automatically.</p>
           <p id="teacher-form-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button class="button button-primary" type="submit">Save</button>
@@ -596,8 +607,8 @@
         <form id="driver-form" class="form-stack">
           <label for="driver-name">Driver name</label>
           <input id="driver-name" name="fullName" maxlength="100" required>
-          <label for="driver-id">Driver ID</label>
-          <input id="driver-id" name="driverId" maxlength="30" placeholder="D001" required>
+          <label for="driver-id">Driver ID (auto-generated)</label>
+          <input id="driver-id" name="driverId" maxlength="30" placeholder="GDI0001" readonly>
           <label for="driver-mobile">Mobile number</label>
           <input id="driver-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
           <p id="driver-form-error" class="form-error" role="alert"></p>
@@ -712,6 +723,11 @@
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="notice-modal-title">
         <h2 id="notice-modal-title">Notice</h2>
         <form id="notice-form" class="form-stack">
+          <label for="notice-audience">Send notice to</label>
+          <select id="notice-audience" name="audience" required>
+            <option value="teachers">Teachers</option>
+            <option value="drivers">Drivers</option>
+          </select>
           <label for="notice-title">Title</label>
           <input id="notice-title" name="title" maxlength="100" required>
           <label for="notice-message">Message</label>
@@ -727,28 +743,34 @@
 
     <div id="management-student-form-card" class="modal-backdrop hidden">
       <section class="modal-card management-student-modal" role="dialog" aria-modal="true" aria-labelledby="management-student-modal-title">
-        <h2 id="management-student-modal-title">Add new student</h2>
+        <h2 id="management-student-modal-title">Admission form</h2>
         <form id="management-student-form" class="form-stack">
           <label for="management-student-name">Student name</label>
           <input id="management-student-name" name="name" maxlength="100" autocomplete="name" required>
           <label for="management-student-class">Class</label>
           <select id="management-student-class" name="classNumber" required>
             <option value="">Select class</option>
+            <option value="-2">Nursery</option><option value="-1">LKG</option><option value="0">UKG</option>
             <option value="1">Class 1</option><option value="2">Class 2</option>
             <option value="3">Class 3</option><option value="4">Class 4</option>
             <option value="5">Class 5</option><option value="6">Class 6</option>
             <option value="7">Class 7</option><option value="8">Class 8</option>
             <option value="9">Class 9</option><option value="10">Class 10</option>
           </select>
-          <label for="management-student-roll">Roll number</label>
-          <input id="management-student-roll" name="rollNumber" maxlength="20" required>
-          <label for="management-student-mobile">Mobile</label>
+          <label for="management-student-mobile">Mobile number</label>
           <input id="management-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
-          <label for="management-student-password">Password</label>
-          <input id="management-student-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required>
+          <label for="management-student-area">Area</label>
+          <input id="management-student-area" name="area" maxlength="120" required>
+          <div class="admission-fee-grid">
+            <label for="management-admission-fee">Admission fee (₹)<input id="management-admission-fee" name="admissionFee" type="number" min="0" step="0.01" value="0" required></label>
+            <label for="management-transport-fee">Transport fee (₹)<input id="management-transport-fee" name="transportFee" type="number" min="0" step="0.01" value="0" required></label>
+            <label for="management-tuition-fee">Tuition fee (₹)<input id="management-tuition-fee" name="tuitionFee" type="number" min="0" step="0.01" value="0" required></label>
+            <label for="management-exam-fee">Exam fee (₹)<input id="management-exam-fee" name="examFee" type="number" min="0" step="0.01" value="0" required></label>
+          </div>
+          <p class="muted">Roll number will be assigned automatically. The mobile number will be the initial password.</p>
           <p id="management-student-form-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
-            <button class="button button-primary" type="submit">Save student</button>
+            <button class="button button-primary" type="submit">Save admission</button>
             <button id="management-cancel-student-button" class="button button-secondary" type="button">Cancel</button>
           </div>
         </form>
@@ -763,6 +785,7 @@
           <input id="management-edit-student-name" name="name" maxlength="100" required>
           <label for="management-edit-student-class">Class</label>
           <select id="management-edit-student-class" name="classNumber" required>
+            <option value="-2">Nursery</option><option value="-1">LKG</option><option value="0">UKG</option>
             <option value="1">Class 1</option><option value="2">Class 2</option>
             <option value="3">Class 3</option><option value="4">Class 4</option>
             <option value="5">Class 5</option><option value="6">Class 6</option>

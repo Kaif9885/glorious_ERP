@@ -27,6 +27,14 @@ let currentFeePayments = [];
 let currentFinanceStudents = [];
 let toastTimer;
 
+function formatClassName(value) {
+  const number = Number(value);
+  if (number === -2) return "Nursery";
+  if (number === -1) return "LKG";
+  if (number === 0) return "UKG";
+  return `Class ${value}`;
+}
+
 async function loadSecurityCode() {
   const question = document.querySelector("#security-code-question");
   const challengeId = document.querySelector("#security-code-challenge-id");
@@ -159,7 +167,9 @@ function setPage(pageName) {
     "resignation"
   ]);
   const attendanceNavigationOpen = attendancePageNames.has(pageName);
-  const mentorNavigationOpen = pageName === "teacher-mentors";
+  const admissionNavigationOpen = pageName === "students";
+  const teachersNavigationOpen = pageName === "teachers";
+  const mentorNavigationOpen = false;
   const financeNavigationOpen = ["fee-collection", "daily-expenses"].includes(pageName);
   const founderNavigationOpen = ["founder-login", "founder-attendance", "fee-collection", "daily-expenses"].includes(pageName);
   const pageId = pageName === "my-attendance"
@@ -204,6 +214,14 @@ function setPage(pageName) {
   const mentorNavigation = document.querySelector("#mentor-nav");
   mentorNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !mentorNavigationOpen);
   mentorNavigation.querySelector("[data-page]").setAttribute("aria-expanded", String(mentorNavigationOpen));
+  const admissionNavigation = document.querySelector("#admission-nav");
+  admissionNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !admissionNavigationOpen);
+  admissionNavigation.querySelector("[data-nav-parent]").setAttribute("aria-expanded", String(admissionNavigationOpen));
+  admissionNavigation.querySelector("[data-nav-parent]").classList.toggle("active", admissionNavigationOpen);
+  const teachersNavigation = document.querySelector("#teachers-nav");
+  teachersNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !teachersNavigationOpen);
+  teachersNavigation.querySelector("[data-nav-parent]").setAttribute("aria-expanded", String(teachersNavigationOpen));
+  teachersNavigation.querySelector("[data-nav-parent]").classList.toggle("active", teachersNavigationOpen);
   document.querySelectorAll("[data-mentor-tab]").forEach((button) => {
     button.classList.toggle("active", mentorNavigationOpen && button.dataset.mentorTab === pageName);
   });
@@ -290,6 +308,7 @@ function renderNotices(notices, showDelete = false) {
     return `
       <article class="notice-card">
         <h3>${escapeHtml(notice.title)}<span class="notice-date">${escapeHtml(formatDate(notice.createdAt.slice(0, 10)))}</span></h3>
+        ${notice.audience ? `<p class="muted">For ${notice.audience === "teachers" ? "teachers" : notice.audience === "drivers" ? "drivers" : "everyone"}</p>` : ""}
         <p>${escapeHtml(notice.message)}</p>
         ${deleteAction}
       </article>`;
@@ -340,7 +359,7 @@ function getFeeReceiptMessage(payment) {
   return [
     "Glorious High-Tech School — Fee Receipt",
     `Receipt: ${payment.receiptNumber}`,
-    `Student: ${payment.studentName} (${payment.studentId}), Class ${payment.classNumber}`,
+    `Student: ${payment.studentName} (${payment.studentId}), ${formatClassName(payment.classNumber)}`,
     `Fee: ${payment.feeTypes}${feePeriod}`,
     `Amount paid: ${formatSalary(payment.amount)}`,
     `Payment date: ${payment.paidOn}`,
@@ -487,7 +506,7 @@ function renderManagementStudents() {
   );
   const list = document.querySelector("#management-student-list");
   list.innerHTML = students.length
-    ? `<table><thead><tr><th>Student ID</th><th>Name</th><th>Class</th><th>Roll number</th><th>Mobile</th><th>Password</th><th>Status</th><th>Actions</th></tr></thead><tbody>${students.map((student) => `<tr><td>${escapeHtml(student.studentId)}</td><td>${escapeHtml(student.name)}</td><td>Class ${escapeHtml(student.classNumber)}</td><td>${escapeHtml(student.rollNumber)}</td><td>${escapeHtml(student.mobile)}</td><td>${student.passwordAvailable ? `<button class="edit-button" type="button" data-show-management-student-password="${student.id}">View</button> <span hidden data-management-student-password></span>` : "Reset required"}</td><td>${student.isActive ? "Active" : "Inactive"}</td><td><button class="edit-button" type="button" data-edit-management-student="${student.id}">Edit</button></td></tr>`).join("")}</tbody></table>`
+    ? `<table><thead><tr><th>Student ID</th><th>Name</th><th>Class</th><th>Roll number</th><th>Mobile</th><th>Area</th><th>Admission fee</th><th>Transport fee</th><th>Tuition fee</th><th>Exam fee</th><th>Password</th><th>Status</th><th>Actions</th></tr></thead><tbody>${students.map((student) => `<tr><td>${escapeHtml(student.studentId)}</td><td>${escapeHtml(student.name)}</td><td>${escapeHtml(formatClassName(student.classNumber))}</td><td>${escapeHtml(student.rollNumber)}</td><td>${escapeHtml(student.mobile)}</td><td>${escapeHtml(student.area || "—")}</td><td>${escapeHtml(formatSalary(student.admissionFee))}</td><td>${escapeHtml(formatSalary(student.transportFee))}</td><td>${escapeHtml(formatSalary(student.tuitionFee))}</td><td>${escapeHtml(formatSalary(student.examFee))}</td><td>${student.passwordAvailable ? `<button class="edit-button" type="button" data-show-management-student-password="${student.id}">View</button> <span hidden data-management-student-password></span>` : "Reset required"}</td><td>${student.isActive ? "Active" : "Inactive"}</td><td><button class="edit-button" type="button" data-edit-management-student="${student.id}">Edit</button></td></tr>`).join("")}</tbody></table>`
     : '<div class="table-empty">No students match these filters.</div>';
 }
 
@@ -715,7 +734,7 @@ async function loadTeacherMentors() {
         <thead><tr><th>Class</th><th>Teacher ID</th><th>Teacher</th><th>Students</th></tr></thead>
         <tbody>${mentors.map((mentor) => `
           <tr>
-            <td>Class ${mentor.classNumber}</td>
+            <td>${escapeHtml(formatClassName(mentor.classNumber))}</td>
             <td>${escapeHtml(mentor.teacherId)}</td>
             <td>${escapeHtml(mentor.teacherName)}</td>
             <td>${mentor.studentCount}</td>
@@ -733,7 +752,7 @@ async function loadAssignedClassStudents(classNumber, requestNumber) {
     document.querySelector("#mentor-class-number").value !== String(classNumber)
   ) return;
 
-  document.querySelector("#assigned-class-title").textContent = `Class ${classNumber} students`;
+  document.querySelector("#assigned-class-title").textContent = `${formatClassName(classNumber)} students`;
   document.querySelector("#assigned-class-mentor").textContent =
     `Mentor: ${mentor.teacherName} (${mentor.teacherId})`;
   document.querySelector("#assigned-student-roll").value = rollNumber;
@@ -1314,6 +1333,25 @@ document.querySelectorAll("[data-page]").forEach((button) => {
   button.addEventListener("click", () => setPage(button.dataset.page));
 });
 
+document.querySelectorAll("[data-nav-parent]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const submenu = document.querySelector(`#${button.getAttribute("aria-controls")}`);
+    const isOpen = button.getAttribute("aria-expanded") === "true";
+    submenu.classList.toggle("hidden", isOpen);
+    button.setAttribute("aria-expanded", String(!isOpen));
+  });
+});
+
+document.querySelectorAll("[data-open-modal]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.openModal === "student") {
+      document.querySelector("#management-add-student-button").click();
+    } else if (button.dataset.openModal === "teacher") {
+      document.querySelector("#add-teacher-button").click();
+    }
+  });
+});
+
 document.querySelector("#management-add-student-button").addEventListener("click", () => {
   document.querySelector("#management-student-form").reset();
   document.querySelector("#management-student-form-error").textContent = "";
@@ -1345,14 +1383,17 @@ document.querySelector("#management-student-form").addEventListener("submit", as
       body: JSON.stringify({
         name: data.get("name"),
         classNumber: data.get("classNumber"),
-        rollNumber: data.get("rollNumber"),
         mobile: data.get("mobile"),
-        password: data.get("password")
+        area: data.get("area"),
+        admissionFee: Number(data.get("admissionFee")),
+        transportFee: Number(data.get("transportFee")),
+        tuitionFee: Number(data.get("tuitionFee")),
+        examFee: Number(data.get("examFee"))
       })
     });
     document.querySelector("#management-student-form-card").classList.add("hidden");
     form.reset();
-    showToast(`${result.message} Student ID: ${result.student.studentId}`);
+    showToast(`${result.message} Student ID: ${result.student.studentId}, Roll: ${result.student.rollNumber}`);
     await loadManagementStudents();
   } catch (error) {
     errorElement.textContent = error.message;
@@ -1641,11 +1682,28 @@ function openTeacherModal(teacher = null) {
     document.querySelector("#teacher-salary").value = teacher.salary ?? "";
   } else {
     editingTeacherId = null;
-    title.textContent = "New teacher";
+    title.textContent = "Add teacher";
+    document.querySelector("#teacher-id").value = "";
   }
 
   document.querySelector("#teacher-modal").classList.remove("hidden");
   document.querySelector("#teacher-name").focus();
+}
+
+function downloadTeacherOfferLetter(teacher) {
+  const today = new Intl.DateTimeFormat("en-IN", { dateStyle: "long" }).format(new Date());
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offer Letter - ${escapeHtml(teacher.fullName)}</title><style>
+    body{margin:0;padding:40px;background:#f1f4f2;color:#18261f;font:16px/1.6 Arial,sans-serif}.letter{max-width:780px;margin:auto;padding:48px;background:#fff;border:1px solid #d7ded9}.brand{display:flex;align-items:center;gap:16px;padding-bottom:20px;border-bottom:3px solid #efb42e}.brand img{width:72px;height:72px;object-fit:contain}.brand h1{margin:0;color:#d99c0d}.brand p{margin:0}.date{text-align:right;margin:24px 0}.details{width:100%;border-collapse:collapse;margin:24px 0}.details th,.details td{text-align:left;padding:11px;border:1px solid #d7ded9}.details th{width:38%;background:#f4f7f5}.instructions{padding:18px 22px;background:#f4f7f5;border-left:4px solid #efb42e}.sign{margin-top:44px}.muted{color:#5a675f}@media print{body{padding:0;background:white}.letter{border:0;padding:28px;max-width:none}}
+    </style></head><body><main class="letter"><header class="brand"><img src="${window.location.origin}/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo"><div><h1>Glorious</h1><p>High-Tech School</p></div></header><p class="date">Date: ${escapeHtml(today)}</p><h2>Offer of Employment</h2><p>Dear ${escapeHtml(teacher.fullName)},</p><p>Glorious High-Tech School is pleased to offer you a teaching position. Your appointment details are listed below.</p><table class="details"><tbody><tr><th>Teacher name</th><td>${escapeHtml(teacher.fullName)}</td></tr><tr><th>Teacher ID</th><td>${escapeHtml(teacher.username)}</td></tr><tr><th>Subject</th><td>${escapeHtml(teacher.subject)}</td></tr><tr><th>Teaching level</th><td>${escapeHtml(teacher.classTeacher)}</td></tr><tr><th>Monthly salary</th><td>${escapeHtml(formatSalary(teacher.salary))}</td></tr><tr><th>Mobile number</th><td>${escapeHtml(teacher.phone)}</td></tr><tr><th>Initial password</th><td>${escapeHtml(teacher.password)}</td></tr></tbody></table><section class="instructions"><h3>Joining instructions</h3><ul><li>Use the Teacher ID and initial password above to sign in to the school portal.</li><li>Keep your password private and change it after your first sign-in.</li><li>Please contact the school office to confirm your joining date, reporting time, and any remaining employment documents.</li><li>Follow the school’s academic, attendance, student-safety, and confidentiality policies.</li></ul></section><p>Please retain this letter for your records. We welcome you to Glorious High-Tech School.</p><div class="sign"><p>Sincerely,</p><p><strong>School Administration</strong><br>Glorious High-Tech School</p></div><p class="muted">This offer letter was generated electronically by the school management portal.</p></main></body></html>`;
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `Glorious-Offer-Letter-${String(teacher.username).replace(/[^A-Za-z0-9_-]/g, "_")}.html`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 document.querySelector("#add-teacher-button").addEventListener("click", () => {
@@ -1665,7 +1723,7 @@ document.querySelector("#teacher-form").addEventListener("submit", async (event)
 
   try {
     const isEditing = Boolean(editingTeacherId);
-    await request(isEditing ? `/api/teachers/${editingTeacherId}` : "/api/teachers", {
+    const result = await request(isEditing ? `/api/teachers/${editingTeacherId}` : "/api/teachers", {
       method: isEditing ? "PUT" : "POST",
       body: JSON.stringify({
         fullName: formData.get("fullName"),
@@ -1679,6 +1737,7 @@ document.querySelector("#teacher-form").addEventListener("submit", async (event)
     editingTeacherId = null;
     closeModal(document.querySelector("#teacher-modal"));
     showToast(isEditing ? "Teacher updated." : "Teacher saved.");
+    if (!isEditing && result.teacher) downloadTeacherOfferLetter(result.teacher);
     await loadTeachers();
     await loadDashboard();
   } catch (error) {
@@ -1767,6 +1826,7 @@ function openDriverModal(driver = null) {
   } else {
     editingDriverId = null;
     title.textContent = "New driver";
+    document.querySelector("#driver-id").value = "";
   }
 
   document.querySelector("#driver-modal").classList.remove("hidden");
@@ -1800,7 +1860,9 @@ document.querySelector("#driver-form").addEventListener("submit", async (event) 
     });
     editingDriverId = null;
     closeModal(document.querySelector("#driver-modal"));
-    showToast(result.message);
+    showToast(!isEditing && result.driver
+      ? `${result.message} ID: ${result.driver.driverId} · Password: ${result.driver.password}`
+      : result.message);
     await loadDrivers();
   } catch (error) {
     errorElement.textContent = error.message;
@@ -2681,7 +2743,8 @@ document.querySelector("#notice-form").addEventListener("submit", async (event) 
       method: "POST",
       body: JSON.stringify({
         title: formData.get("title"),
-        message: formData.get("message")
+        message: formData.get("message"),
+        audience: formData.get("audience")
       })
     });
     closeModal(document.querySelector("#notice-modal"));

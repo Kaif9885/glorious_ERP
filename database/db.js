@@ -152,7 +152,19 @@ const db = {
         CHECK (status IN ('pending_md', 'pending_principal', 'pending_director', 'approved', 'rejected'));
       ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
       ALTER TABLE students ADD COLUMN IF NOT EXISTS password_encrypted TEXT NOT NULL DEFAULT '';
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS area TEXT NOT NULL DEFAULT '';
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS admission_fee NUMERIC(10, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS transport_fee NUMERIC(10, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS tuition_fee NUMERIC(10, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS exam_fee NUMERIC(10, 2) NOT NULL DEFAULT 0;
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_amount INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE referrals ADD COLUMN IF NOT EXISTS student_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE notices DROP CONSTRAINT IF EXISTS notices_audience_check;
+      ALTER TABLE notices ADD CONSTRAINT notices_audience_check CHECK (audience IN ('all', 'teachers', 'drivers'));
+      ALTER TABLE students DROP CONSTRAINT IF EXISTS students_class_number_check;
+      ALTER TABLE students ADD CONSTRAINT students_class_number_check CHECK (class_number BETWEEN -2 AND 10);
+      ALTER TABLE teacher_mentors DROP CONSTRAINT IF EXISTS teacher_mentors_class_number_check;
+      ALTER TABLE teacher_mentors ADD CONSTRAINT teacher_mentors_class_number_check CHECK (class_number BETWEEN -2 AND 10);
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_status TEXT NOT NULL DEFAULT 'pending';
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_notes TEXT NOT NULL DEFAULT '';
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS rewarded_by INTEGER REFERENCES users(id);
@@ -163,6 +175,10 @@ const db = {
       ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS fee_month_end TEXT NOT NULL DEFAULT '';
       ALTER TABLE daily_expenses ADD COLUMN IF NOT EXISTS expense_date_end TEXT NOT NULL DEFAULT '';
       ALTER TABLE coaching_people ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
+      ALTER TABLE coaching_people ADD COLUMN IF NOT EXISTS medium TEXT NOT NULL DEFAULT '';
+      ALTER TABLE coaching_fee_payments DROP CONSTRAINT IF EXISTS coaching_fee_payments_class_group_check;
+      ALTER TABLE coaching_fee_payments ADD CONSTRAINT coaching_fee_payments_class_group_check
+        CHECK (class_group IN ('Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', 'Class 7-10', 'Class 11-12'));
     `);
     await backfillStudentPasswordHashes();
     await seedDemoAccounts();

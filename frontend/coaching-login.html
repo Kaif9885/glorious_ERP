@@ -24,8 +24,8 @@
           <input name="role" type="hidden" id="coaching-login-role">
           <label id="coaching-login-id-label" for="coaching-login-id">Account ID</label>
           <input id="coaching-login-id" name="username" maxlength="30" autocomplete="username" required>
-          <label for="coaching-login-password">Password (registered 10-digit mobile number)</label>
-          <input id="coaching-login-password" name="password" type="password" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="current-password" required>
+          <label id="coaching-login-password-label" for="coaching-login-password">Password</label>
+          <input id="coaching-login-password" name="password" type="password" maxlength="64" autocomplete="current-password" required>
           <div class="security-code-title"><label for="coaching-security-answer">Security Code</label></div>
           <div class="security-code-row">
             <div class="security-challenge"><span id="coaching-security-question" aria-live="polite">Loading security code...</span><button id="coaching-security-refresh" class="security-code-refresh" type="button">Refresh</button></div>

@@ -39,6 +39,19 @@ function chooseCoachingRole(role) {
   loginForm.classList.remove("hidden");
   loginError.textContent = "";
   document.querySelector("#coaching-login-password").value = "";
+  const passwordInput = document.querySelector("#coaching-login-password");
+  const passwordLabel = document.querySelector("#coaching-login-password-label");
+  if (role === "admin") {
+    passwordLabel.textContent = "Password (registered 10-digit mobile number)";
+    passwordInput.inputMode = "numeric";
+    passwordInput.pattern = "[6-9][0-9]{9}";
+    passwordInput.maxLength = 10;
+  } else {
+    passwordLabel.textContent = "Password";
+    passwordInput.removeAttribute("inputmode");
+    passwordInput.removeAttribute("pattern");
+    passwordInput.maxLength = 64;
+  }
   if (role === "admin") document.querySelector("#coaching-login-password").focus();
   else idInput.focus();
 }

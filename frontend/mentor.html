@@ -142,16 +142,23 @@
             <section id="mentor-student-list-page" class="teacher-page hidden">
               <div class="page-heading">
                 <h2>Student List</h2>
-                <p>View and manage students in your assigned class.</p>
+                <p>View and manage students in any selected class.</p>
               </div>
               <section class="content-card portal-class-controls">
-                <label for="mentor-students-class-select">Assigned class</label>
-                <select id="mentor-students-class-select" required></select>
+                <div class="class-control-box">
+                  <label for="mentor-students-class-select">Choose class</label>
+                  <select id="mentor-students-class-select" required></select>
+                </div>
+                <div class="class-count-box" aria-live="polite">
+                  <strong id="mentor-selected-class-student-count">0</strong>
+                  <span>Students in class</span>
+                </div>
                 <button id="add-student-button" class="button button-primary" type="button" style="margin-left:auto">Add student</button>
               </section>
               <section class="content-card portal-section">
                 <div class="page-heading-row" style="gap:12px;flex-wrap:wrap">
                   <input id="mentor-student-search" class="table-search-input" type="search" placeholder="Search by name, ID, roll, or mobile..." aria-label="Search students">
+                  <button id="mentor-show-all-passwords" class="button button-secondary" type="button">Show all passwords</button>
                 </div>
                 <p id="mentor-roster-error" class="portal-error" role="alert"></p>
                 <p id="mentor-roster-message" class="portal-message" role="status"></p>
@@ -162,12 +169,13 @@
             <section id="mentor-add-attendance-page" class="teacher-page hidden">
               <div class="page-heading">
                 <h2>Add Attendance</h2>
-                <p>Mark attendance for students in your assigned class.</p>
+                <p>Mark attendance for students in any selected class.</p>
               </div>
               <section class="content-card portal-class-controls">
-                <label for="mentor-class-select">Assigned class</label>
+                <label for="mentor-class-select">Choose class</label>
                 <select id="mentor-class-select" required></select>
-                <span id="mentor-attendance-date" class="muted"></span>
+                <label for="mentor-attendance-date">Select date</label>
+                <input id="mentor-attendance-date" type="date" required>
               </section>
               <section class="content-card portal-section">
                 <p class="muted">Tick the box to mark a student Present, leave unchecked for Absent, then save attendance.</p>
@@ -183,20 +191,24 @@
             <section id="mentor-student-attendance-page" class="teacher-page hidden">
               <div class="page-heading">
                 <h2>Student Attendance</h2>
-                <p>Review attendance history for students in your assigned class.</p>
+                <p>Review attendance history for students in any selected class.</p>
               </div>
-              <section class="content-card portal-class-controls">
-                <label for="mentor-history-class-select">Assigned class</label>
-                <select id="mentor-history-class-select" required></select>
-              </section>
               <section class="content-card portal-section">
                 <form id="mentor-history-filter" class="report-filter">
-                  <label for="mentor-history-month">Month</label>
-                  <input id="mentor-history-month" type="month" required>
+                  <label for="mentor-history-class-select">Choose class</label>
+                  <select id="mentor-history-class-select" required></select>
+                  <label for="mentor-history-from">From date</label>
+                  <input id="mentor-history-from" type="date" required>
+                  <label for="mentor-history-to">To date</label>
+                  <input id="mentor-history-to" type="date" required>
                   <label for="mentor-history-student">Student</label>
                   <select id="mentor-history-student">
                     <option value="all">All students</option>
+                    <option value="particular">Particular student</option>
                   </select>
+                  <label id="mentor-history-search-label" for="mentor-history-student-search" class="hidden">Search student</label>
+                  <input id="mentor-history-student-search" class="hidden" type="search" placeholder="Search student name or ID..." autocomplete="off" list="mentor-history-student-options">
+                  <datalist id="mentor-history-student-options"></datalist>
                   <button class="button button-primary" type="submit">Show attendance</button>
                 </form>
                 <div class="stats-grid portal-summary">
@@ -240,11 +252,17 @@
         <h2 id="mentor-student-modal-title">Add student to this class</h2>
         <p class="muted">Student ID will be generated automatically after adding.</p>
         <form id="mentor-student-form" class="form-stack">
-          <label for="mentor-student-name">First name</label>
+          <label for="mentor-student-name">Student name</label>
           <input id="mentor-student-name" name="firstName" maxlength="100" required>
+          <label for="mentor-student-class">Class</label>
+          <select id="mentor-student-class" name="classNumber" required></select>
           <div id="mentor-student-id-field" class="student-id-field">
             <label for="mentor-student-id">Student ID (permanent)</label>
             <input id="mentor-student-id" maxlength="30" readonly>
+          </div>
+          <div id="mentor-student-password-field">
+            <label for="mentor-student-password">Password (auto-generated)</label>
+            <input id="mentor-student-password" name="password" type="text" autocomplete="off" readonly>
           </div>
           <label for="mentor-student-roll">Roll number</label>
           <input id="mentor-student-roll" name="rollNumber" maxlength="20" required>
@@ -283,14 +301,20 @@
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-referral-modal-title">
         <h2 id="teacher-referral-modal-title">Add referral</h2>
         <form id="teacher-referral-form" class="form-stack">
-          <label for="teacher-referral-name">Referred person's name</label>
+          <label for="teacher-referral-name">Referral person's name</label>
           <input id="teacher-referral-name" name="name" maxlength="100" required>
+          <label for="teacher-referral-student">Student name</label>
+          <input id="teacher-referral-student" name="studentName" maxlength="100" required>
+          <label for="teacher-referral-class">Class</label>
+          <select id="teacher-referral-class" name="className" required>
+            <option value="">Choose class</option><option>Nursery</option><option>LKG</option><option>UKG</option>
+            <option>Class 1</option><option>Class 2</option><option>Class 3</option><option>Class 4</option><option>Class 5</option>
+            <option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option>
+          </select>
           <label for="teacher-referral-mobile">Mobile number</label>
           <input id="teacher-referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
-          <label for="teacher-referral-position">Class</label>
-          <input id="teacher-referral-position" name="position" maxlength="100" required>
-          <label for="teacher-referral-notes">Details</label>
-          <textarea id="teacher-referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
+          <label for="teacher-referral-area">Area</label>
+          <input id="teacher-referral-area" name="area" maxlength="100" required>
           <p id="teacher-referral-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button class="button button-primary" type="submit">Save</button>
@@ -304,7 +328,15 @@
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teacher-resignation-modal-title">
         <h2 id="teacher-resignation-modal-title">Apply resignation</h2>
         <form id="teacher-resignation-form" class="form-stack">
-          <label for="teacher-resignation-last-date">Last working date (minimum 30 days notice)</label>
+          <label for="teacher-resignation-teacher-name">Teacher name</label>
+          <input id="teacher-resignation-teacher-name" readonly>
+          <label for="teacher-resignation-teacher-id">Teacher ID</label>
+          <input id="teacher-resignation-teacher-id" readonly>
+          <label for="teacher-resignation-worked-days">Days worked</label>
+          <input id="teacher-resignation-worked-days" readonly>
+          <label for="teacher-resignation-from-date">From date</label>
+          <input id="teacher-resignation-from-date" name="noticeDate" type="date" readonly required>
+          <label for="teacher-resignation-last-date">To date (minimum 30 days notice)</label>
           <input id="teacher-resignation-last-date" name="lastWorkingDate" type="date" required>
           <label for="teacher-resignation-reason">Reason</label>
           <textarea id="teacher-resignation-reason" name="reason" rows="3" maxlength="1000" required></textarea>

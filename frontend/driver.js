@@ -246,19 +246,19 @@ async function loadDriverAttendance({ clearError = true } = {}) {
       </tr></tbody>
     </table>`;
   if (!todayRecord) {
-    driverAttendanceStatus.textContent = "Check-in has not been recorded yet today.";
+    driverAttendanceStatus.textContent = "Login has not been recorded yet today.";
   } else if (todayRecord.checkOut) {
     driverAttendanceStatus.textContent = "Today's attendance is complete.";
   } else {
-    driverAttendanceStatus.textContent = "Today's check-in is recorded. Click below to check out.";
+    driverAttendanceStatus.textContent = "Today's login is recorded. Click below to log out.";
   }
   document.querySelector("#driver-attendance-duration").textContent = todayRecord?.checkOut
     ? `Total working time: ${formatAttendanceDuration(todayRecord.checkIn, todayRecord.checkOut)}`
-    : todayRecord ? "Total working time will appear here after check-out." : "";
+    : todayRecord ? "Total working time will appear here after logout." : "";
   checkInButton.disabled = Boolean(todayRecord);
   checkOutButton.disabled = !todayRecord || Boolean(todayRecord.checkOut);
-  checkInButton.textContent = todayRecord ? "Checked in" : "Check in";
-  checkOutButton.textContent = todayRecord?.checkOut ? "Checked out" : "Check out";
+  checkInButton.textContent = todayRecord ? "Logged in" : "Login";
+  checkOutButton.textContent = todayRecord?.checkOut ? "Logged out" : "Logout";
 }
 
 async function loadDriverMyAttendance() {
@@ -290,7 +290,7 @@ async function submitDriverAttendance(action, button) {
   button.textContent = "Checking location...";
   try {
     const position = await getCurrentPositionOnce();
-    const result = await request(`/api/driver/attendance/${action}`, {
+    await request(`/api/driver/attendance/${action}`, {
       method: "POST",
       body: JSON.stringify({
         location: {
@@ -300,7 +300,7 @@ async function submitDriverAttendance(action, button) {
         }
       })
     });
-    driverAttendanceStatus.textContent = result.message;
+    driverAttendanceStatus.textContent = `${action === "check-in" ? "Login" : "Logout"} recorded.`;
     await loadDriverAttendance();
   } catch (error) {
     button.textContent = originalLabel;
@@ -419,7 +419,26 @@ document.querySelector("#driver-check-out")?.addEventListener("click", (event) =
 });
 
 document.querySelectorAll("[data-driver-page]").forEach((button) => {
-  button.addEventListener("click", () => setDriverPage(button.dataset.driverPage));
+  button.addEventListener("click", () => {
+    setDriverPage(button.dataset.driverPage);
+    closeDriverNavigation();
+  });
+});
+
+const driverNavigation = document.querySelector(".role-driver-page .role-sidebar");
+const driverMenuToggle = document.querySelector("#driver-menu-toggle");
+function closeDriverNavigation() {
+  driverNavigation?.classList.remove("menu-open");
+  driverMenuToggle?.setAttribute("aria-expanded", "false");
+  driverMenuToggle?.setAttribute("aria-label", "Open navigation");
+}
+driverMenuToggle?.addEventListener("click", () => {
+  const open = driverNavigation?.classList.toggle("menu-open") ?? false;
+  driverMenuToggle.setAttribute("aria-expanded", String(open));
+  driverMenuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+});
+driverNavigation?.addEventListener("click", (event) => {
+  if (event.target === driverNavigation) closeDriverNavigation();
 });
 
 document.querySelector("#driver-share-toggle")?.addEventListener("click", async () => {

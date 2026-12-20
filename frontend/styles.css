@@ -846,6 +846,12 @@ input[type="checkbox"] {
   padding-top: 22px;
 }
 
+.app-shell.has-welcome-bar .page-section {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
 .student-attendance-heading {
   display: flex;
   align-items: center;
@@ -1458,7 +1464,42 @@ input[type="checkbox"] {
 }
 
 .coaching-admin-form {
-  max-width: 620px;
+  display: grid;
+  width: 100%;
+  max-width: 900px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+#coaching-add-teacher-form > .muted,
+#coaching-add-teacher-form > button,
+#coaching-fee-form > button {
+  grid-column: 1 / -1;
+}
+
+#coaching-add-teacher-form label,
+#coaching-fee-form label {
+  min-width: 0;
+}
+
+#coaching-add-teacher-form input,
+#coaching-add-teacher-form select,
+#coaching-fee-form input,
+#coaching-fee-form select {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .coaching-admin-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #coaching-add-teacher-form > .muted,
+  #coaching-add-teacher-form > button,
+  #coaching-fee-form > button {
+    grid-column: auto;
+  }
 }
 
 .coaching-admin-form label {
@@ -2250,7 +2291,7 @@ button:disabled {
 
 .teacher-page {
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 
 .teacher-page>.page-heading h2 {
@@ -2260,7 +2301,7 @@ button:disabled {
 }
 
 .teacher-page>.page-heading p {
-  margin: 5px 0 0;
+  margin: 10px 0 0;
   color: var(--muted);
   font-size: 11px;
 }
@@ -2319,6 +2360,37 @@ button:disabled {
 
 .portal-class-controls .button {
   margin-left: auto;
+}
+
+.class-control-box,
+.class-count-box {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border, #2c4338);
+  border-radius: 12px;
+  background: #10221a;
+}
+
+.class-control-box select {
+  min-width: 190px;
+}
+
+.class-count-box {
+  min-width: 150px;
+  gap: 8px;
+}
+
+.class-count-box strong {
+  color: var(--gold, #f4b52f);
+  font-size: 20px;
+}
+
+.class-count-box span {
+  color: var(--muted, #a2b2a9);
+  font-size: 11px;
 }
 
 .portal-section {
@@ -2527,6 +2599,23 @@ button:disabled {
   margin-top: 1px;
   color: #9daea4;
   font-size: 10px;
+}
+
+.admission-fee-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.admission-fee-grid label {
+  display: grid;
+  gap: 5px;
+}
+
+@media (max-width: 480px) {
+  .admission-fee-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .modal-card input,
@@ -3136,9 +3225,21 @@ button:disabled {
   }
 
   .portal-class-controls > *,
+  .class-control-box,
+  .class-count-box,
   .teacher-attendance-actions > *,
   .page-heading-row > .button {
     max-width: 100%;
+  }
+
+  .class-control-box,
+  .class-count-box {
+    width: 100%;
+  }
+
+  .class-control-box {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .portal-table,
