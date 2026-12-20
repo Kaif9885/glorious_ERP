@@ -262,13 +262,12 @@ async function loadDriverAttendance({ clearError = true } = {}) {
 }
 
 async function loadDriverMyAttendance() {
-  const monthInput = document.querySelector("#driver-attendance-month");
-  if (!monthInput.value) {
-    const now = new Date();
-    monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  }
+  const from = document.querySelector("#driver-attendance-from").value;
+  const to = document.querySelector("#driver-attendance-to").value;
+  if (!from || !to) throw new Error("Select both FROM and To dates.");
+  if (from > to) throw new Error("FROM date cannot be after To date.");
   const { records } = await request(
-    `/api/driver/attendance/my?month=${encodeURIComponent(monthInput.value)}`
+    `/api/driver/attendance/my?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
   );
   document.querySelector("#driver-attendance-history").innerHTML = records.length
     ? `<table>
@@ -281,7 +280,7 @@ async function loadDriverMyAttendance() {
             <td>${escapeHtml(formatAttendanceTime(record.checkOut))}</td>
           </tr>`).join("")}</tbody>
       </table>`
-    : '<div class="table-empty">No attendance records found for this month.</div>';
+    : '<div class="table-empty">No attendance records found for this date range.</div>';
 }
 
 async function submitDriverAttendance(action, button) {
@@ -396,6 +395,10 @@ async function loadDriverDashboard() {
     document.body.classList.add("embedded-role-portal");
   }
   setDriverPage("profile");
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  document.querySelector("#driver-attendance-from").value = today;
+  document.querySelector("#driver-attendance-to").value = today;
   document.querySelector(".role-dashboard").classList.remove("hidden");
 }
 

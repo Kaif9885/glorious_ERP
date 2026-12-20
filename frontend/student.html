@@ -23,11 +23,14 @@
               <img src="/assets/ghsc-logo-transparent.png" alt="">
               <span><strong>Glorious</strong><small>High-Tech School</small></span>
             </a>
+            <button class="portal-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="student-navigation">
+              <span></span><span></span><span></span>
+            </button>
           </div>
           <div id="student-welcome" class="student-welcome-bar hidden" aria-live="polite"></div>
         </header>
         <aside class="sidebar role-sidebar">
-          <nav class="navigation" aria-label="Student dashboard sections">
+          <nav id="student-navigation" class="navigation" aria-label="Student dashboard sections">
             <button class="nav-link active" type="button" data-student-page="profile">My Profile</button>
             <button class="nav-link" type="button" data-student-page="attendance">My Attendance</button>
             <button class="nav-link" type="button" data-student-page="notices">Notices</button>

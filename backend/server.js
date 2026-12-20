@@ -295,7 +295,21 @@ function verifyStaffAttendanceLocation(location, actionLabel, roleLabel = "Teach
   return { ok: true };
 }
 
-async function getStaffAttendanceHistory(userId, rawMonth) {
+async function getStaffAttendanceHistory(userId, rawMonth, rawFrom, rawTo) {
+  if (rawFrom !== undefined || rawTo !== undefined) {
+    const from = typeof rawFrom === "string" ? rawFrom.trim() : "";
+    const to = typeof rawTo === "string" ? rawTo.trim() : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      return { ok: false, status: 400, error: "Select valid FROM and To dates." };
+    }
+    if (from > to) return { ok: false, status: 400, error: "FROM date cannot be after To date." };
+    const records = await db.prepare(
+      `SELECT attendance_date AS date, check_in AS "checkIn", check_out AS "checkOut", status
+       FROM attendance WHERE user_id = ? AND attendance_date BETWEEN ? AND ?
+       ORDER BY attendance_date DESC`
+    ).all(userId, from, to);
+    return { ok: true, data: { today: getSchoolDate(), todayRecord: null, records } };
+  }
   const month = rawMonth === undefined ? getSchoolDate().slice(0, 7) : rawMonth;
   if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return { ok: false, status: 400, error: "Choose a valid attendance month." };
@@ -922,6 +936,10 @@ app.post("/api/login", async (req, res, next) => {
     if (!normalizedPassword || normalizedPassword.length > 64) {
       return res.status(400).json({ error: "Enter your password." });
     }
+  } else if (role === "teacher") {
+    if (!normalizedPassword || normalizedPassword.length > 64) {
+      return res.status(400).json({ error: "Enter your password." });
+    }
   } else if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
     return res.status(400).json({ error: "Enter your registered 10-digit mobile number in the password field." });
   }
@@ -984,6 +1002,15 @@ app.post("/api/login", async (req, res, next) => {
     user.role = "student";
     user.userid = user.student_id;
     user.phone = user.mobile_no;
+  } else if (role === "teacher") {
+    const matches = await db.prepare(
+      `SELECT * FROM users
+       WHERE role = 'teacher' AND userid = ? AND school_code = ? AND is_active = 1`
+    ).all(normalizedUsername, schoolCode);
+    if (matches.length !== 1 || !bcrypt.compareSync(normalizedPassword, matches[0].password_hash)) {
+      return res.status(401).json({ error: "Teacher ID or password is incorrect." });
+    }
+    user = matches[0];
   } else {
     const matches = await db.prepare(
       `SELECT * FROM users
@@ -1665,6 +1692,13 @@ app.post("/api/founder/logout", requireFounder, async (req, res, next) => {
 });
 
 app.get("/api/founder/attendance", requireFounder, async (req, res) => {
+  const hasRange = req.query.from !== undefined || req.query.to !== undefined;
+  const from = typeof req.query.from === "string" ? req.query.from.trim() : "";
+  const to = typeof req.query.to === "string" ? req.query.to.trim() : "";
+  if (hasRange && (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to))) {
+    return res.status(400).json({ error: "Select valid FROM and To dates." });
+  }
+  if (hasRange && from > to) return res.status(400).json({ error: "FROM date cannot be after To date." });
   const month = typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month)
     ? req.query.month
     : getSchoolDate().slice(0, 7);
@@ -1691,7 +1725,7 @@ app.get("/api/founder/attendance", requireFounder, async (req, res) => {
         : null,
       status: session.logoutTime ? "Completed" : "Logged in"
     };
-  }).filter((record) => record.date.startsWith(month));
+  }).filter((record) => hasRange ? record.date >= from && record.date <= to : record.date.startsWith(month));
   res.json({ current: records.find((record) => record.id === req.session.loginSessionId) || null, records });
 });
 
@@ -2589,7 +2623,7 @@ app.get("/api/mentor/me", requireMentor, async (req, res) => {
 });
 
 app.get("/api/mentor/attendance/my", requireMentor, async (req, res) => {
-  const result = await getStaffAttendanceHistory(req.session.user.id, req.query.month);
+  const result = await getStaffAttendanceHistory(req.session.user.id, req.query.month, req.query.from, req.query.to);
   if (!result.ok) return res.status(result.status).json({ error: result.error });
   res.json(result.data);
 });
@@ -3404,7 +3438,7 @@ app.get("/api/driver/notices", requireDriver, async (req, res) => {
 });
 
 app.get("/api/driver/attendance/my", requireDriver, async (req, res) => {
-  const result = await getStaffAttendanceHistory(req.session.user.id, req.query.month);
+  const result = await getStaffAttendanceHistory(req.session.user.id, req.query.month, req.query.from, req.query.to);
   if (!result.ok) return res.status(result.status).json({ error: result.error });
   res.json(result.data);
 });

@@ -161,7 +161,26 @@ async function showStudentPortal() {
 }
 
 document.querySelectorAll("[data-student-page]").forEach((button) => {
-  button.addEventListener("click", () => setStudentPage(button.dataset.studentPage));
+  button.addEventListener("click", () => {
+    setStudentPage(button.dataset.studentPage);
+    closeStudentNavigation();
+  });
+});
+
+const studentNavigation = document.querySelector(".role-student-page .role-sidebar");
+const studentMenuToggle = document.querySelector(".role-student-page .portal-menu-toggle");
+function closeStudentNavigation() {
+  studentNavigation?.classList.remove("menu-open");
+  studentMenuToggle?.setAttribute("aria-expanded", "false");
+  studentMenuToggle?.setAttribute("aria-label", "Open navigation");
+}
+studentMenuToggle?.addEventListener("click", () => {
+  const open = studentNavigation?.classList.toggle("menu-open") ?? false;
+  studentMenuToggle.setAttribute("aria-expanded", String(open));
+  studentMenuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+});
+studentNavigation?.addEventListener("click", (event) => {
+  if (event.target === studentNavigation) closeStudentNavigation();
 });
 
 document.querySelector("#student-attendance-filter").addEventListener("submit", (event) => {

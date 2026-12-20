@@ -122,6 +122,12 @@ function renderAppProfile(user) {
   const detailsContainer = document.querySelector("#admin-profile-details");
   if (!detailsContainer || !user) return;
   const isFounder = user.role === "founder";
+  const profileDescription = document.querySelector("#account-profile-description");
+  if (profileDescription) {
+    profileDescription.textContent = isFounder
+      ? "Your registered founder profile details."
+      : "Your registered administrator profile details.";
+  }
   const rows = [
     ["Full Name", user.fullName || (isFounder ? "School Founder" : "School Administrator")],
     [isFounder ? "Founder ID" : "Admin ID", user.username || "—"],
@@ -243,8 +249,11 @@ function setPage(pageName) {
 }
 
 async function loadFounderAttendance() {
-  const month = document.querySelector("#founder-attendance-month").value || localDateInputValue().slice(0, 7);
-  const { current, records } = await request(`/api/founder/attendance?month=${encodeURIComponent(month)}`);
+  const from = document.querySelector("#founder-attendance-from").value;
+  const to = document.querySelector("#founder-attendance-to").value;
+  if (!from || !to) throw new Error("Select both FROM and To dates.");
+  if (from > to) throw new Error("FROM date cannot be after To date.");
+  const { current, records } = await request(`/api/founder/attendance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const loginCard = document.querySelector("#founder-current-login");
   loginCard.innerHTML = current
     ? `<p><strong>${escapeHtml(current.date)}</strong> · ${escapeHtml(current.day)}</p><p>Login time: <strong>${escapeHtml(formatTime(current.loginTime))}</strong></p><p>Logout time: <strong>${escapeHtml(current.logoutTime ? formatTime(current.logoutTime) : "Currently logged in")}</strong></p>`
@@ -252,7 +261,7 @@ async function loadFounderAttendance() {
   const table = document.querySelector("#founder-attendance-table");
   table.innerHTML = records.length
     ? `<table><thead><tr><th>Date</th><th>Day</th><th>Login time</th><th>Logout time</th><th>Total time</th><th>Status</th></tr></thead><tbody>${records.map((record) => `<tr><td>${escapeHtml(formatDate(record.date))}</td><td>${escapeHtml(record.day)}</td><td>${escapeHtml(formatTime(record.loginTime))}</td><td>${escapeHtml(record.logoutTime ? formatTime(record.logoutTime) : "—")}</td><td>${escapeHtml(record.totalMinutes === null ? "In progress" : `${Math.floor(record.totalMinutes / 60)}h ${record.totalMinutes % 60}m`)}</td><td>${escapeHtml(record.status)}</td></tr>`).join("")}</tbody></table>`
-    : '<div class="table-empty">No founder attendance records found for this month.</div>';
+    : '<div class="table-empty">No founder attendance records found for this date range.</div>';
 }
 
 function setMobileNavigationOpen(isOpen) {
@@ -1105,7 +1114,8 @@ function showApp(user) {
     renderProfilePicture(null);
     showToast("Profile photo storage is unavailable; using the default icon.");
   }
-  document.querySelector("#founder-attendance-month").value = currentMonth;
+  document.querySelector("#founder-attendance-from").value = localDateInputValue();
+  document.querySelector("#founder-attendance-to").value = localDateInputValue();
   setPage("profile");
 }
 
@@ -2053,7 +2063,7 @@ document.querySelector("#my-attendance-filter").addEventListener("submit", (even
   loadMyAttendance().catch((error) => showToast(error.message));
 });
 
-document.querySelector("#founder-attendance-filter").addEventListener("submit", (event) => {
+document.querySelector("#founder-attendance-filter")?.addEventListener("submit", (event) => {
   event.preventDefault();
   loadFounderAttendance().catch((error) => showToast(error.message));
 });

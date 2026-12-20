@@ -795,6 +795,10 @@ input[type="checkbox"] {
   background: var(--sidebar);
 }
 
+.portal-menu-toggle {
+  display: none;
+}
+
 .student-brand-bar .profile-menu-container {
   margin-left: auto;
 }
@@ -859,6 +863,18 @@ input[type="checkbox"] {
   margin: 0;
   font-size: 20px;
   color: #f3f7f4;
+}
+
+.student-attendance-heading h1 {
+  margin: 0;
+  font-size: 20px;
+  color: #f3f7f4;
+}
+
+.student-attendance-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .student-attendance-icon {
@@ -2240,7 +2256,7 @@ button:disabled {
 .teacher-page>.page-heading h2 {
   margin: 0;
   color: #e4ebe6;
-  font-size: 17px;
+  font-size: 20px;
 }
 
 .teacher-page>.page-heading p {
@@ -2907,5 +2923,254 @@ button:disabled {
 
   .portal-section {
     padding: 11px;
+  }
+}
+
+/* Keep role portals compact and readable on phones. */
+@media (max-width: 760px) {
+  .student-brand-bar {
+    min-height: 56px;
+  }
+
+  .student-brand-bar .portal-menu-toggle {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 auto;
+    align-content: center;
+    justify-items: center;
+    gap: 5px;
+    margin-left: auto;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--gold);
+    background: #14251d;
+  }
+
+  .portal-menu-toggle span {
+    display: block;
+    width: 19px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  .role-sidebar:not(.menu-open) {
+    display: none;
+  }
+
+  .role-sidebar.menu-open {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: block;
+    width: auto;
+    height: auto;
+    max-height: none;
+    padding: 112px 12px 16px;
+    border: 0;
+    background: #06110dd9;
+  }
+
+  .role-sidebar.menu-open .navigation,
+  .role-sidebar.menu-open .teacher-navigation {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    max-height: calc(100dvh - 132px);
+    overflow: auto;
+    margin: 0 auto;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--sidebar);
+    box-shadow: 0 16px 38px #0008;
+  }
+
+  .role-sidebar.menu-open .navigation .nav-link,
+  .role-sidebar.menu-open .navigation .teacher-nav-link,
+  .role-sidebar.menu-open .navigation .teacher-nav-parent {
+    width: 100%;
+    min-height: 46px;
+    text-align: left;
+  }
+
+  .role-sidebar.menu-open .navigation > .nav-group {
+    width: 100%;
+  }
+
+  .role-sidebar.menu-open .teacher-navigation .teacher-sub-navigation:not(.hidden) {
+    position: static;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    margin: 2px 0 6px 8px;
+    box-shadow: none;
+  }
+
+  .role-sidebar.menu-open .sidebar-logout-button {
+    margin: 8px 0 0;
+  }
+
+  .role-dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .role-dashboard.has-welcome-bar .role-sidebar,
+  .role-sidebar {
+    position: relative;
+    inset: auto;
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 8px 10px;
+  }
+
+  .role-sidebar .navigation,
+  .role-sidebar .teacher-navigation {
+    display: flex;
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin: 0;
+    padding: 2px 0 5px;
+    scrollbar-width: thin;
+  }
+
+  .role-sidebar .teacher-navigation {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .role-sidebar .navigation > .nav-group {
+    position: relative;
+    flex: 0 0 auto;
+  }
+
+  .role-sidebar .navigation .nav-link,
+  .role-sidebar .navigation .teacher-nav-link,
+  .role-sidebar .navigation .teacher-nav-parent {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 40px;
+    padding: 9px 12px;
+    white-space: nowrap;
+  }
+
+  .teacher-navigation .teacher-sub-navigation:not(.hidden) {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 10;
+    display: grid;
+    width: min(260px, calc(100vw - 28px));
+    max-height: min(55vh, 360px);
+    overflow-y: auto;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #14251d;
+    box-shadow: 0 12px 26px #0007;
+  }
+
+  .role-dashboard-main {
+    align-self: start;
+    min-width: 0;
+    padding: 16px 12px 28px;
+  }
+
+  .teacher-dashboard .teacher-workspace,
+  .teacher-workspace {
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .teacher-content,
+  .teacher-page {
+    min-width: 0;
+  }
+
+  .profile-details-card,
+  .portal-section {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .profile-details-grid,
+  .portal-summary,
+  .stats-grid,
+  .leave-balance-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-detail-item {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .profile-detail-item dd,
+  .profile-detail-item dt {
+    overflow-wrap: anywhere;
+  }
+
+  .portal-class-controls,
+  .teacher-attendance-actions,
+  .page-heading-row {
+    align-items: stretch;
+  }
+
+  .portal-class-controls > *,
+  .teacher-attendance-actions > *,
+  .page-heading-row > .button {
+    max-width: 100%;
+  }
+
+  .portal-table,
+  .teacher-attendance-details {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-card,
+  .login-card {
+    width: min(100% - 24px, 520px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font-size: 16px;
+  }
+
+  .role-dashboard.has-welcome-bar .role-sidebar:not(.menu-open) {
+    display: none;
+  }
+
+  .role-dashboard.has-welcome-bar .role-sidebar.menu-open {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: block;
+    width: auto;
+    height: auto;
+    padding: 112px 12px 16px;
+    border: 0;
+    background: #06110dd9;
   }
 }
