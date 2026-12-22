@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { WebView } from "react-native-webview";
+import VisitorScreen from "./src/screens/VisitorScreen";
 
 const PORTAL_URL = "https://glorious-erp.onrender.com/";
 const PORTAL_HOST = "glorious-erp.onrender.com";
@@ -44,14 +45,19 @@ export default function App() {
   const webView = useRef(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [visitorOpen, setVisitorOpen] = useState(false);
 
   const handleAndroidBack = useCallback(() => {
+    if (visitorOpen) {
+      setVisitorOpen(false);
+      return true;
+    }
     if (canGoBack && webView.current) {
       webView.current.goBack();
       return true;
     }
     return false;
-  }, [canGoBack]);
+  }, [canGoBack, visitorOpen]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", handleAndroidBack);
@@ -63,6 +69,10 @@ export default function App() {
     try {
       parsed = new URL(request.url);
     } catch {
+      return false;
+    }
+    if (parsed.hostname === "glorioushigh-tech-school.netlify.app") {
+      setVisitorOpen(true);
       return false;
     }
     if (parsed.hostname === PORTAL_HOST && parsed.protocol === "https:") {
@@ -110,7 +120,11 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.container} edges={["top", "left", "right", "bottom"]}>
         <StatusBar style="light" backgroundColor="#0e1e18" />
-        <WebView
+        {visitorOpen ? (
+          <VisitorScreen onBack={() => setVisitorOpen(false)} />
+        ) : (
+          <>
+            <WebView
           ref={webView}
           source={{ uri: PORTAL_URL }}
           style={styles.webView}
@@ -141,6 +155,8 @@ export default function App() {
           pullToRefreshEnabled
         />
         {loading ? <View pointerEvents="none" style={styles.loadingOverlay}><ActivityIndicator size="small" color="#f4b52f" /></View> : null}
+          </>
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );

@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { colors, ui } from "../theme";
 import { getApiBaseUrl, setApiBaseUrl } from "../api/client";
 import { AppModal } from "../components/PortalShell";
+import VisitorScreen from "./VisitorScreen";
 
 const ROLE_CARDS = [
   {
@@ -38,6 +39,12 @@ const ROLE_CARDS = [
     title: "Owner",
     subtitle: "Administration & Reports",
     icon: "shield-checkmark-outline"
+  },
+  {
+    key: "visitor",
+    title: "Visitor",
+    subtitle: "Explore School & Admissions",
+    icon: "information-circle-outline"
   }
 ];
 
@@ -45,6 +52,11 @@ export default function WelcomeScreen({ onSelectRole }) {
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const [serverUrl, setServerUrl] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
+  const [visitorOpen, setVisitorOpen] = useState(false);
+
+  if (visitorOpen) {
+    return <VisitorScreen onBack={() => setVisitorOpen(false)} />;
+  }
 
   useEffect(() => {
     getApiBaseUrl().then(setServerUrl).catch(() => {});
@@ -95,7 +107,7 @@ export default function WelcomeScreen({ onSelectRole }) {
               key={role.key}
               style={styles.roleCard}
               activeOpacity={0.85}
-              onPress={() => onSelectRole(role.key)}
+              onPress={() => (role.key === "visitor" ? setVisitorOpen(true) : onSelectRole(role.key))}
             >
               <View style={styles.roleIconCircle}>
                 <Ionicons name={role.icon} size={30} color={colors.gold} />
