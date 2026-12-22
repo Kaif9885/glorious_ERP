@@ -81,17 +81,25 @@ export async function apiRequest(path, options = {}) {
   };
 
   let response;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20_000);
   try {
     response = await fetch(`${baseUrl}${path}`, {
       ...options,
-      headers
+      headers,
+      signal: options.signal || controller.signal
     });
   } catch (networkError) {
+    const isTimeout = networkError?.name === "AbortError";
     const error = new Error(
-      `Cannot reach server at ${baseUrl}. Make sure the backend is running and your phone/emulator uses the right Server URL.`
+      isTimeout
+        ? "Request timed out. Please check your connection and try again."
+        : `Cannot reach server at ${baseUrl}. Make sure the backend is running and your phone/emulator uses the right Server URL.`
     );
-    error.status = 0;
+    error.status = isTimeout ? 408 : 0;
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   let data = {};

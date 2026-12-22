@@ -101,10 +101,15 @@ async function loadTeacherAttendance({ clearError = true } = {}) {
   if (clearError) {
     teacherAttendanceError.textContent = "";
   }
-  const [{ todayRecord, today }, { teacher }] = await Promise.all([
+  const [attendanceRes, meRes] = await Promise.all([
     request("/api/mentor/attendance/my"),
-    request("/api/mentor/me")
+    currentTeacher ? Promise.resolve({ teacher: currentTeacher }) : request("/api/mentor/me")
   ]);
+  const { todayRecord, today } = attendanceRes;
+  const { teacher } = meRes;
+  if (!currentTeacher && teacher) {
+    currentTeacher = teacher;
+  }
   const checkInButton = document.querySelector("#teacher-check-in");
   const checkOutButton = document.querySelector("#teacher-check-out");
   const dayAndDate = new Date(`${today}T00:00:00Z`).toLocaleDateString("en-IN", {

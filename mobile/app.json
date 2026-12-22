@@ -4,7 +4,7 @@
     "slug": "glorious-high-tech-school",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/ghsc-logo-transparent.png",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0e1e18",
     "splash": {
@@ -24,7 +24,7 @@
       "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#0e1e18",
-        "foregroundImage": "./assets/ghsc-logo-transparent.png"
+        "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "permissions": [
         "INTERNET",
@@ -35,7 +35,7 @@
       ]
     },
     "web": {
-      "favicon": "./assets/ghsc-logo-transparent.png"
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       [

@@ -30,7 +30,11 @@ app.use("/api", (req, res, next) => {
   next();
 });
 app.use((req, res, next) => {
-  if (req.method === "GET" && !req.path.startsWith("/assets/")) {
+  if (
+    req.method === "GET" &&
+    !req.path.startsWith("/assets/") &&
+    !/\.(?:js|css|png|jpg|jpeg|gif|svg|ico|webp|woff2?)$/i.test(req.path)
+  ) {
     res.setHeader("Cache-Control", "no-store");
   }
   next();
@@ -82,28 +86,50 @@ app.use((req, res, next) => {
   }
   sessionMiddlewares[sessionName](req, res, next);
 });
+const AUTH_CACHE_TTL_MS = 30_000;
+const mobileTokenCache = new Map();
+const activeUserCache = new Map();
+
+function pruneCache(cache, maxSize = 500) {
+  if (cache.size <= maxSize) return;
+  const firstKey = cache.keys().next().value;
+  if (firstKey !== undefined) cache.delete(firstKey);
+}
+
 app.use("/api", async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     if (!req.session.user && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
       const token = authHeader.slice(7).trim();
       if (token) {
-        const tokenRow = await db.prepare(
-          `SELECT mobile_tokens.token, mobile_tokens.login_session_id AS "loginSessionId",
-                  mobile_tokens.attendance_teacher_id AS "attendanceTeacherId",
-                  mobile_tokens.expires_at AS "expiresAt",
-                  COALESCE(users.id, students.id) AS id,
-                  COALESCE(users.userid, students.student_id) AS userid,
-                  COALESCE(users.name, students.name) AS "fullName",
-                  COALESCE(users.role, 'student') AS role,
-                  COALESCE(users.school_code, students.school_code) AS "schoolCode",
-                  COALESCE(users.phone, students.mobile_no) AS phone
-           FROM mobile_tokens
-           LEFT JOIN users ON users.id = mobile_tokens.user_id
-           LEFT JOIN students ON students.id = mobile_tokens.student_id
-           WHERE mobile_tokens.token = ?
-             AND COALESCE(users.is_active, students.is_active) = 1`
-        ).get(token);
+        const now = Date.now();
+        const cached = mobileTokenCache.get(token);
+        let tokenRow = null;
+        if (cached && cached.cachedUntil > now) {
+          tokenRow = cached.tokenRow;
+        } else {
+          mobileTokenCache.delete(token);
+          tokenRow = await db.prepare(
+            `SELECT mobile_tokens.token, mobile_tokens.login_session_id AS "loginSessionId",
+                    mobile_tokens.attendance_teacher_id AS "attendanceTeacherId",
+                    mobile_tokens.expires_at AS "expiresAt",
+                    COALESCE(users.id, students.id) AS id,
+                    COALESCE(users.userid, students.student_id) AS userid,
+                    COALESCE(users.name, students.name) AS "fullName",
+                    COALESCE(users.role, 'student') AS role,
+                    COALESCE(users.school_code, students.school_code) AS "schoolCode",
+                    COALESCE(users.phone, students.mobile_no) AS phone
+             FROM mobile_tokens
+             LEFT JOIN users ON users.id = mobile_tokens.user_id
+             LEFT JOIN students ON students.id = mobile_tokens.student_id
+             WHERE mobile_tokens.token = ?
+               AND COALESCE(users.is_active, students.is_active) = 1`
+          ).get(token);
+          if (tokenRow) {
+            pruneCache(mobileTokenCache, 500);
+            mobileTokenCache.set(token, { tokenRow, cachedUntil: now + AUTH_CACHE_TTL_MS });
+          }
+        }
         if (tokenRow && tokenRow.expiresAt > new Date().toISOString()) {
           req.session.user = {
             id: tokenRow.id,
@@ -474,15 +500,35 @@ function requireAuthenticated(req, res, next) {
   next();
 }
 
+async function isActiveEntityCached(table, id, role) {
+  const key = `${table}:${id}:${role || ""}`;
+  const now = Date.now();
+  const cached = activeUserCache.get(key);
+  if (cached && cached.cachedUntil > now) {
+    return cached.active;
+  }
+  const row = table === "students"
+    ? await db.prepare(
+        `SELECT id FROM students WHERE id = ? AND school_code = ? AND is_active = 1`
+      ).get(id, schoolCode)
+    : await db.prepare(
+        `SELECT id FROM users WHERE id = ? AND role = ? AND school_code = ? AND is_active = 1`
+      ).get(id, role, schoolCode);
+  const active = Boolean(row);
+  if (active) {
+    pruneCache(activeUserCache, 1000);
+    activeUserCache.set(key, { active: true, cachedUntil: now + AUTH_CACHE_TTL_MS });
+  } else {
+    activeUserCache.delete(key);
+  }
+  return active;
+}
+
 async function requireMentor(req, res, next) {
   if (req.session.user?.role !== "teacher" || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in as a teacher." });
   }
-  const activeTeacher = await db.prepare(
-    `SELECT id FROM users
-     WHERE id = ? AND role = 'teacher' AND school_code = ? AND is_active = 1`
-  ).get(req.session.user.id, schoolCode);
-  if (!activeTeacher) {
+  if (!(await isActiveEntityCached("users", req.session.user.id, "teacher"))) {
     return res.status(401).json({ error: "This teacher account is no longer active." });
   }
 
@@ -493,11 +539,7 @@ async function requireStudent(req, res, next) {
   if (req.session.user?.role !== "student" || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in with your mobile number and password." });
   }
-  const activeStudent = await db.prepare(
-    `SELECT id FROM students
-     WHERE id = ? AND school_code = ? AND is_active = 1`
-  ).get(req.session.user.id, schoolCode);
-  if (!activeStudent) {
+  if (!(await isActiveEntityCached("students", req.session.user.id, "student"))) {
     return res.status(401).json({ error: "This student account is no longer active." });
   }
 
@@ -508,11 +550,7 @@ async function requireDriver(req, res, next) {
   if (req.session.user?.role !== "driver" || req.session.user.schoolCode !== schoolCode) {
     return res.status(401).json({ error: "Please sign in as a driver." });
   }
-  const activeDriver = await db.prepare(
-    `SELECT id FROM users
-     WHERE id = ? AND role = 'driver' AND school_code = ? AND is_active = 1`
-  ).get(req.session.user.id, schoolCode);
-  if (!activeDriver) {
+  if (!(await isActiveEntityCached("users", req.session.user.id, "driver"))) {
     return res.status(401).json({ error: "This driver account is no longer active." });
   }
 
@@ -580,6 +618,7 @@ async function endPortalSession(req, res, next, cookieName) {
     ).run(new Date().toISOString(), req.session.loginSessionId);
   }
   if (req.mobileToken) {
+    mobileTokenCache.delete(req.mobileToken);
     await db.prepare("DELETE FROM mobile_tokens WHERE token = ?").run(req.mobileToken);
     return req.session.destroy(() => {
       res.json({ message: "Logged out." });
@@ -1776,6 +1815,7 @@ app.get("/api/me", requireAuthenticated, async (req, res) => {
   const active = await isSessionActiveForRole(req.session.user, req.session.user.role);
   if (!active) {
     if (req.mobileToken) {
+      mobileTokenCache.delete(req.mobileToken);
       await db.prepare("DELETE FROM mobile_tokens WHERE token = ?").run(req.mobileToken);
     }
     return req.session.destroy(() => {
@@ -4009,6 +4049,7 @@ app.post("/api/teacher-attendance/login", requireAdmin, async (req, res) => {
   ).run(teacher.id, today, checkIn);
   req.session.attendanceTeacherId = teacher.id;
   if (req.mobileToken) {
+    mobileTokenCache.delete(req.mobileToken);
     await db.prepare(
       "UPDATE mobile_tokens SET attendance_teacher_id = ? WHERE token = ?"
     ).run(teacher.id, req.mobileToken);
@@ -4799,7 +4840,14 @@ app.get("/developer", (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "developer.html"));
 });
 
-app.use(express.static(path.join(__dirname, "..", "frontend")));
+app.use(express.static(path.join(__dirname, "..", "frontend"), {
+  maxAge: "1m",
+  setHeaders(res, filePath) {
+    if (filePath.endsWith(".html")) {
+      res.setHeader("Cache-Control", "no-store");
+    }
+  }
+}));
 
 app.use((error, req, res, next) => {
   console.error(error);

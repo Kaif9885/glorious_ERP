@@ -20,7 +20,7 @@ if (!connectionString) {
 
 const pool = new Pool({
   connectionString,
-  max: Number(process.env.PGPOOL_MAX || 5),
+  max: Number(process.env.PGPOOL_MAX || 15),
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 15_000,
   keepAlive: true,
