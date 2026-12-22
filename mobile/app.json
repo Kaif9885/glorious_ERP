@@ -45,7 +45,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/with-android-size-optimization"
     ],
     "extra": {
       "eas": {
