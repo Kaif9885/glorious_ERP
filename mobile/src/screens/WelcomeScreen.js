@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { colors, ui } from "../theme";
 import { getApiBaseUrl, setApiBaseUrl } from "../api/client";
 import { AppModal } from "../components/PortalShell";
+import UserGuideModal from "../components/UserGuideModal";
 
 const VISITOR_URL = "https://glorioushigh-tech-school.netlify.app/";
 
@@ -150,6 +151,7 @@ export default function WelcomeScreen({ onSelectRole }) {
           </TouchableOpacity>
         </View>
       </AppModal>
+      <UserGuideModal storageSuffix="welcome" />
     </SafeAreaView>
   );
 }
