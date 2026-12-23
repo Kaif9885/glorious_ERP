@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS referrals (
   student_name TEXT NOT NULL DEFAULT '',
   mobile_number TEXT NOT NULL,
   position TEXT NOT NULL,
+  area TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
   reward_amount INTEGER NOT NULL DEFAULT 0 CHECK (reward_amount >= 0),
   reward_status TEXT NOT NULL DEFAULT 'pending' CHECK (reward_status IN ('pending', 'approved', 'paid', 'rejected')),
@@ -305,6 +306,13 @@ CREATE TABLE IF NOT EXISTS student_password_access_log (
   accessor_type TEXT NOT NULL CHECK (accessor_type IN ('developer', 'admin', 'teacher')),
   accessor_user_id INTEGER REFERENCES users(id),
   accessed_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  setting_key TEXT PRIMARY KEY,
+  setting_value TEXT NOT NULL DEFAULT '',
+  is_secret INTEGER NOT NULL DEFAULT 0 CHECK (is_secret IN (0, 1)),
+  updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
 );
 
 CREATE INDEX IF NOT EXISTS attendance_date_idx ON attendance (attendance_date);

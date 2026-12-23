@@ -23,6 +23,7 @@ import {
   addDaysToDate,
   currentMonthString,
   formatApprovalStep,
+  formatClassLabel,
   formatDate,
   formatDateTime,
   formatDuration,
@@ -94,8 +95,10 @@ export default function TeacherDashboard({ user, onLogout }) {
   const [editingReferralId, setEditingReferralId] = useState(null);
   const [referralForm, setReferralForm] = useState({
     name: "",
+    studentName: "",
+    className: "",
     mobileNumber: "",
-    position: "",
+    area: "",
     notes: ""
   });
 
@@ -324,13 +327,15 @@ export default function TeacherDashboard({ user, onLogout }) {
       setEditingReferralId(item.id);
       setReferralForm({
         name: item.name || "",
+        studentName: item.studentName || "",
+        className: item.className || item.position || "",
         mobileNumber: item.mobileNumber || "",
-        position: item.position || "",
+        area: item.area || "",
         notes: item.notes || ""
       });
     } else {
       setEditingReferralId(null);
-      setReferralForm({ name: "", mobileNumber: "", position: "", notes: "" });
+      setReferralForm({ name: "", studentName: "", className: "", mobileNumber: "", area: "", notes: "" });
     }
     setReferralModalVisible(true);
   };
@@ -346,8 +351,10 @@ export default function TeacherDashboard({ user, onLogout }) {
         method,
         body: JSON.stringify({
           name: referralForm.name.trim(),
+          studentName: referralForm.studentName.trim(),
+          className: referralForm.className.trim(),
           mobileNumber: referralForm.mobileNumber.trim(),
-          position: referralForm.position.trim(),
+          area: referralForm.area.trim(),
           notes: referralForm.notes.trim()
         })
       });
@@ -447,13 +454,13 @@ export default function TeacherDashboard({ user, onLogout }) {
       setEditingStudentUserId(student.userId);
       setStudentForm({
         firstName: student.firstName || "",
-        studentId: student.studentId || "",
         rollNumber: student.rollNumber || "",
-        mobile: student.mobile || ""
+        mobile: student.mobile || "",
+        area: student.area || ""
       });
     } else {
       setEditingStudentUserId(null);
-      setStudentForm({ firstName: "", studentId: "", rollNumber: "", mobile: "" });
+      setStudentForm({ firstName: "", rollNumber: "", mobile: "", area: "" });
     }
     setAddStudentVisible(true);
   };
@@ -470,16 +477,19 @@ export default function TeacherDashboard({ user, onLogout }) {
         method,
         body: JSON.stringify({
           firstName: studentForm.firstName.trim(),
-          studentId: studentForm.studentId.trim(),
           rollNumber: studentForm.rollNumber.trim(),
           mobile: studentForm.mobile.trim(),
+          area: (studentForm.area || "").trim(),
           classNumber: selectedClass
         })
       });
       setAddStudentVisible(false);
       setEditingStudentUserId(null);
-      setStudentForm({ firstName: "", studentId: "", rollNumber: "", mobile: "" });
-      showBanner(res.message || "Student saved.", "success");
+      setStudentForm({ firstName: "", rollNumber: "", mobile: "", area: "" });
+      const msg = res.temporaryPassword
+        ? `${res.message} Student ID: ${res.studentId} · Password: ${res.temporaryPassword}`
+        : res.message || "Student saved.";
+      showBanner(msg, "success");
       await Promise.all([loadCore(), loadClassStudents(selectedClass)]);
     } catch (err) {
       showBanner(err.message, "error");
@@ -743,13 +753,16 @@ export default function TeacherDashboard({ user, onLogout }) {
                     />
                   </View>
                   <Text style={ui.muted}>
-                    Class: {item.position || "-"} • Mobile: {item.mobileNumber}
+                    Student: {item.studentName || "-"} • Class: {item.className || item.position || "-"}
+                  </Text>
+                  <Text style={ui.muted}>
+                    Mobile: {item.mobileNumber} • Area: {item.area || "-"}
                   </Text>
                   <Text style={ui.muted}>
                     Reward: {formatSalary(item.rewardAmount)}
                     {item.rewardNotes ? ` • ${item.rewardNotes}` : ""}
                   </Text>
-                  {item.notes ? <Text style={ui.muted}>Details: {item.notes}</Text> : null}
+                  {item.notes ? <Text style={ui.muted}>Notes: {item.notes}</Text> : null}
                   {item.rewardStatus === "pending" ? (
                     <View style={ui.rowWrap}>
                       <TouchableOpacity
@@ -888,7 +901,7 @@ export default function TeacherDashboard({ user, onLogout }) {
                     return (
                       <Text style={ui.muted}>
                         {students.length === 0
-                          ? `No students enrolled in Class ${selectedClass}.`
+                          ? `No students enrolled in ${formatClassLabel(selectedClass)}.`
                           : "No students match your search."}
                       </Text>
                     );
@@ -1251,7 +1264,7 @@ export default function TeacherDashboard({ user, onLogout }) {
             <Text style={ui.muted}>Mentor Classes</Text>
             <Text style={styles.rowTitle}>
               {teacher?.mentorClasses?.length
-                ? teacher.mentorClasses.map((c) => `Class ${c}`).join(", ")
+                ? teacher.mentorClasses.map((c) => formatClassLabel(c)).join(", ")
                 : "None"}
             </Text>
           </View>
@@ -1344,13 +1357,29 @@ export default function TeacherDashboard({ user, onLogout }) {
         title={editingReferralId ? "Edit Referral" : "Add Referral"}
         onClose={() => setReferralModalVisible(false)}
       >
-        <Text style={ui.label}>Referred person's name</Text>
+        <Text style={ui.label}>Referral person's name</Text>
         <TextInput
           style={ui.input}
           placeholder="Full name"
           placeholderTextColor={colors.muted}
           value={referralForm.name}
           onChangeText={(v) => setReferralForm((p) => ({ ...p, name: v }))}
+        />
+        <Text style={ui.label}>Student name</Text>
+        <TextInput
+          style={ui.input}
+          placeholder="Student full name"
+          placeholderTextColor={colors.muted}
+          value={referralForm.studentName}
+          onChangeText={(v) => setReferralForm((p) => ({ ...p, studentName: v }))}
+        />
+        <Text style={ui.label}>Class</Text>
+        <TextInput
+          style={ui.input}
+          placeholder="e.g. Class 5"
+          placeholderTextColor={colors.muted}
+          value={referralForm.className}
+          onChangeText={(v) => setReferralForm((p) => ({ ...p, className: v }))}
         />
         <Text style={ui.label}>Mobile number</Text>
         <TextInput
@@ -1362,19 +1391,19 @@ export default function TeacherDashboard({ user, onLogout }) {
           value={referralForm.mobileNumber}
           onChangeText={(v) => setReferralForm((p) => ({ ...p, mobileNumber: v }))}
         />
-        <Text style={ui.label}>Class</Text>
+        <Text style={ui.label}>Area</Text>
         <TextInput
           style={ui.input}
-          placeholder="e.g. Class 5"
+          placeholder="Area / Locality"
           placeholderTextColor={colors.muted}
-          value={referralForm.position}
-          onChangeText={(v) => setReferralForm((p) => ({ ...p, position: v }))}
+          value={referralForm.area}
+          onChangeText={(v) => setReferralForm((p) => ({ ...p, area: v }))}
         />
-        <Text style={ui.label}>Details</Text>
+        <Text style={ui.label}>Notes (optional)</Text>
         <TextInput
           style={[ui.input, ui.multiline]}
           multiline
-          placeholder="Additional details..."
+          placeholder="Additional notes..."
           placeholderTextColor={colors.muted}
           value={referralForm.notes}
           onChangeText={(v) => setReferralForm((p) => ({ ...p, notes: v }))}
@@ -1424,31 +1453,22 @@ export default function TeacherDashboard({ user, onLogout }) {
         title={
           editingStudentUserId
             ? "Edit Student"
-            : `Add Student to Class ${selectedClass || ""}`
+            : `Add Student to ${formatClassLabel(selectedClass)}`
         }
         onClose={() => {
           setAddStudentVisible(false);
           setEditingStudentUserId(null);
         }}
       >
-        <Text style={ui.label}>Student First Name</Text>
+        <Text style={ui.label}>Student Name</Text>
         <TextInput
           style={ui.input}
-          placeholder="e.g. Aarav"
+          placeholder="e.g. Aarav Kumar"
           placeholderTextColor={colors.muted}
           value={studentForm.firstName}
           onChangeText={(v) => setStudentForm((p) => ({ ...p, firstName: v }))}
         />
-        <Text style={ui.label}>Student ID</Text>
-        <TextInput
-          style={ui.input}
-          placeholder="e.g. STU010"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="characters"
-          value={studentForm.studentId}
-          onChangeText={(v) => setStudentForm((p) => ({ ...p, studentId: v }))}
-        />
-        <Text style={ui.label}>Roll Number</Text>
+        <Text style={ui.label}>Roll Number (optional — auto-assigned if blank)</Text>
         <TextInput
           style={ui.input}
           placeholder="e.g. 10"
@@ -1456,7 +1476,7 @@ export default function TeacherDashboard({ user, onLogout }) {
           value={studentForm.rollNumber}
           onChangeText={(v) => setStudentForm((p) => ({ ...p, rollNumber: v }))}
         />
-        <Text style={ui.label}>10-Digit Mobile (Password)</Text>
+        <Text style={ui.label}>Mobile Number</Text>
         <TextInput
           style={ui.input}
           keyboardType="phone-pad"
@@ -1465,6 +1485,14 @@ export default function TeacherDashboard({ user, onLogout }) {
           placeholderTextColor={colors.muted}
           value={studentForm.mobile}
           onChangeText={(v) => setStudentForm((p) => ({ ...p, mobile: v }))}
+        />
+        <Text style={ui.label}>Area</Text>
+        <TextInput
+          style={ui.input}
+          placeholder="Area / Locality"
+          placeholderTextColor={colors.muted}
+          value={studentForm.area || ""}
+          onChangeText={(v) => setStudentForm((p) => ({ ...p, area: v }))}
         />
         <TouchableOpacity
           style={[ui.primaryButton, busy && styles.disabled]}

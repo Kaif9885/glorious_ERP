@@ -159,6 +159,7 @@ const db = {
       ALTER TABLE students ADD COLUMN IF NOT EXISTS exam_fee NUMERIC(10, 2) NOT NULL DEFAULT 0;
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_amount INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE referrals ADD COLUMN IF NOT EXISTS student_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE referrals ADD COLUMN IF NOT EXISTS area TEXT NOT NULL DEFAULT '';
       ALTER TABLE notices DROP CONSTRAINT IF EXISTS notices_audience_check;
       ALTER TABLE notices ADD CONSTRAINT notices_audience_check CHECK (audience IN ('all', 'teachers', 'drivers'));
       ALTER TABLE students DROP CONSTRAINT IF EXISTS students_class_number_check;

@@ -116,15 +116,15 @@
         </section>
 
         <section id="coaching-add-student-page" class="page-section hidden">
-          <div class="page-heading"><h1>Admin · Add new student</h1><p>Add a student account with a separate login ID and password.</p></div>
+          <div class="page-heading"><h1>Admin · Add new student</h1><p>Student ID and a secure initial password will be generated automatically if left blank.</p></div>
           <section class="content-card"><form id="coaching-add-student-form" class="form-stack coaching-admin-form">
             <input name="type" type="hidden" value="student">
             <label>Student name<input name="fullName" maxlength="100" required></label>
             <label>Class<select name="className" required><option value="">Select class</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option><option>Class 11</option><option>Class 12</option></select></label>
             <label>Mobile number<input name="mobile" type="tel" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" required></label>
             <label>Medium<select name="medium" required><option value="">Select medium</option><option>CBSE</option><option>BSEB</option></select></label>
-            <label>Student ID<input name="memberId" maxlength="30" required></label>
-            <label>Password<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="64" required></label>
+            <label>Student ID <span class="muted">(optional — auto-generated if blank)</span><input name="memberId" maxlength="30" placeholder="Auto-generated (e.g. GCS0001)"></label>
+            <label>Password <span class="muted">(optional — auto-generated if blank)</span><input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Auto-generated"></label>
             <button class="button button-primary" type="submit">Add new student</button>
           </form><p class="form-error" data-form-error="add-student" role="alert"></p><p class="success-message" data-form-success="add-student" role="status"></p></section>
           <section class="content-card coaching-records"><h2>Coaching students</h2><div id="coaching-student-list" class="table-card"></div></section>

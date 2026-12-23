@@ -260,7 +260,19 @@ document.querySelector("#coaching-add-teacher-form").addEventListener("submit", 
 
 document.querySelector("#coaching-add-student-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  submitCoachingForm(event.currentTarget, "/api/coaching/people", "add-student", loadCoachingPeopleWithReset);
+  const form = event.currentTarget;
+  setCoachingMessage("add-student", "");
+  const payload = Object.fromEntries(new FormData(form).entries());
+  coachingRequest("/api/coaching/people", { method: "POST", body: JSON.stringify(payload) })
+    .then(async (result) => {
+      form.reset();
+      const details = result.memberId
+        ? `Student added. ID: ${result.memberId}${result.temporaryPassword ? ` · Password: ${result.temporaryPassword}` : ""}`
+        : result.message || "Student added.";
+      setCoachingMessage("add-student", details);
+      await loadCoachingPeopleWithReset();
+    })
+    .catch((error) => setCoachingMessage("add-student", error.message, true));
 });
 
 async function loadCoachingPeopleWithReset() {

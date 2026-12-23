@@ -249,8 +249,8 @@
 
     <div id="mentor-student-modal" class="modal-backdrop hidden">
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mentor-student-modal-title">
-        <h2 id="mentor-student-modal-title">Add student to this class</h2>
-        <p class="muted">Student ID will be generated automatically after adding.</p>
+        <h2 id="mentor-student-modal-title">Add student</h2>
+        <p class="muted">Student ID and a secure initial password will be generated automatically.</p>
         <form id="mentor-student-form" class="form-stack">
           <label for="mentor-student-name">Student name</label>
           <input id="mentor-student-name" name="firstName" maxlength="100" required>
@@ -260,14 +260,12 @@
             <label for="mentor-student-id">Student ID (permanent)</label>
             <input id="mentor-student-id" maxlength="30" readonly>
           </div>
-          <div id="mentor-student-password-field">
-            <label for="mentor-student-password">Password (auto-generated)</label>
-            <input id="mentor-student-password" name="password" type="text" autocomplete="off" readonly>
-          </div>
-          <label for="mentor-student-roll">Roll number</label>
-          <input id="mentor-student-roll" name="rollNumber" maxlength="20" required>
-          <label for="mentor-student-mobile">Student mobile number</label>
+          <label for="mentor-student-roll">Roll number <span class="muted">(optional — auto-assigned if blank)</span></label>
+          <input id="mentor-student-roll" name="rollNumber" maxlength="20">
+          <label for="mentor-student-mobile">Mobile number</label>
           <input id="mentor-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="mentor-student-area">Area</label>
+          <input id="mentor-student-area" name="area" maxlength="120" required>
           <p id="mentor-student-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button id="mentor-student-submit-button" class="button button-primary" type="submit">Add student</button>
@@ -315,6 +313,8 @@
           <input id="teacher-referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
           <label for="teacher-referral-area">Area</label>
           <input id="teacher-referral-area" name="area" maxlength="100" required>
+          <label for="teacher-referral-notes">Notes <span class="muted">(optional)</span></label>
+          <textarea id="teacher-referral-notes" name="notes" rows="2" maxlength="1000"></textarea>
           <p id="teacher-referral-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button class="button button-primary" type="submit">Save</button>

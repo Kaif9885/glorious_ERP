@@ -78,10 +78,20 @@ export function addDaysToDate(dateStr, days) {
   return date.toISOString().slice(0, 10);
 }
 
+export function formatClassLabel(classNumber) {
+  const num = Number(classNumber);
+  if (num === -2) return "Nursery";
+  if (num === -1) return "LKG";
+  if (num === 0) return "UKG";
+  if (Number.isFinite(num)) return `Class ${num}`;
+  return "—";
+}
+
 export function formatRequestStatus(status) {
   return {
     pending_md: "Pending Managing Director",
     pending_principal: "Pending Principal",
+    pending_director: "Pending Director",
     approved: "Approved",
     rejected: "Rejected",
     pending: "Pending",

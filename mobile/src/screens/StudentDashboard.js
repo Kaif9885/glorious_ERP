@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native
 import { apiRequest } from "../api/client";
 import { colors, ui } from "../theme";
 import { MonthSelector, PortalShell, StatusPill } from "../components/PortalShell";
-import { currentMonthString, formatDate } from "../utils/format";
+import { currentMonthString, formatClassLabel, formatDate } from "../utils/format";
 
 const NAV_ITEMS = [
   { key: "attendance", label: "My Attendance", icon: "calendar-outline" },
@@ -32,9 +32,13 @@ export default function StudentDashboard({ onLogout }) {
       setAttendance(attData);
       setNotices(noticeData.notices || []);
     } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        onLogout();
+        return;
+      }
       setError(err.message);
     }
-  }, [month]);
+  }, [month, onLogout]);
 
   useEffect(() => {
     loadAll(month);
@@ -102,7 +106,7 @@ export default function StudentDashboard({ onLogout }) {
                   </View>
                 ))
               ) : (
-                <Text style={ui.muted}>Is mahine abhi attendance mark nahi hui hai.</Text>
+                <Text style={ui.muted}>No attendance marked for this month yet.</Text>
               )}
             </View>
           </>
@@ -123,7 +127,7 @@ export default function StudentDashboard({ onLogout }) {
               ))
             ) : (
               <View style={ui.card}>
-                <Text style={ui.muted}>Abhi koi notice publish nahi hua hai.</Text>
+                <Text style={ui.muted}>No notices have been published yet.</Text>
               </View>
             )}
           </View>
@@ -137,7 +141,7 @@ export default function StudentDashboard({ onLogout }) {
                 ["Full Name", student.firstName],
                 ["Student ID", student.studentId],
                 ["Roll Number", student.rollNumber],
-                ["Class", student.classNumber ? `Class ${student.classNumber}` : "—"],
+                ["Class", student.classNumber === null || student.classNumber === undefined ? "—" : formatClassLabel(student.classNumber)],
                 ["Mobile Number", student.phone || "Not set"],
                 ["Class Mentor", student.mentorName || "Not assigned"],
                 ["School Code", student.schoolCode || "—"],

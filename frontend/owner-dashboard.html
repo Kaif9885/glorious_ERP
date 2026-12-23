@@ -348,14 +348,22 @@
             <form id="referral-form" class="form-stack">
               <label for="referral-teacher-id">Teacher ID</label>
               <input id="referral-teacher-id" name="teacherId" data-teacher-id readonly required>
-              <label for="referral-name">Referred person's name</label>
+              <label for="referral-name">Referral person's name</label>
               <input id="referral-name" name="name" maxlength="100" required>
+              <label for="referral-student-name">Student name</label>
+              <input id="referral-student-name" name="studentName" maxlength="100" required>
+              <label for="referral-position">Class</label>
+              <select id="referral-position" name="className" required>
+                <option value="">Choose class</option><option>Nursery</option><option>LKG</option><option>UKG</option>
+                <option>Class 1</option><option>Class 2</option><option>Class 3</option><option>Class 4</option><option>Class 5</option>
+                <option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option>
+              </select>
               <label for="referral-mobile">Mobile number</label>
               <input id="referral-mobile" name="mobileNumber" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
-              <label for="referral-position">Class</label>
-              <input id="referral-position" name="position" maxlength="100" required>
-              <label for="referral-notes">Details</label>
-              <textarea id="referral-notes" name="notes" rows="3" maxlength="1000"></textarea>
+              <label for="referral-area">Area</label>
+              <input id="referral-area" name="area" maxlength="100" required>
+              <label for="referral-notes">Notes <span class="muted">(optional)</span></label>
+              <textarea id="referral-notes" name="notes" rows="2" maxlength="1000"></textarea>
               <p id="referral-error" class="form-error" role="alert"></p>
               <button class="button button-primary" type="submit">Submit referral</button>
             </form>
@@ -475,8 +483,10 @@
               <p class="muted">Student ID is generated automatically after adding.</p>
               <label for="assigned-student-roll">Roll number (automatic)</label>
               <input id="assigned-student-roll" name="rollNumber" readonly>
-              <label for="assigned-student-mobile">Student mobile number (password)</label>
+              <label for="assigned-student-mobile">Mobile number</label>
               <input id="assigned-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+              <label for="assigned-student-area">Area</label>
+              <input id="assigned-student-area" name="area" maxlength="120" required>
               <p id="assigned-student-error" class="form-error" role="alert"></p>
               <button class="button button-primary" type="submit">Add student</button>
             </form>
@@ -635,32 +645,6 @@
       </section>
     </div>
 
-    <div id="driver-route-modal" class="modal-backdrop hidden">
-      <section class="modal-card" style="width:min(480px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-route-modal-title">
-        <h2 id="driver-route-modal-title">Set Driver Route</h2>
-        <p id="driver-route-driver-label" class="muted" style="margin:0 0 12px;font-size:11px;"></p>
-        <form id="driver-route-form" class="form-stack">
-          <label for="driver-route-name">Route name</label>
-          <input id="driver-route-name" name="routeName" maxlength="100" placeholder="For example, Route 1 - Main Road to School" required>
-          <label for="driver-route-tolerance">Allowed off-route distance (meters)</label>
-          <input id="driver-route-tolerance" name="toleranceMeters" type="number" min="20" max="5000" step="1" value="150" required>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <label for="driver-route-waypoints" style="margin:0;">Route stops (one "latitude, longitude" per line)</label>
-            <button id="append-current-gps-waypoint" class="security-code-refresh" type="button">Add current GPS</button>
-          </div>
-          <textarea id="driver-route-waypoints" name="waypoints" rows="5" placeholder="28.6139, 77.2090&#10;28.6160, 77.2120&#10;28.6200, 77.2150" required></textarea>
-          <p id="driver-route-error" class="form-error" role="alert"></p>
-          <div class="modal-actions" style="justify-content:space-between;">
-            <div style="display:flex;gap:8px;">
-              <button class="button button-primary" type="submit">Save route</button>
-              <button id="cancel-driver-route-button" class="button button-secondary" type="button">Cancel</button>
-            </div>
-            <button id="clear-driver-route-button" class="button button-secondary" type="button" style="color:var(--red);">Clear route</button>
-          </div>
-        </form>
-      </section>
-    </div>
-
     <div id="driver-warnings-modal" class="modal-backdrop hidden">
       <section class="modal-card" style="width:min(680px,100%);" role="dialog" aria-modal="true" aria-labelledby="driver-warnings-modal-title">
         <h2 id="driver-warnings-modal-title">Off-Route Warnings</h2>
@@ -707,6 +691,7 @@
           <select id="resignation-review-status" name="status" required>
             <option value="pending_md">Pending Managing Director</option>
             <option value="pending_principal">Pending Principal (MD Approved)</option>
+            <option value="pending_director">Pending Director (Principal Approved)</option>
             <option value="approved">Approved</option>
             <option value="rejected">Rejected</option>
           </select>
@@ -767,7 +752,7 @@
             <label for="management-tuition-fee">Tuition fee (₹)<input id="management-tuition-fee" name="tuitionFee" type="number" min="0" step="0.01" value="0" required></label>
             <label for="management-exam-fee">Exam fee (₹)<input id="management-exam-fee" name="examFee" type="number" min="0" step="0.01" value="0" required></label>
           </div>
-          <p class="muted">Roll number will be assigned automatically. The mobile number will be the initial password.</p>
+          <p class="muted">Roll number and a secure initial password will be generated automatically.</p>
           <p id="management-student-form-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button class="button button-primary" type="submit">Save admission</button>
@@ -796,6 +781,8 @@
           <input id="management-edit-student-roll" name="rollNumber" maxlength="20" required>
           <label for="management-edit-student-mobile">Mobile</label>
           <input id="management-edit-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
+          <label for="management-edit-student-area">Area</label>
+          <input id="management-edit-student-area" name="area" maxlength="120">
           <label for="management-edit-student-password">New password <span class="muted">(leave blank to keep current)</span></label>
           <input id="management-edit-student-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password">
           <p id="management-edit-student-error" class="form-error" role="alert"></p>

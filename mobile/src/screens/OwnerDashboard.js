@@ -23,6 +23,7 @@ import {
   addDaysToDate,
   currentMonthString,
   formatApprovalStep,
+  formatClassLabel,
   formatDate,
   formatDateTime,
   formatRequestStatus,
@@ -107,8 +108,10 @@ export default function OwnerDashboard({ user, onLogout }) {
   const [kioskReferralData, setKioskReferralData] = useState({ teacher: null, referrals: [] });
   const [kioskReferralForm, setKioskReferralForm] = useState({
     name: "",
+    studentName: "",
+    className: "",
     mobileNumber: "",
-    position: "",
+    area: "",
     notes: ""
   });
   const [kioskResignData, setKioskResignData] = useState({
@@ -437,11 +440,17 @@ export default function OwnerDashboard({ user, onLogout }) {
           method: "POST",
           body: JSON.stringify({
             firstName: mentorStudentForm.firstName.trim(),
-            mobile: mentorStudentForm.mobile.trim()
+            mobile: mentorStudentForm.mobile.trim(),
+            area: (mentorStudentForm.area || "").trim()
           })
         }
       );
-      showBanner(res.message || "Student added.", "success");
+      showBanner(
+        res.temporaryPassword
+          ? `${res.message} Student ID: ${res.studentId} · Password: ${res.temporaryPassword}`
+          : res.message || "Student added.",
+        "success"
+      );
       await Promise.all([
         loadCore(),
         openMentorStudents(mentorClassView.classNumber)
@@ -1043,13 +1052,29 @@ export default function OwnerDashboard({ user, onLogout }) {
                   ? `Teacher: ${kioskReferralData.teacher.fullName}`
                   : "Sign in a teacher first in Teacher Login tab."}
               </Text>
-              <Text style={ui.label}>Referred person's name</Text>
+              <Text style={ui.label}>Referral person's name</Text>
               <TextInput
                 style={ui.input}
                 placeholder="Full name"
                 placeholderTextColor={colors.muted}
                 value={kioskReferralForm.name}
                 onChangeText={(v) => setKioskReferralForm((p) => ({ ...p, name: v }))}
+              />
+              <Text style={ui.label}>Student name</Text>
+              <TextInput
+                style={ui.input}
+                placeholder="Student full name"
+                placeholderTextColor={colors.muted}
+                value={kioskReferralForm.studentName}
+                onChangeText={(v) => setKioskReferralForm((p) => ({ ...p, studentName: v }))}
+              />
+              <Text style={ui.label}>Class</Text>
+              <TextInput
+                style={ui.input}
+                placeholder="e.g. Class 6"
+                placeholderTextColor={colors.muted}
+                value={kioskReferralForm.className}
+                onChangeText={(v) => setKioskReferralForm((p) => ({ ...p, className: v }))}
               />
               <Text style={ui.label}>Mobile number</Text>
               <TextInput
@@ -1061,18 +1086,18 @@ export default function OwnerDashboard({ user, onLogout }) {
                 value={kioskReferralForm.mobileNumber}
                 onChangeText={(v) => setKioskReferralForm((p) => ({ ...p, mobileNumber: v }))}
               />
-              <Text style={ui.label}>Class</Text>
+              <Text style={ui.label}>Area</Text>
               <TextInput
                 style={ui.input}
-                placeholder="e.g. Class 6"
+                placeholder="Area / Locality"
                 placeholderTextColor={colors.muted}
-                value={kioskReferralForm.position}
-                onChangeText={(v) => setKioskReferralForm((p) => ({ ...p, position: v }))}
+                value={kioskReferralForm.area}
+                onChangeText={(v) => setKioskReferralForm((p) => ({ ...p, area: v }))}
               />
-              <Text style={ui.label}>Details</Text>
+              <Text style={ui.label}>Notes (optional)</Text>
               <TextInput
                 style={ui.input}
-                placeholder="Details"
+                placeholder="Additional notes..."
                 placeholderTextColor={colors.muted}
                 value={kioskReferralForm.notes}
                 onChangeText={(v) => setKioskReferralForm((p) => ({ ...p, notes: v }))}
@@ -1085,7 +1110,14 @@ export default function OwnerDashboard({ user, onLogout }) {
                       method: "POST",
                       body: JSON.stringify(kioskReferralForm)
                     });
-                    setKioskReferralForm({ name: "", mobileNumber: "", position: "", notes: "" });
+                    setKioskReferralForm({
+                      name: "",
+                      studentName: "",
+                      className: "",
+                      mobileNumber: "",
+                      area: "",
+                      notes: ""
+                    });
                     showBanner(res.message, "success");
                     await Promise.all([loadCore(), loadKioskPortal(kioskMonth)]);
                   } catch (err) {
@@ -1407,12 +1439,6 @@ export default function OwnerDashboard({ user, onLogout }) {
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={ui.secondaryButton}
-                      onPress={() => openRouteModal(d)}
-                    >
-                      <Text style={ui.secondaryButtonText}>Set Route</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={ui.secondaryButton}
                       onPress={() => openWarningsModal(d)}
                     >
                       <Text style={ui.secondaryButtonText}>Warnings</Text>
@@ -1476,12 +1502,15 @@ export default function OwnerDashboard({ user, onLogout }) {
                   />
                 </View>
                 <Text style={ui.muted}>
-                  By: {item.teacherName} ({item.teacherId}) • Class: {item.position}
+                  By: {item.teacherName} ({item.teacherId}) • Student: {item.studentName || "-"}
+                </Text>
+                <Text style={ui.muted}>
+                  Class: {item.className || item.position || "-"} • Area: {item.area || "-"}
                 </Text>
                 <Text style={ui.muted}>
                   Mobile: {item.mobileNumber} • Reward: {formatSalary(item.rewardAmount)}
                 </Text>
-                {item.notes ? <Text style={ui.muted}>Details: {item.notes}</Text> : null}
+                {item.notes ? <Text style={ui.muted}>Notes: {item.notes}</Text> : null}
                 <TouchableOpacity
                   style={[ui.secondaryButton, { alignSelf: "flex-start" }]}
                   onPress={() => {
@@ -1694,7 +1723,7 @@ export default function OwnerDashboard({ user, onLogout }) {
 
       <AppModal
         visible={Boolean(mentorClassView)}
-        title={`Class ${mentorClassView?.classNumber || ""} Students`}
+        title={`${formatClassLabel(mentorClassView?.classNumber)} Students`}
         onClose={() => setMentorClassView(null)}
       >
         <Text style={ui.muted}>
@@ -1759,71 +1788,6 @@ export default function OwnerDashboard({ user, onLogout }) {
         <TouchableOpacity style={ui.primaryButton} onPress={handleSaveDriver}>
           <Text style={ui.primaryButtonText}>Save Driver</Text>
         </TouchableOpacity>
-      </AppModal>
-
-      <AppModal
-        visible={Boolean(routeModalDriver)}
-        title={`Set Route (${routeModalDriver?.driverId || ""})`}
-        onClose={() => setRouteModalDriver(null)}
-      >
-        <Text style={ui.label}>Route Name</Text>
-        <TextInput
-          style={ui.input}
-          placeholder="e.g. Route A - City Center"
-          placeholderTextColor={colors.muted}
-          value={routeForm.routeName}
-          onChangeText={(v) => setRouteForm((p) => ({ ...p, routeName: v }))}
-        />
-        <Text style={ui.label}>Allowed Deviation (Meters, 20-5000)</Text>
-        <TextInput
-          style={ui.input}
-          keyboardType="numeric"
-          value={routeForm.toleranceMeters}
-          onChangeText={(v) => setRouteForm((p) => ({ ...p, toleranceMeters: v }))}
-        />
-        <View style={ui.rowWrap}>
-          {["100", "150", "300", "500"].map((m) => (
-            <TouchableOpacity
-              key={m}
-              style={[
-                ui.secondaryButton,
-                routeForm.toleranceMeters === m && styles.chipActive
-              ]}
-              onPress={() => setRouteForm((p) => ({ ...p, toleranceMeters: m }))}
-            >
-              <Text
-                style={[
-                  ui.secondaryButtonText,
-                  routeForm.toleranceMeters === m && styles.chipActiveText
-                ]}
-              >
-                {m} m
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-        <Text style={ui.label}>Waypoints (one "lat, lng" per line)</Text>
-        <TextInput
-          style={[ui.input, ui.multiline]}
-          multiline
-          placeholder="26.912400, 75.787300"
-          placeholderTextColor={colors.muted}
-          value={routeForm.waypoints}
-          onChangeText={(v) => setRouteForm((p) => ({ ...p, waypoints: v }))}
-        />
-        <TouchableOpacity style={ui.secondaryButton} onPress={handleAppendGpsWaypoint}>
-          <Text style={ui.secondaryButtonText}>+ Append Current GPS Waypoint</Text>
-        </TouchableOpacity>
-        <View style={styles.btnRow}>
-          <TouchableOpacity style={[ui.primaryButton, styles.flex1]} onPress={handleSaveRoute}>
-            <Text style={ui.primaryButtonText}>Save Route</Text>
-          </TouchableOpacity>
-          {routeModalDriver?.assignedRouteName ? (
-            <TouchableOpacity style={styles.dangerButton} onPress={handleClearRoute}>
-              <Text style={ui.dangerButtonText}>Clear</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
       </AppModal>
 
       <AppModal

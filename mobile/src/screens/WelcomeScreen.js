@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Image,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,7 +14,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { colors, ui } from "../theme";
 import { getApiBaseUrl, setApiBaseUrl } from "../api/client";
 import { AppModal } from "../components/PortalShell";
-import VisitorScreen from "./VisitorScreen";
+
+const VISITOR_URL = "https://glorioushigh-tech-school.netlify.app/";
 
 const ROLE_CARDS = [
   {
@@ -52,11 +54,6 @@ export default function WelcomeScreen({ onSelectRole }) {
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const [serverUrl, setServerUrl] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
-  const [visitorOpen, setVisitorOpen] = useState(false);
-
-  if (visitorOpen) {
-    return <VisitorScreen onBack={() => setVisitorOpen(false)} />;
-  }
 
   useEffect(() => {
     getApiBaseUrl().then(setServerUrl).catch(() => {});
@@ -107,7 +104,7 @@ export default function WelcomeScreen({ onSelectRole }) {
               key={role.key}
               style={styles.roleCard}
               activeOpacity={0.85}
-              onPress={() => (role.key === "visitor" ? setVisitorOpen(true) : onSelectRole(role.key))}
+              onPress={() => (role.key === "visitor" ? Linking.openURL(VISITOR_URL).catch(() => {}) : onSelectRole(role.key))}
             >
               <View style={styles.roleIconCircle}>
                 <Ionicons name={role.icon} size={30} color={colors.gold} />

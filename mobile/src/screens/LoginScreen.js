@@ -124,7 +124,9 @@ export default function LoginScreen({ role, onBack, onLoginSuccess }) {
               <View style={{ flex: 1 }}>
                 <Text style={styles.title}>{meta.title}</Text>
                 <Text style={ui.muted}>
-                  Enter your ID, 10-digit mobile number, and security code.
+                  {role === "student"
+                    ? "Enter your Student ID, password, and security code."
+                    : "Enter your ID, password, and security code."}
                 </Text>
               </View>
             </View>

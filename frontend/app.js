@@ -574,7 +574,6 @@ function renderDriverTable(drivers) {
           <td>${formatDriverLocationStatus(driver)}</td>
           <td>${escapeHtml(formatDriverLocationTime(driver.locationUpdatedAt))}</td>
           <td class="table-actions">
-            <button class="edit-button" type="button" data-route-driver="${driver.id}">Set route</button>
             ${hasCoords ? `<button class="edit-button" type="button" data-track-driver="${driver.id}">Track</button>` : ""}
             <button class="edit-button" type="button" data-edit-driver="${driver.id}">Edit</button>
             <button class="delete-button" type="button" data-deactivate-driver="${driver.id}">Delete</button>
@@ -615,13 +614,15 @@ function renderAdminReferrals(referrals) {
   }
   return `
     <table>
-      <thead><tr><th>Teacher</th><th>Referred person</th><th>Mobile</th><th>Class</th><th>Details</th><th>Status</th><th>Reward</th><th>Date</th><th></th></tr></thead>
+      <thead><tr><th>Teacher</th><th>Referral person</th><th>Student</th><th>Class</th><th>Mobile</th><th>Area</th><th>Notes</th><th>Status</th><th>Reward</th><th>Date</th><th></th></tr></thead>
       <tbody>${referrals.map((item) => `
         <tr>
           <td>${escapeHtml(item.teacherName)} (${escapeHtml(item.teacherId)})</td>
           <td>${escapeHtml(item.name)}</td>
+          <td>${escapeHtml(item.studentName || "—")}</td>
+          <td>${escapeHtml(item.className || item.position || "—")}</td>
           <td>${escapeHtml(item.mobileNumber)}</td>
-          <td>${escapeHtml(item.position)}</td>
+          <td>${escapeHtml(item.area || "—")}</td>
           <td>${escapeHtml(item.notes || "—")}</td>
           <td><span class="status-pill ${rewardStatusClass(item.rewardStatus)}">${escapeHtml(formatRewardStatus(item.rewardStatus))}</span></td>
           <td>${item.rewardAmount > 0 ? escapeHtml(formatSalary(item.rewardAmount)) : "—"}</td>
@@ -652,7 +653,7 @@ function renderAdminResignations(resignations) {
   }
   return `
     <table>
-      <thead><tr><th>Teacher</th><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th></th></tr></thead>
+      <thead><tr><th>Teacher</th><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th>Director</th><th></th></tr></thead>
       <tbody>${resignations.map((item) => `
         <tr>
           <td>${escapeHtml(item.teacherName)} (${escapeHtml(item.teacherId)})</td>
@@ -663,6 +664,7 @@ function renderAdminResignations(resignations) {
           <td><span class="status-pill ${resignationStatusClass(item.status)}">${escapeHtml(formatRequestStatus(item.status))}</span></td>
           <td>${escapeHtml(formatApprovalStep(item.mdStatus))}</td>
           <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
+          <td>${escapeHtml(formatApprovalStep(item.directorStatus))}</td>
           <td><button class="edit-button" type="button" data-review-resignation="${item.id}">Review</button></td>
         </tr>`).join("")}</tbody>
     </table>`;
@@ -854,11 +856,16 @@ async function addAssignedClassStudent(event) {
       method: "POST",
       body: JSON.stringify({
         firstName: formData.get("firstName"),
-        mobile: formData.get("mobile")
+        mobile: formData.get("mobile"),
+        area: formData.get("area") || ""
       })
     });
     form.reset();
-    showToast(`${result.message} Student ID: ${result.studentId}`);
+    showToast(
+      result.temporaryPassword
+        ? `${result.message} Student ID: ${result.studentId} · Password: ${result.temporaryPassword}`
+        : `${result.message} Student ID: ${result.studentId}`
+    );
     await loadAssignedClassStudents(classNumber, mentorSelectionRequest);
   } catch (error) {
     errorElement.textContent = error.message;
@@ -1393,7 +1400,11 @@ document.querySelector("#management-student-form").addEventListener("submit", as
     });
     document.querySelector("#management-student-form-card").classList.add("hidden");
     form.reset();
-    showToast(`${result.message} Student ID: ${result.student.studentId}, Roll: ${result.student.rollNumber}`);
+    showToast(
+      result.temporaryPassword
+        ? `${result.message} ID: ${result.student.studentId}, Roll: ${result.student.rollNumber}, Password: ${result.temporaryPassword}`
+        : `${result.message} Student ID: ${result.student.studentId}, Roll: ${result.student.rollNumber}`
+    );
     await loadManagementStudents();
   } catch (error) {
     errorElement.textContent = error.message;
@@ -1437,6 +1448,7 @@ document.querySelector("#management-student-list").addEventListener("click", asy
   form.elements.classNumber.value = String(student.classNumber);
   form.elements.rollNumber.value = student.rollNumber;
   form.elements.mobile.value = student.mobile;
+  if (form.elements.area) form.elements.area.value = student.area || "";
   form.elements.password.value = "";
   document.querySelector("#management-edit-student-error").textContent = "";
   document.querySelector("#management-edit-student-modal").classList.remove("hidden");
@@ -1457,7 +1469,8 @@ document.querySelector("#management-edit-student-form").addEventListener("submit
       method: "PUT",
       body: JSON.stringify({
         name: data.get("name"), classNumber: data.get("classNumber"),
-        rollNumber: data.get("rollNumber"), mobile: data.get("mobile"), password: data.get("password")
+        rollNumber: data.get("rollNumber"), mobile: data.get("mobile"),
+        area: data.get("area") || "", password: data.get("password")
       })
     });
     document.querySelector("#management-edit-student-modal").classList.add("hidden");
@@ -1952,21 +1965,6 @@ document.querySelector("#close-driver-map-button")?.addEventListener("click", ()
   closeModal(document.querySelector("#driver-map-modal"));
 });
 
-function openDriverRouteModal(driver) {
-  routeDriverId = driver.id;
-  document.querySelector("#driver-route-driver-label").textContent =
-    `${driver.fullName} (${driver.driverId})`;
-  document.querySelector("#driver-route-name").value = driver.assignedRouteName || "";
-  document.querySelector("#driver-route-tolerance").value = driver.toleranceMeters ?? 150;
-  document.querySelector("#driver-route-waypoints").value = (driver.assignedWaypoints || [])
-    .map((pt) => `${pt.latitude}, ${pt.longitude}`)
-    .join("\n");
-  document.querySelector("#driver-route-error").textContent = "";
-  document.querySelector("#clear-driver-route-button").classList.toggle("hidden", !driver.assignedRouteName);
-  document.querySelector("#driver-route-modal").classList.remove("hidden");
-  document.querySelector("#driver-route-name").focus();
-}
-
 async function openDriverWarningsModal(driver) {
   warningDriverId = driver.id;
   document.querySelector("#driver-warnings-summary").textContent =
@@ -1991,68 +1989,6 @@ async function openDriverWarningsModal(driver) {
   document.querySelector("#driver-warnings-modal").classList.remove("hidden");
 }
 
-document.querySelector("#append-current-gps-waypoint")?.addEventListener("click", () => {
-  const errorEl = document.querySelector("#driver-route-error");
-  errorEl.textContent = "";
-  if (!navigator.geolocation) {
-    errorEl.textContent = "GPS is not supported by this browser.";
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    (position) => {
-      const box = document.querySelector("#driver-route-waypoints");
-      const line = `${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`;
-      box.value = box.value.trim() ? `${box.value.trim()}\n${line}` : line;
-    },
-    () => {
-      errorEl.textContent = "Could not read current GPS location.";
-    },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-  );
-});
-
-document.querySelector("#cancel-driver-route-button")?.addEventListener("click", () => {
-  routeDriverId = null;
-  closeModal(document.querySelector("#driver-route-modal"));
-});
-
-document.querySelector("#clear-driver-route-button")?.addEventListener("click", async () => {
-  if (!routeDriverId) return;
-  try {
-    const result = await request(`/api/drivers/${routeDriverId}/route`, { method: "DELETE" });
-    routeDriverId = null;
-    closeModal(document.querySelector("#driver-route-modal"));
-    showToast(result.message);
-    await loadDrivers();
-  } catch (error) {
-    document.querySelector("#driver-route-error").textContent = error.message;
-  }
-});
-
-document.querySelector("#driver-route-form")?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!routeDriverId) return;
-  const formData = new FormData(event.currentTarget);
-  const errorEl = document.querySelector("#driver-route-error");
-  errorEl.textContent = "";
-  try {
-    const result = await request(`/api/drivers/${routeDriverId}/route`, {
-      method: "PUT",
-      body: JSON.stringify({
-        routeName: formData.get("routeName"),
-        toleranceMeters: Number(formData.get("toleranceMeters")),
-        waypoints: formData.get("waypoints")
-      })
-    });
-    routeDriverId = null;
-    closeModal(document.querySelector("#driver-route-modal"));
-    showToast(result.message);
-    await loadDrivers();
-  } catch (error) {
-    errorEl.textContent = error.message;
-  }
-});
-
 document.querySelector("#close-driver-warnings-button")?.addEventListener("click", () => {
   warningDriverId = null;
   closeModal(document.querySelector("#driver-warnings-modal"));
@@ -2074,13 +2010,6 @@ document.querySelector("#acknowledge-driver-warnings-button")?.addEventListener(
 });
 
 document.querySelector("#driver-list").addEventListener("click", async (event) => {
-  const routeButton = event.target.closest("[data-route-driver]");
-  if (routeButton) {
-    const driver = currentDrivers.find((item) => String(item.id) === routeButton.dataset.routeDriver);
-    if (driver) openDriverRouteModal(driver);
-    return;
-  }
-
   const warningsButton = event.target.closest("[data-warnings-driver]");
   if (warningsButton) {
     const driver = currentDrivers.find((item) => String(item.id) === warningsButton.dataset.warningsDriver);
@@ -2405,9 +2334,11 @@ document.querySelector("#referral-form").addEventListener("submit", async (event
       method: "POST",
       body: JSON.stringify({
         name: formData.get("name"),
+        studentName: formData.get("studentName"),
+        className: formData.get("className"),
         mobileNumber: formData.get("mobileNumber"),
-        position: formData.get("position"),
-        notes: formData.get("notes")
+        area: formData.get("area"),
+        notes: formData.get("notes") || ""
       })
     });
     form.reset();
@@ -2826,7 +2757,6 @@ document.addEventListener("keydown", (event) => {
     closeModal(document.querySelector("#teacher-modal"));
     closeModal(document.querySelector("#driver-modal"));
     closeModal(document.querySelector("#driver-map-modal"));
-    closeModal(document.querySelector("#driver-route-modal"));
     closeModal(document.querySelector("#driver-warnings-modal"));
     closeModal(document.querySelector("#referral-reward-modal"));
     closeModal(document.querySelector("#resignation-review-modal"));

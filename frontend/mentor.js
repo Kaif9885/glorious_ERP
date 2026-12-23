@@ -211,7 +211,7 @@ function renderReferrals(referrals) {
 function renderResignations(resignations) {
   return resignations.length
     ? `<table>
-        <thead><tr><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th></th></tr></thead>
+        <thead><tr><th>Notice date</th><th>Last working date</th><th>Notice days</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th>Director</th><th></th></tr></thead>
         <tbody>${resignations.map((item) => `
           <tr>
             <td>${escapeHtml(item.noticeDate)}</td>
@@ -221,8 +221,9 @@ function renderResignations(resignations) {
             <td>${escapeHtml(formatRequestStatus(item.status))}</td>
             <td>${escapeHtml(formatApprovalStep(item.mdStatus))}</td>
             <td>${escapeHtml(formatApprovalStep(item.principalStatus))}</td>
+            <td>${escapeHtml(formatApprovalStep(item.directorStatus))}</td>
             <td class="table-actions">
-              ${item.status === "pending_md" && !item.mdStatus && !item.principalStatus
+              ${item.status === "pending_md" && !item.mdStatus && !item.principalStatus && !item.directorStatus
                 ? `<button class="edit-button" type="button" data-edit-resignation="${item.id}">Edit</button>
                    <button class="delete-button" type="button" data-delete-resignation="${item.id}">Delete</button>`
                 : ""}
@@ -232,10 +233,14 @@ function renderResignations(resignations) {
     : '<div class="table-empty">No resignation requests found yet.</div>';
 }
 
+let currentTeacherLeaveRequests = [];
+let editingLeaveId = null;
+
 function formatLeaveStatus(status) {
   return {
     pending_md: "Pending Managing Director",
     pending_principal: "Pending Principal",
+    pending_director: "Pending Director",
     approved: "Approved",
     rejected: "Rejected"
   }[status] || status || "Pending";
@@ -250,7 +255,7 @@ function formatLeaveApproval(status) {
 function renderTeacherLeaveRequests(requests) {
   return requests.length
     ? `<table>
-        <thead><tr><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th>Director</th></tr></thead>
+        <thead><tr><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>MD</th><th>Principal</th><th>Director</th><th></th></tr></thead>
         <tbody>${requests.map((item) => `
           <tr>
             <td>${escapeHtml(formatDate(item.fromDate))}</td>
@@ -259,6 +264,13 @@ function renderTeacherLeaveRequests(requests) {
             <td>${escapeHtml(formatLeaveStatus(item.status))}</td>
             <td>${escapeHtml(formatLeaveApproval(item.mdStatus))}</td>
             <td>${escapeHtml(formatLeaveApproval(item.principalStatus))}</td>
+            <td>${escapeHtml(formatLeaveApproval(item.directorStatus))}</td>
+            <td class="table-actions">
+              ${item.status === "pending_md" && !item.mdStatus && !item.principalStatus && !item.directorStatus
+                ? `<button class="edit-button" type="button" data-edit-leave="${item.id}">Edit</button>
+                   <button class="delete-button" type="button" data-cancel-leave="${item.id}">Cancel</button>`
+                : ""}
+            </td>
           </tr>`).join("")}</tbody>
       </table>`
     : '<div class="table-empty">No leave applications found yet.</div>';
@@ -268,6 +280,7 @@ async function loadLeaveData() {
   const leaveList = document.querySelector("#teacher-leave-list");
   leaveList.innerHTML = '<div class="table-empty">Loading leave applications...</div>';
   const { requests, summary } = await request("/api/mentor/leave-requests");
+  currentTeacherLeaveRequests = requests;
   document.querySelector("#teacher-leave-pending-count").textContent = summary.pending;
   document.querySelector("#teacher-leave-approved-count").textContent = summary.approved;
   document.querySelector("#teacher-leave-rejected-count").textContent = summary.rejected;
@@ -582,13 +595,14 @@ function renderMentorStudentList() {
 
   mentorRosterTable.innerHTML = filtered.length
     ? `<table>
-        <thead><tr><th>Student name</th><th>Class</th><th>Roll number</th><th>Mobile number</th><th>Student ID</th><th>Password</th><th></th></tr></thead>
+        <thead><tr><th>Student name</th><th>Class</th><th>Roll number</th><th>Mobile number</th><th>Area</th><th>Student ID</th><th>Password</th><th></th></tr></thead>
         <tbody>${filtered.map((student) => `
           <tr>
             <td>${escapeHtml(student.firstName)}</td>
             <td>${escapeHtml(classLabel(student.classNumber ?? mentorStudentsClassSelect.value))}</td>
             <td>${escapeHtml(student.rollNumber)}</td>
             <td>${escapeHtml(student.mobile || "—")}</td>
+            <td>${escapeHtml(student.area || "—")}</td>
             <td>${escapeHtml(student.studentId)}</td>
             <td>${student.passwordAvailable
               ? `<button class="edit-button" type="button" data-reveal-mentor-password="${student.userId}">View</button> <span hidden data-revealed-password></span>`
@@ -855,19 +869,20 @@ function openStudentModal(student = null) {
     if (titleEl) titleEl.textContent = "Edit student";
     if (submitBtn) submitBtn.textContent = "Save changes";
     document.querySelector("#mentor-student-id-field").hidden = false;
-    document.querySelector("#mentor-student-password-field").hidden = true;
     document.querySelector("#mentor-student-name").value = student.firstName || "";
     document.querySelector("#mentor-student-class").value = student.classNumber ?? mentorStudentsClassSelect?.value ?? "";
     document.querySelector("#mentor-student-id").value = student.studentId || "";
     document.querySelector("#mentor-student-roll").value = student.rollNumber || "";
     document.querySelector("#mentor-student-mobile").value = student.mobile || "";
+    const areaInput = document.querySelector("#mentor-student-area");
+    if (areaInput) areaInput.value = student.area || "";
   } else {
     editingStudentUserId = null;
-    if (titleEl) titleEl.textContent = "Add student to this class";
+    if (titleEl) titleEl.textContent = "Add student";
     if (submitBtn) submitBtn.textContent = "Add student";
     document.querySelector("#mentor-student-id-field").hidden = true;
-    document.querySelector("#mentor-student-password-field").hidden = false;
-    document.querySelector("#mentor-student-password").value = `Ghs${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+    const areaInput = document.querySelector("#mentor-student-area");
+    if (areaInput) areaInput.value = "";
     document.querySelector("#mentor-student-class").value = mentorStudentsClassSelect?.value || mentorClassSelect.value;
   }
 
@@ -975,8 +990,8 @@ mentorStudentForm.addEventListener("submit", async (event) => {
           firstName: formData.get("firstName"),
           rollNumber: formData.get("rollNumber"),
           mobile: formData.get("mobile"),
-          classNumber: targetClass,
-          password: formData.get("password")
+          area: formData.get("area"),
+          classNumber: targetClass
         })
       }
     );
@@ -1093,30 +1108,85 @@ document.querySelector("#teacher-check-out").addEventListener("click", (event) =
   submitTeacherAttendance("check-out", event.currentTarget);
 });
 
-function openLeaveModal() {
+function openLeaveModal(leave = null) {
   const form = document.querySelector("#teacher-leave-form");
+  const title = document.querySelector("#teacher-leave-modal-title");
   form.reset();
   document.querySelector("#teacher-leave-error").textContent = "";
   document.querySelector("#teacher-leave-message").textContent = "";
+  if (leave) {
+    editingLeaveId = leave.id;
+    if (title) title.textContent = "Edit leave request";
+    document.querySelector("#teacher-leave-from").value = leave.fromDate || "";
+    document.querySelector("#teacher-leave-to").value = leave.toDate || "";
+    document.querySelector("#teacher-leave-reason").value = leave.reason || "";
+  } else {
+    editingLeaveId = null;
+    if (title) title.textContent = "Apply for Leave";
+  }
   document.querySelector("#teacher-leave-modal").classList.remove("hidden");
   document.querySelector("#teacher-leave-from").focus();
 }
 
 function closeLeaveModal() {
+  editingLeaveId = null;
   document.querySelector("#teacher-leave-modal").classList.add("hidden");
 }
 
-document.querySelector("#apply-leave-button")?.addEventListener("click", openLeaveModal);
+document.querySelector("#apply-leave-button")?.addEventListener("click", () => openLeaveModal());
 document.querySelector("#cancel-leave-button")?.addEventListener("click", closeLeaveModal);
 
 document.querySelector("#teacher-leave-form").addEventListener("submit", async (event) => {
-  await submitTeacherForm(
-    event,
-    "/api/mentor/leave-requests",
-    "#teacher-leave-error",
-    "#teacher-leave-message",
-    loadLeaveData
-  );
+  event.preventDefault();
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const errorEl = document.querySelector("#teacher-leave-error");
+  const messageEl = document.querySelector("#teacher-leave-message");
+  const pageErrorEl = document.querySelector("#teacher-leave-page-error");
+  errorEl.textContent = "";
+  messageEl.textContent = "";
+  if (pageErrorEl) pageErrorEl.textContent = "";
+  try {
+    const isEditing = Boolean(editingLeaveId);
+    const result = await request(
+      isEditing ? `/api/mentor/leave-requests/${editingLeaveId}` : "/api/mentor/leave-requests",
+      {
+        method: isEditing ? "PUT" : "POST",
+        body: JSON.stringify({
+          fromDate: formData.get("fromDate"),
+          toDate: formData.get("toDate"),
+          reason: formData.get("reason")
+        })
+      }
+    );
+    closeLeaveModal();
+    await loadLeaveData();
+    if (pageErrorEl) pageErrorEl.textContent = "";
+    messageEl.textContent = result.message;
+  } catch (error) {
+    errorEl.textContent = error.message;
+  }
+});
+
+document.querySelector("#teacher-leave-list").addEventListener("click", async (event) => {
+  const editButton = event.target.closest("[data-edit-leave]");
+  if (editButton) {
+    const leave = currentTeacherLeaveRequests.find((item) => String(item.id) === editButton.dataset.editLeave);
+    if (leave) openLeaveModal(leave);
+    return;
+  }
+  const cancelButton = event.target.closest("[data-cancel-leave]");
+  if (!cancelButton) return;
+  if (!window.confirm("Are you sure you want to cancel this leave request?")) return;
+  try {
+    await request(`/api/mentor/leave-requests/${cancelButton.dataset.cancelLeave}`, {
+      method: "DELETE"
+    });
+    await loadLeaveData();
+  } catch (error) {
+    const pageErrorEl = document.querySelector("#teacher-leave-page-error");
+    if (pageErrorEl) pageErrorEl.textContent = error.message;
+  }
 });
 
 function openReferralModal(referral = null) {
@@ -1135,6 +1205,8 @@ function openReferralModal(referral = null) {
     document.querySelector("#teacher-referral-mobile").value = referral.mobileNumber || "";
     document.querySelector("#teacher-referral-class").value = referral.className || "";
     document.querySelector("#teacher-referral-area").value = referral.area || "";
+    const notesInput = document.querySelector("#teacher-referral-notes");
+    if (notesInput) notesInput.value = referral.notes || "";
   } else {
     editingReferralId = null;
     title.textContent = "Add referral";
@@ -1174,7 +1246,8 @@ document.querySelector("#teacher-referral-form").addEventListener("submit", asyn
           studentName: formData.get("studentName"),
           mobileNumber: formData.get("mobileNumber"),
           className: formData.get("className"),
-          area: formData.get("area")
+          area: formData.get("area"),
+          notes: formData.get("notes") || ""
         })
       }
     );
