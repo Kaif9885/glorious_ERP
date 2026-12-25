@@ -168,8 +168,7 @@ function setPage(pageName) {
   ]);
   const attendanceNavigationOpen = attendancePageNames.has(pageName);
   const admissionNavigationOpen = pageName === "students";
-  const teachersNavigationOpen = pageName === "teachers";
-  const mentorNavigationOpen = false;
+  const teachersNavigationOpen = ["teachers", "teacher-mentors"].includes(pageName);
   const financeNavigationOpen = ["fee-collection", "daily-expenses"].includes(pageName);
   const founderNavigationOpen = ["founder-login", "founder-attendance", "fee-collection", "daily-expenses"].includes(pageName);
   const pageId = pageName === "my-attendance"
@@ -211,9 +210,6 @@ function setPage(pageName) {
   const founderNavigationButton = founderNavigation.querySelector("#founder-nav-button");
   founderNavigationButton.classList.toggle("active", founderNavigationOpen);
   founderNavigationButton.setAttribute("aria-expanded", String(founderNavigationOpen));
-  const mentorNavigation = document.querySelector("#mentor-nav");
-  mentorNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !mentorNavigationOpen);
-  mentorNavigation.querySelector("[data-page]").setAttribute("aria-expanded", String(mentorNavigationOpen));
   const admissionNavigation = document.querySelector("#admission-nav");
   admissionNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !admissionNavigationOpen);
   admissionNavigation.querySelector("[data-nav-parent]").setAttribute("aria-expanded", String(admissionNavigationOpen));
@@ -222,9 +218,6 @@ function setPage(pageName) {
   teachersNavigation.querySelector(".sub-navigation").classList.toggle("hidden", !teachersNavigationOpen);
   teachersNavigation.querySelector("[data-nav-parent]").setAttribute("aria-expanded", String(teachersNavigationOpen));
   teachersNavigation.querySelector("[data-nav-parent]").classList.toggle("active", teachersNavigationOpen);
-  document.querySelectorAll("[data-mentor-tab]").forEach((button) => {
-    button.classList.toggle("active", mentorNavigationOpen && button.dataset.mentorTab === pageName);
-  });
   if (!attendanceNavigationOpen) closeMobileNavigation();
 
 
@@ -474,6 +467,7 @@ function renderTeacherTable(teachers) {
           <td>${escapeHtml(teacher.phone || "—")}</td>
           <td>${escapeHtml(formatSalary(teacher.salary))}</td>
           <td class="table-actions">
+            <button class="edit-button" type="button" data-offer-letter-teacher="${teacher.id}">Offer letter</button>
             <button class="edit-button" type="button" data-edit-teacher="${teacher.id}">Edit</button>
             <button class="delete-button" type="button" data-delete-teacher="${teacher.id}">Delete</button>
           </td>
@@ -857,7 +851,8 @@ async function addAssignedClassStudent(event) {
       body: JSON.stringify({
         firstName: formData.get("firstName"),
         mobile: formData.get("mobile"),
-        area: formData.get("area") || ""
+        area: formData.get("area") || "",
+        password: formData.get("password") || ""
       })
     });
     form.reset();
@@ -1392,6 +1387,7 @@ document.querySelector("#management-student-form").addEventListener("submit", as
         classNumber: data.get("classNumber"),
         mobile: data.get("mobile"),
         area: data.get("area"),
+        password: data.get("password") || "",
         admissionFee: Number(data.get("admissionFee")),
         transportFee: Number(data.get("transportFee")),
         tuitionFee: Number(data.get("tuitionFee")),
@@ -1678,9 +1674,13 @@ function openTeacherModal(teacher = null) {
   form.reset();
   document.querySelector("#teacher-form-error").textContent = "";
 
+  const idField = document.querySelector("#teacher-id-field");
+  const pwField = document.querySelector("#teacher-password-field");
   if (teacher) {
     editingTeacherId = teacher.id;
     title.textContent = "Edit teacher";
+    idField?.classList.remove("hidden");
+    pwField?.classList.add("hidden");
     document.querySelector("#teacher-name").value = teacher.fullName || "";
     document.querySelector("#teacher-id").value = teacher.username || "";
     document.querySelector("#teacher-subject").value = teacher.subject || "";
@@ -1696,7 +1696,11 @@ function openTeacherModal(teacher = null) {
   } else {
     editingTeacherId = null;
     title.textContent = "Add teacher";
+    idField?.classList.add("hidden");
+    pwField?.classList.remove("hidden");
     document.querySelector("#teacher-id").value = "";
+    const pwInput = document.querySelector("#teacher-password");
+    if (pwInput) pwInput.value = "";
   }
 
   document.querySelector("#teacher-modal").classList.remove("hidden");
@@ -1706,8 +1710,8 @@ function openTeacherModal(teacher = null) {
 function downloadTeacherOfferLetter(teacher) {
   const today = new Intl.DateTimeFormat("en-IN", { dateStyle: "long" }).format(new Date());
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offer Letter - ${escapeHtml(teacher.fullName)}</title><style>
-    body{margin:0;padding:40px;background:#f1f4f2;color:#18261f;font:16px/1.6 Arial,sans-serif}.letter{max-width:780px;margin:auto;padding:48px;background:#fff;border:1px solid #d7ded9}.brand{display:flex;align-items:center;gap:16px;padding-bottom:20px;border-bottom:3px solid #efb42e}.brand img{width:72px;height:72px;object-fit:contain}.brand h1{margin:0;color:#d99c0d}.brand p{margin:0}.date{text-align:right;margin:24px 0}.details{width:100%;border-collapse:collapse;margin:24px 0}.details th,.details td{text-align:left;padding:11px;border:1px solid #d7ded9}.details th{width:38%;background:#f4f7f5}.instructions{padding:18px 22px;background:#f4f7f5;border-left:4px solid #efb42e}.sign{margin-top:44px}.muted{color:#5a675f}@media print{body{padding:0;background:white}.letter{border:0;padding:28px;max-width:none}}
-    </style></head><body><main class="letter"><header class="brand"><img src="${window.location.origin}/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo"><div><h1>Glorious</h1><p>High-Tech School</p></div></header><p class="date">Date: ${escapeHtml(today)}</p><h2>Offer of Employment</h2><p>Dear ${escapeHtml(teacher.fullName)},</p><p>Glorious High-Tech School is pleased to offer you a teaching position. Your appointment details are listed below.</p><table class="details"><tbody><tr><th>Teacher name</th><td>${escapeHtml(teacher.fullName)}</td></tr><tr><th>Teacher ID</th><td>${escapeHtml(teacher.username)}</td></tr><tr><th>Subject</th><td>${escapeHtml(teacher.subject)}</td></tr><tr><th>Teaching level</th><td>${escapeHtml(teacher.classTeacher)}</td></tr><tr><th>Monthly salary</th><td>${escapeHtml(formatSalary(teacher.salary))}</td></tr><tr><th>Mobile number</th><td>${escapeHtml(teacher.phone)}</td></tr><tr><th>Initial password</th><td>${escapeHtml(teacher.password)}</td></tr></tbody></table><section class="instructions"><h3>Joining instructions</h3><ul><li>Use the Teacher ID and initial password above to sign in to the school portal.</li><li>Keep your password private and change it after your first sign-in.</li><li>Please contact the school office to confirm your joining date, reporting time, and any remaining employment documents.</li><li>Follow the school’s academic, attendance, student-safety, and confidentiality policies.</li></ul></section><p>Please retain this letter for your records. We welcome you to Glorious High-Tech School.</p><div class="sign"><p>Sincerely,</p><p><strong>School Administration</strong><br>Glorious High-Tech School</p></div><p class="muted">This offer letter was generated electronically by the school management portal.</p></main></body></html>`;
+    body{margin:0;padding:40px;background:#f1f4f2;color:#18261f;font:16px/1.6 Arial,sans-serif}.letter{max-width:780px;margin:auto;padding:48px;background:#fff;border:1px solid #d7ded9}.brand{display:flex;align-items:center;gap:16px;padding-bottom:20px;border-bottom:3px solid #efb42e}.brand img{width:72px;height:72px;object-fit:contain}.brand h1{margin:0;color:#d99c0d}.brand p{margin:0}.date{text-align:right;margin:24px 0}.details{width:100%;border-collapse:collapse;margin:24px 0}.details th,.details td{text-align:left;padding:11px;border:1px solid #d7ded9}.details th{width:38%;background:#f4f7f5}.instructions{padding:18px 22px;background:#f4f7f5;border-left:4px solid #efb42e}.sign-row{display:flex;justify-content:space-between;gap:24px;margin-top:48px}.sign-row>div{flex:1}.sign-line{margin-top:36px;border-top:1px solid #5a675f;padding-top:6px;font-size:14px}.muted{color:#5a675f;font-size:13px;margin-top:28px}@media print{body{padding:0;background:white}.letter{border:0;padding:28px;max-width:none}}
+    </style></head><body><main class="letter"><header class="brand"><img src="${window.location.origin}/assets/ghsc-logo-transparent.png" alt="Glorious High-Tech School logo"><div><h1>Glorious</h1><p>High-Tech School</p></div></header><p class="date">Date: ${escapeHtml(today)}</p><h2>Offer of Employment</h2><p>Dear ${escapeHtml(teacher.fullName)},</p><p>We are pleased to offer you the position of <strong>Teacher</strong> at Glorious High-Tech School. We believe your skills and dedication will be a valuable addition to our academic team. Please find the key terms of your appointment below:</p><table class="details"><tbody><tr><th>Candidate Name</th><td>${escapeHtml(teacher.fullName)}</td></tr><tr><th>Position</th><td>Teacher</td></tr><tr><th>Subject</th><td>${escapeHtml(teacher.subject)}</td></tr><tr><th>Teaching Level</th><td>${escapeHtml(teacher.classTeacher)}</td></tr><tr><th>Monthly Compensation</th><td>${escapeHtml(formatSalary(teacher.salary))}</td></tr><tr><th>Contact Number</th><td>${escapeHtml(teacher.phone)}</td></tr><tr><th>Employment Type</th><td>Full-time</td></tr></tbody></table><section class="instructions"><h3>Terms &amp; Joining Instructions</h3><ul><li>Please report to the school administration office on your agreed joining date with copies of your educational certificates, identity proof, and passport-size photographs.</li><li>You are expected to adhere to the school’s academic standards, attendance expectations, code of conduct, and student-safety policies.</li><li>Please treat all school and student records with strict confidentiality.</li><li>This offer is subject to verification of your submitted documents.</li></ul></section><p>We look forward to welcoming you to Glorious High-Tech School and wish you a rewarding career with us.</p><div class="sign-row"><div><p>Sincerely,</p><div class="sign-line"><strong>School Administration</strong><br>Glorious High-Tech School</div></div><div><p>Accepted by Candidate:</p><div class="sign-line">Signature &amp; Date<br>${escapeHtml(teacher.fullName)}</div></div></div><p class="muted">Please sign and return a copy of this letter to confirm your acceptance.</p></main></body></html>`;
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -1744,7 +1748,8 @@ document.querySelector("#teacher-form").addEventListener("submit", async (event)
         subject: formData.get("subject"),
         classTeacher: formData.get("classTeacher"),
         phone: formData.get("phone"),
-        salary: Number(formData.get("salary"))
+        salary: Number(formData.get("salary")),
+        ...(isEditing ? {} : { password: formData.get("password") || "" })
       })
     });
     editingTeacherId = null;
@@ -1802,6 +1807,13 @@ document.querySelector("#resignation-review-form").addEventListener("submit", as
 });
 
 document.querySelector("#teacher-table").addEventListener("click", async (event) => {
+  const offerLetterButton = event.target.closest("[data-offer-letter-teacher]");
+  if (offerLetterButton) {
+    const teacher = currentTeachers.find((item) => String(item.id) === offerLetterButton.dataset.offerLetterTeacher);
+    if (teacher) downloadTeacherOfferLetter(teacher);
+    return;
+  }
+
   const editButton = event.target.closest("[data-edit-teacher]");
   if (editButton) {
     const teacher = currentTeachers.find((item) => String(item.id) === editButton.dataset.editTeacher);

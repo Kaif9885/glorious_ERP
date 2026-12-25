@@ -872,6 +872,8 @@ function openStudentModal(student = null) {
     if (titleEl) titleEl.textContent = "Edit student";
     if (submitBtn) submitBtn.textContent = "Save changes";
     document.querySelector("#mentor-student-id-field").hidden = false;
+    const pwField = document.querySelector("#mentor-student-password-field");
+    if (pwField) pwField.hidden = true;
     document.querySelector("#mentor-student-name").value = student.firstName || "";
     document.querySelector("#mentor-student-class").value = student.classNumber ?? mentorStudentsClassSelect?.value ?? "";
     document.querySelector("#mentor-student-id").value = student.studentId || "";
@@ -884,6 +886,10 @@ function openStudentModal(student = null) {
     if (titleEl) titleEl.textContent = "Add student";
     if (submitBtn) submitBtn.textContent = "Add student";
     document.querySelector("#mentor-student-id-field").hidden = true;
+    const pwField = document.querySelector("#mentor-student-password-field");
+    if (pwField) pwField.hidden = false;
+    const pwInput = document.querySelector("#mentor-student-password");
+    if (pwInput) pwInput.value = "";
     const areaInput = document.querySelector("#mentor-student-area");
     if (areaInput) areaInput.value = "";
     document.querySelector("#mentor-student-class").value = mentorStudentsClassSelect?.value || mentorClassSelect.value;
@@ -994,7 +1000,8 @@ mentorStudentForm.addEventListener("submit", async (event) => {
           rollNumber: formData.get("rollNumber"),
           mobile: formData.get("mobile"),
           area: formData.get("area"),
-          classNumber: targetClass
+          classNumber: targetClass,
+          ...(isEditing ? {} : { password: formData.get("password") || "" })
         })
       }
     );

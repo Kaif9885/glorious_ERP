@@ -2482,7 +2482,11 @@ app.post("/api/teachers", requireAdmin, async (req, res) => {
     return res.status(409).json({ error: "This School ID is already in use." });
   }
 
-  const initialPassword = crypto.randomBytes(9).toString("base64url");
+  const requestedPassword = typeof req.body?.password === "string" ? req.body.password : "";
+  if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
+    return res.status(400).json({ error: "Password must be between 6 and 64 characters." });
+  }
+  const initialPassword = requestedPassword || crypto.randomBytes(9).toString("base64url");
   const passwordHash = bcrypt.hashSync(initialPassword, 10);
   await db.prepare(
     `INSERT INTO users
@@ -2721,7 +2725,11 @@ app.post("/api/drivers", requireAdmin, async (req, res) => {
   if (usernameOwner && usernameOwner.id !== existingDriver?.id) {
     return res.status(409).json({ error: "Could not create a unique driver account for this mobile number." });
   }
-  const initialPassword = crypto.randomBytes(9).toString("base64url");
+  const requestedPassword = typeof req.body?.password === "string" ? req.body.password : "";
+  if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
+    return res.status(400).json({ error: "Password must be between 6 and 64 characters." });
+  }
+  const initialPassword = requestedPassword || crypto.randomBytes(9).toString("base64url");
   const passwordHash = bcrypt.hashSync(initialPassword, 10);
   if (existingDriver) {
     await db.prepare(
@@ -2907,7 +2915,11 @@ app.post("/api/management/students", requireAdmin, async (req, res) => {
   const classNumber = Number(req.body?.classNumber);
   const mobile = typeof req.body?.mobile === "string" ? req.body.mobile.trim() : "";
   const area = typeof req.body?.area === "string" ? req.body.area.trim() : "";
+  const requestedPassword = typeof req.body?.password === "string" ? req.body.password : "";
   const fees = ["admissionFee", "transportFee", "tuitionFee", "examFee"].map((key) => Number(req.body?.[key]));
+  if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
+    return res.status(400).json({ error: "Password must be between 6 and 64 characters." });
+  }
   if (!name || name.length > 100) {
     return res.status(400).json({ error: "Enter the student's name (100 characters or fewer)." });
   }
@@ -2935,7 +2947,8 @@ app.post("/api/management/students", requireAdmin, async (req, res) => {
     const [admissionFee, transportFee, tuitionFee, examFee] = fees;
     const student = await createStudentAccount({
       rollNumber, firstName: name, mobile, classNumber, area,
-      admissionFee, transportFee, tuitionFee, examFee
+      admissionFee, transportFee, tuitionFee, examFee,
+      password: requestedPassword || undefined
     });
     res.status(201).json({
       message: "Admission saved.",
@@ -3116,6 +3129,10 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, async (req, res) =>
   const mobile = typeof req.body?.mobile === "string" ? req.body.mobile.trim() : "";
   const area = typeof req.body?.area === "string" ? req.body.area.trim() : "";
   const requestedRoll = typeof req.body?.rollNumber === "string" ? req.body.rollNumber.trim() : "";
+  const requestedPassword = typeof req.body?.password === "string" ? req.body.password : "";
+  if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
+    return res.status(400).json({ error: "Password must be between 6 and 64 characters." });
+  }
   if (!Number.isSafeInteger(classNumber) || classNumber < -2 || classNumber > 10) {
     return res.status(400).json({ error: "Choose a class from Nursery to Class 10." });
   }
@@ -3155,7 +3172,8 @@ app.post("/api/mentors/:classNumber/students", requireAdmin, async (req, res) =>
         firstName,
         mobile,
         classNumber,
-        area
+        area,
+        password: requestedPassword || undefined
       });
       return { ...created, rollNumber, firstName, area };
     })();
@@ -3666,6 +3684,10 @@ app.get("/api/mentor/classes", requireMentor, async (req, res) => {
 
 app.post("/api/mentor/students", requireMentor, async (req, res) => {
   const { rollNumber, mobile, classNumber, area = "" } = req.body || {};
+  const requestedPassword = typeof req.body?.password === "string" ? req.body.password : "";
+  if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
+    return res.status(400).json({ error: "Password must be between 6 and 64 characters." });
+  }
   const rawName = typeof req.body?.name === "string" ? req.body.name : req.body?.firstName;
   const normalizedName = typeof rawName === "string" ? rawName.trim() : "";
   const normalizedRollNumber = typeof rollNumber === "string" ? rollNumber.trim() : "";
@@ -3715,7 +3737,8 @@ app.post("/api/mentor/students", requireMentor, async (req, res) => {
       firstName: normalizedName,
       mobile: normalizedMobile,
       classNumber: normalizedClassNumber,
-      area: normalizedArea
+      area: normalizedArea,
+      password: requestedPassword || undefined
     });
     return { ...created, rollNumber: finalRollNumber };
   });
@@ -3819,6 +3842,10 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
     return res.status(400).json({ error: "Choose a valid student." });
   }
   const { rollNumber, mobile, classNumber, area = "" } = req.body || {};
+  const requestedPassword = typeof req.body?.password === "string" ? req.body.password : "";
+  if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
+    return res.status(400).json({ error: "Password must be between 6 and 64 characters." });
+  }
   const rawName = typeof req.body?.name === "string" ? req.body.name : req.body?.firstName;
   const normalizedName = typeof rawName === "string" ? rawName.trim() : "";
   const normalizedRollNumber = typeof rollNumber === "string" ? rollNumber.trim() : "";

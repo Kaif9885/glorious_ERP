@@ -93,9 +93,8 @@
             <label>Subject name<input name="subject" maxlength="100" required></label>
             <label>Medium<select name="medium" required><option value="">Select medium</option><option>CBSE</option><option>BSEB</option></select></label>
             <label>Mobile number<input name="mobile" type="tel" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" required></label>
-            <label>Teacher ID (auto-generated)<input name="memberId" maxlength="30" readonly placeholder="Generated after saving"></label>
-            <label>Password (auto-generated)<input name="generatedPassword" type="text" readonly placeholder="Generated after saving"></label>
-            <p class="muted">A secure initial password will be included in the downloaded offer letter.</p>
+            <label>Password<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Set initial password (min 6 chars)"></label>
+            <p class="muted">The Teacher ID and password will be included in the downloaded offer letter.</p>
             <button class="button button-primary" type="submit">Add new teacher</button>
           </form><p class="form-error" data-form-error="add-teacher" role="alert"></p><p class="success-message" data-form-success="add-teacher" role="status"></p></section>
           <section class="content-card coaching-records"><h2>Coaching teachers</h2><div id="coaching-teacher-list" class="table-card"></div></section>
@@ -123,8 +122,7 @@
             <label>Class<select name="className" required><option value="">Select class</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option><option>Class 11</option><option>Class 12</option></select></label>
             <label>Mobile number<input name="mobile" type="tel" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" required></label>
             <label>Medium<select name="medium" required><option value="">Select medium</option><option>CBSE</option><option>BSEB</option></select></label>
-            <label>Student ID <span class="muted">(optional — auto-generated if blank)</span><input name="memberId" maxlength="30" placeholder="Auto-generated (e.g. GCS0001)"></label>
-            <label>Password <span class="muted">(optional — auto-generated if blank)</span><input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Auto-generated"></label>
+            <label>Password<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Set initial password (min 6 chars)"></label>
             <button class="button button-primary" type="submit">Add new student</button>
           </form><p class="form-error" data-form-error="add-student" role="alert"></p><p class="success-message" data-form-success="add-student" role="status"></p></section>
           <section class="content-card coaching-records"><h2>Coaching students</h2><div id="coaching-student-list" class="table-card"></div></section>

@@ -59,13 +59,8 @@
           <div id="teachers-nav" class="nav-group admin-only">
             <button class="nav-link" type="button" data-nav-parent="teachers" aria-controls="teachers-subnav" aria-expanded="false">Teachers</button>
             <div id="teachers-subnav" class="sub-navigation hidden" aria-label="Teacher sections">
-              <button class="sub-nav-link" type="button" data-page="teachers" data-open-modal="teacher">Add Teachers</button>
-            </div>
-          </div>
-          <div id="mentor-nav" class="nav-group admin-only">
-            <button class="nav-link" type="button" data-page="teacher-mentors" aria-controls="mentor-subnav" aria-expanded="false">Teacher Mentors</button>
-            <div id="mentor-subnav" class="sub-navigation hidden" aria-label="Mentor sections">
-              <button class="sub-nav-link" type="button" data-mentor-tab="teacher-mentors">Teacher Mentors</button>
+              <button class="sub-nav-link" type="button" data-page="teachers">Teacher List</button>
+              <button class="sub-nav-link" type="button" data-page="teacher-mentors">Class Mentors</button>
             </div>
           </div>
           <button class="nav-link admin-only" type="button" data-page="drivers">Drivers</button>
@@ -481,12 +476,12 @@
               <label for="assigned-student-name">Student name</label>
               <input id="assigned-student-name" name="firstName" maxlength="100" required>
               <p class="muted">Student ID is generated automatically after adding.</p>
-              <label for="assigned-student-roll">Roll number (automatic)</label>
-              <input id="assigned-student-roll" name="rollNumber" readonly>
               <label for="assigned-student-mobile">Mobile number</label>
               <input id="assigned-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
               <label for="assigned-student-area">Area</label>
               <input id="assigned-student-area" name="area" maxlength="120" required>
+              <label for="assigned-student-password">Password <span class="muted">(optional)</span></label>
+              <input id="assigned-student-password" name="password" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="Enter password (min 6 chars)">
               <p id="assigned-student-error" class="form-error" role="alert"></p>
               <button class="button button-primary" type="submit">Add student</button>
             </form>
@@ -588,8 +583,10 @@
         <form id="teacher-form" class="form-stack">
           <label for="teacher-name">Teacher name</label>
           <input id="teacher-name" name="fullName" maxlength="100" required>
-          <label for="teacher-id">Teacher ID (auto-generated)</label>
-          <input id="teacher-id" name="username" maxlength="30" readonly placeholder="Generated after saving">
+          <div id="teacher-id-field" class="hidden">
+            <label for="teacher-id">Teacher ID</label>
+            <input id="teacher-id" name="username" maxlength="30" readonly>
+          </div>
           <label for="teacher-subject">Subject name</label>
           <input id="teacher-subject" name="subject" maxlength="100" required>
           <label for="teacher-class">Class teacher of</label>
@@ -601,7 +598,10 @@
           <input id="teacher-phone" name="phone" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
           <label for="teacher-salary">Salary (₹)</label>
           <input id="teacher-salary" name="salary" type="number" min="0" step="1" required>
-          <p class="muted">Teacher ID and initial password will be generated automatically.</p>
+          <div id="teacher-password-field">
+            <label for="teacher-password">Password</label>
+            <input id="teacher-password" name="password" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="Set initial password (min 6 chars)">
+          </div>
           <p id="teacher-form-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button class="button button-primary" type="submit">Save</button>
@@ -746,6 +746,8 @@
           <input id="management-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
           <label for="management-student-area">Area</label>
           <input id="management-student-area" name="area" maxlength="120" required>
+          <label for="management-student-password">Password <span class="muted">(optional)</span></label>
+          <input id="management-student-password" name="password" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="Set initial password (min 6 chars)">
           <div class="admission-fee-grid">
             <label for="management-admission-fee">Admission fee (₹)<input id="management-admission-fee" name="admissionFee" type="number" min="0" step="0.01" value="0" required></label>
             <label for="management-transport-fee">Transport fee (₹)<input id="management-transport-fee" name="transportFee" type="number" min="0" step="0.01" value="0" required></label>

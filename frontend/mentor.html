@@ -266,6 +266,10 @@
           <input id="mentor-student-mobile" name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>
           <label for="mentor-student-area">Area</label>
           <input id="mentor-student-area" name="area" maxlength="120" required>
+          <div id="mentor-student-password-field">
+            <label for="mentor-student-password">Password <span class="muted">(optional)</span></label>
+            <input id="mentor-student-password" name="password" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="Set initial password (min 6 chars)">
+          </div>
           <p id="mentor-student-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button id="mentor-student-submit-button" class="button button-primary" type="submit">Add student</button>
