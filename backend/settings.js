@@ -11,7 +11,11 @@ const SETTING_DEFINITIONS = Object.freeze([
   { key: "TEACHER_ATTENDANCE_PLACE_NAME", label: "School Attendance Place Name", type: "text", secret: false, defaultValue: "" },
   { key: "TEACHER_ATTENDANCE_LAT", label: "School Attendance Latitude", type: "text", secret: false, defaultValue: "" },
   { key: "TEACHER_ATTENDANCE_LNG", label: "School Attendance Longitude", type: "text", secret: false, defaultValue: "" },
-  { key: "TEACHER_ATTENDANCE_RADIUS_METERS", label: "School Attendance Radius (meters)", type: "number", secret: false, defaultValue: "100" }
+  { key: "TEACHER_ATTENDANCE_RADIUS_METERS", label: "School Attendance Radius (meters)", type: "number", secret: false, defaultValue: "100" },
+  { key: "GOOGLE_SHEETS_ENABLED", label: "Google Sheets Live Sync", type: "select", options: [["disabled", "Disabled"], ["enabled", "Enabled"]], secret: false, defaultValue: "disabled" },
+  { key: "GOOGLE_SHEETS_SPREADSHEET_ID", label: "Google Sheet ID", type: "text", secret: false, defaultValue: "", placeholder: "From sheet URL: /d/<ID>/edit" },
+  { key: "GOOGLE_SERVICE_ACCOUNT_EMAIL", label: "Google Service Account Email", type: "text", secret: false, defaultValue: "", placeholder: "name@project.iam.gserviceaccount.com" },
+  { key: "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY", label: "Google Service Account Private Key", type: "password", secret: true, defaultValue: "", placeholder: "-----BEGIN PRIVATE KEY-----..." }
 ]);
 
 const DEFINITION_MAP = new Map(SETTING_DEFINITIONS.map((def) => [def.key, def]));

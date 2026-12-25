@@ -3659,3 +3659,194 @@ button:disabled {
     background: #06110dd9;
   }
 }
+
+/* =====================================================================
+   Unified Mobile App & Small-Screen Polish (<= 760px)
+   Prevents horizontal viewport overflow / desktop zoom-out on every page.
+   ===================================================================== */
+@media (max-width: 760px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-shell,
+  .coaching-shell,
+  .role-dashboard,
+  .main-content,
+  .role-dashboard-main,
+  .page-section,
+  .content-card,
+  .teacher-content,
+  .teacher-page,
+  .portal-page {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .app-shell,
+  .coaching-shell {
+    display: block;
+  }
+
+  .main-content,
+  .role-dashboard-main {
+    padding: 12px 12px 84px !important;
+  }
+
+  /* Fix sidebar always staying hidden on mobile unless menu is toggled open */
+  .role-sidebar:not(.menu-open),
+  .role-dashboard.has-welcome-bar .role-sidebar:not(.menu-open) {
+    display: none !important;
+  }
+
+  .role-sidebar.menu-open,
+  .role-dashboard.has-welcome-bar .role-sidebar.menu-open {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1000 !important;
+    display: block !important;
+    padding: 74px 12px 16px !important;
+    background: rgba(6, 17, 13, 0.88) !important;
+    backdrop-filter: blur(4px);
+  }
+
+  /* Make every data table scroll inside its card instead of widening the page */
+  .table-card,
+  .table-card-inner,
+  .portal-table,
+  .teacher-attendance-details {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-card table,
+  .table-card-inner table,
+  .portal-table table {
+    min-width: 560px;
+  }
+
+  /* Stack filter bars, fee grids, and form rows cleanly */
+  .report-filter,
+  .attendance-range-form,
+  .admission-fee-grid,
+  .coaching-form-grid,
+  .coaching-admin-form,
+  .finance-grid,
+  .form-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+    align-items: stretch !important;
+  }
+
+  .attendance-range-colon {
+    display: none;
+  }
+
+  .attendance-range-field,
+  .report-filter label,
+  .report-filter input,
+  .report-filter select,
+  .attendance-range-form input,
+  .attendance-range-form select,
+  .table-search-input {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Touch-friendly headings and action rows */
+  .page-heading h1,
+  .page-heading h2 {
+    font-size: clamp(18px, 5vw, 22px);
+    line-height: 1.25;
+  }
+
+  .page-heading-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .page-heading-row .button,
+  .attendance-submit-btn,
+  .table-actions-footer .button,
+  .modal-actions .button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .modal-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .modal-card,
+  .management-student-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 90dvh;
+    border-radius: 16px 16px 12px 12px;
+    padding: 16px;
+  }
+
+  /* Keep floating Glori + Guide buttons clear of bottom edges and compact */
+  .glori-launcher {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .stats-grid,
+  .leave-balance-grid,
+  .leave-request-stats,
+  .portal-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 12px 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  .role-selector {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .role-option {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-height: 68px;
+    padding: 12px 14px !important;
+  }
+
+  .hero-copy h1 {
+    font-size: 22px !important;
+    line-height: 1.25;
+  }
+
+  .login-portal {
+    padding: 14px 12px 84px !important;
+  }
+
+  .stats-grid,
+  .leave-balance-grid,
+  .leave-request-stats,
+  .portal-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

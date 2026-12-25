@@ -28,6 +28,10 @@ const {
   extractCandidateStudentId,
   generateGloriReply
 } = require("./glori-ai");
+const {
+  rowsToExcelCsv,
+  syncRowInBackground
+} = require("./sheets-sync");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -1040,6 +1044,111 @@ app.delete("/api/developer/drivers/:id/route", requireDeveloper, async (req, res
      WHERE user_id = ?`
   ).run(driverId);
   res.json({ message: "Driver route removed." });
+});
+
+app.get("/api/developer/export/:type", requireDeveloper, async (req, res) => {
+  const type = String(req.params.type || "").toLowerCase();
+  const exporters = {
+    students: async () => {
+      const rows = await db.prepare(
+        `SELECT student_id, name, class_number, roll_number, mobile_no, area, school_code,
+                admission_fee, transport_fee, tuition_fee, exam_fee, is_active, created_at
+         FROM students ORDER BY school_code, class_number, roll_number, name`
+      ).all();
+      return {
+        filename: "students.csv",
+        headers: ["Student ID", "Name", "Class", "Roll No", "Mobile", "Area", "School", "Admission Fee", "Transport Fee", "Tuition Fee", "Exam Fee", "Active", "Created At"],
+        rows: rows.map((r) => [r.student_id, r.name, classLabel(r.class_number), r.roll_number, r.mobile_no, r.area, r.school_code, r.admission_fee, r.transport_fee, r.tuition_fee, r.exam_fee, r.is_active ? "Yes" : "No", r.created_at])
+      };
+    },
+    teachers: async () => {
+      const rows = await db.prepare(
+        `SELECT userid, name, school_code, subject, class_teacher, phone, salary, is_active, created_at
+         FROM users WHERE role = 'teacher' ORDER BY school_code, name`
+      ).all();
+      return {
+        filename: "teachers.csv",
+        headers: ["Teacher ID", "Name", "School", "Subject", "Class Teacher", "Phone", "Salary", "Active", "Created At"],
+        rows: rows.map((r) => [r.userid, r.name, r.school_code, r.subject, r.class_teacher, r.phone, r.salary, r.is_active ? "Yes" : "No", r.created_at])
+      };
+    },
+    drivers: async () => {
+      const rows = await db.prepare(
+        `SELECT users.userid, users.name, users.school_code, users.phone, users.is_active,
+                driver_routes.route_name, driver_routes.tolerance_meters
+         FROM users LEFT JOIN driver_routes ON driver_routes.user_id = users.id
+         WHERE users.role = 'driver' ORDER BY users.school_code, users.name`
+      ).all();
+      return {
+        filename: "drivers.csv",
+        headers: ["Driver ID", "Name", "School", "Phone", "Active", "Route Name", "Tolerance (m)"],
+        rows: rows.map((r) => [r.userid, r.name, r.school_code, r.phone, r.is_active ? "Yes" : "No", r.route_name || "", r.tolerance_meters || ""])
+      };
+    },
+    fees: async () => {
+      const rows = await db.prepare(
+        `SELECT fee_payments.id, students.student_id, students.name, fee_payments.fee_type,
+                fee_payments.fee_month, fee_payments.fee_month_end, fee_payments.amount,
+                fee_payments.payment_method, fee_payments.paid_on, fee_payments.school_code
+         FROM fee_payments JOIN students ON students.id = fee_payments.student_id
+         ORDER BY fee_payments.paid_on DESC, fee_payments.id DESC`
+      ).all();
+      return {
+        filename: "fee-payments.csv",
+        headers: ["Payment ID", "Student ID", "Student Name", "Fee Type", "Month From", "Month To", "Amount", "Method", "Paid On", "School"],
+        rows: rows.map((r) => [r.id, r.student_id, r.name, r.fee_type, r.fee_month, r.fee_month_end, r.amount, r.payment_method, r.paid_on, r.school_code])
+      };
+    },
+    expenses: async () => {
+      const rows = await db.prepare(
+        `SELECT id, expense_date, expense_date_end, category, description, amount, payment_method, school_code
+         FROM daily_expenses ORDER BY expense_date DESC, id DESC`
+      ).all();
+      return {
+        filename: "daily-expenses.csv",
+        headers: ["Expense ID", "Date", "End Date", "Category", "Description", "Amount", "Method", "School"],
+        rows: rows.map((r) => [r.id, r.expense_date, r.expense_date_end, r.category, r.description, r.amount, r.payment_method, r.school_code])
+      };
+    },
+    leaves: async () => {
+      const rows = await db.prepare(
+        `SELECT leave_requests.id, users.userid, users.name, leave_requests.from_date,
+                leave_requests.to_date, leave_requests.reason, leave_requests.status, leave_requests.created_at
+         FROM leave_requests JOIN users ON users.id = leave_requests.user_id
+         ORDER BY leave_requests.created_at DESC, leave_requests.id DESC`
+      ).all();
+      return {
+        filename: "leave-requests.csv",
+        headers: ["Request ID", "Teacher ID", "Name", "From", "To", "Reason", "Status", "Created At"],
+        rows: rows.map((r) => [r.id, r.userid, r.name, r.from_date, r.to_date, r.reason, r.status, r.created_at])
+      };
+    },
+    referrals: async () => {
+      const rows = await db.prepare(
+        `SELECT referrals.id, users.userid, users.name AS teacher_name, referrals.referred_name,
+                referrals.student_name, referrals.position, referrals.mobile_number,
+                CASE WHEN referrals.area <> '' THEN referrals.area ELSE referrals.notes END AS area,
+                CASE WHEN referrals.area <> '' THEN referrals.notes ELSE '' END AS notes,
+                referrals.reward_status, referrals.reward_amount, referrals.created_at
+         FROM referrals JOIN users ON users.id = referrals.created_by
+         ORDER BY referrals.created_at DESC, referrals.id DESC`
+      ).all();
+      return {
+        filename: "referrals.csv",
+        headers: ["Referral ID", "Teacher ID", "Teacher Name", "Referrer Name", "Student Name", "Class", "Mobile", "Area", "Notes", "Reward Status", "Reward Amount", "Created At"],
+        rows: rows.map((r) => [r.id, r.userid, r.teacher_name, r.referred_name, r.student_name, r.position, r.mobile_number, r.area, r.notes, r.reward_status, r.reward_amount, r.created_at])
+      };
+    }
+  };
+
+  if (!Object.hasOwn(exporters, type)) {
+    return res.status(400).json({ error: "Invalid export type." });
+  }
+  const { filename, headers, rows } = await exporters[type]();
+  const csv = rowsToExcelCsv(headers, rows);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  res.send(csv);
 });
 
 app.get("/api/developer/settings", requireDeveloper, async (req, res) => {
@@ -2178,6 +2287,16 @@ app.post("/api/fee-payments", requireFinanceAccess, async (req, res) => {
     feeMonthEnd, paidOn, paymentMethod, req.session.user.id, schoolCode
   );
   const id = Number(result.lastInsertRowid);
+  syncRowInBackground(db, "FeePayments", [
+    id,
+    student.studentId || studentUserId,
+    selectedFeeTypes.join(", "),
+    feeMonthEnd ? `${feeMonth} to ${feeMonthEnd}` : feeMonth,
+    Number(amount.toFixed(2)),
+    paymentMethod,
+    paidOn,
+    ""
+  ]);
   res.status(201).json({
     message: "Fee payment recorded.",
     payment: {
@@ -2274,7 +2393,17 @@ app.post("/api/daily-expenses", requireFinanceAccess, async (req, res) => {
     expenseDate, expenseDateEnd, category, description, Number(amount.toFixed(2)), paymentMethod,
     req.session.user.id, schoolCode
   );
-  res.status(201).json({ message: "Daily expense recorded.", id: Number(result.lastInsertRowid) });
+  const expenseId = Number(result.lastInsertRowid);
+  syncRowInBackground(db, "DailyExpenses", [
+    expenseId,
+    expenseDateEnd ? `${expenseDate} to ${expenseDateEnd}` : expenseDate,
+    category,
+    description,
+    Number(amount.toFixed(2)),
+    paymentMethod,
+    ""
+  ]);
+  res.status(201).json({ message: "Daily expense recorded.", id: expenseId });
 });
 
 function validateTeacherPayload(body) {
@@ -2741,6 +2870,19 @@ async function createStudentAccount({
       studentSchoolCode
     );
     if (student.changes) {
+      syncRowInBackground(db, "Students", [
+        studentId,
+        firstName,
+        classLabel(classNumber),
+        rollNumber,
+        mobile,
+        area,
+        studentSchoolCode,
+        admissionFee,
+        transportFee,
+        tuitionFee,
+        examFee
+      ]);
       return { id: student.lastInsertRowid, studentId, password: initialPassword };
     }
   }
@@ -2937,6 +3079,9 @@ app.post("/api/mentors", requireAdmin, async (req, res) => {
   if (!Number.isSafeInteger(normalizedClassNumber) || normalizedClassNumber < -2 || normalizedClassNumber > 10) {
     return res.status(400).json({ error: "Select a class from Nursery to Class 10." });
   }
+  if (!(await isTeacherMentorOfClass(req.session.user.id, normalizedClassNumber))) {
+    return res.status(403).json({ error: "You can only add students to classes where you are the assigned mentor." });
+  }
 
   const teacher = await db.prepare(
     `SELECT id FROM users
@@ -3103,6 +3248,14 @@ app.post("/api/mentor/leave-requests", requireMentor, async (req, res) => {
     `INSERT INTO leave_requests (user_id, school_code, from_date, to_date, reason, status)
      VALUES (?, ?, ?, ?, ?, 'pending_md')`
   ).run(req.session.user.id, schoolCode, fromDate, toDate, reason.trim());
+  syncRowInBackground(db, "LeaveRequests", [
+    Number(result.lastInsertRowid),
+    req.session.user.userid || req.session.user.id,
+    fromDate,
+    toDate,
+    reason.trim(),
+    "pending_md"
+  ]);
   res.status(201).json({
     message: "Leave request sent to the Managing Director.",
     id: Number(result.lastInsertRowid),
@@ -3283,6 +3436,17 @@ app.post("/api/mentor/referrals", requireMentor, async (req, res) => {
        (created_by, school_code, referred_name, student_name, mobile_number, position, area, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(req.session.user.id, schoolCode, name, studentName, mobileNumber, className, area, notes);
+  syncRowInBackground(db, "Referrals", [
+    Number(result.lastInsertRowid),
+    req.session.user.userid || req.session.user.id,
+    name,
+    studentName,
+    className,
+    mobileNumber,
+    area,
+    notes,
+    "pending"
+  ]);
   res.status(201).json({ message: "Referral submitted.", id: Number(result.lastInsertRowid) });
 });
 
@@ -3472,15 +3636,31 @@ app.get("/api/mentor/notices", requireMentor, async (req, res) => {
   res.json({ notices: await getSchoolNotices(["all", "teachers"]) });
 });
 
+async function isTeacherMentorOfClass(teacherUserId, classNumber) {
+  const row = await db.prepare(
+    `SELECT id FROM teacher_mentors
+     WHERE teacher_user_id = ? AND class_number = ? AND school_code = ?`
+  ).get(teacherUserId, classNumber, schoolCode);
+  return Boolean(row);
+}
+
 app.get("/api/mentor/classes", requireMentor, async (req, res) => {
-  const counts = await db.prepare(
-    `SELECT class_number AS "classNumber", COUNT(*) AS "studentCount"
-     FROM students WHERE school_code = ? AND is_active = 1
-     GROUP BY class_number`
-  ).all(schoolCode);
-  const countByClass = new Map(counts.map((item) => [Number(item.classNumber), Number(item.studentCount)]));
-  const classes = Array.from({ length: 13 }, (_, index) => index - 2)
-    .map((classNumber) => ({ classNumber, studentCount: countByClass.get(classNumber) || 0 }));
+  const assigned = await db.prepare(
+    `SELECT teacher_mentors.class_number AS "classNumber",
+            COUNT(students.id) AS "studentCount"
+     FROM teacher_mentors
+     LEFT JOIN students
+       ON students.class_number = teacher_mentors.class_number
+       AND students.school_code = teacher_mentors.school_code
+       AND students.is_active = 1
+     WHERE teacher_mentors.teacher_user_id = ? AND teacher_mentors.school_code = ?
+     GROUP BY teacher_mentors.class_number
+     ORDER BY teacher_mentors.class_number`
+  ).all(req.session.user.id, schoolCode);
+  const classes = assigned.map((item) => ({
+    classNumber: Number(item.classNumber),
+    studentCount: Number(item.studentCount)
+  }));
   res.json({ classes, today: getSchoolDate() });
 });
 
@@ -3507,6 +3687,9 @@ app.post("/api/mentor/students", requireMentor, async (req, res) => {
   }
   if (!Number.isSafeInteger(normalizedClassNumber) || normalizedClassNumber < -2 || normalizedClassNumber > 10) {
     return res.status(400).json({ error: "Select a class from Nursery to Class 10." });
+  }
+  if (!(await isTeacherMentorOfClass(req.session.user.id, normalizedClassNumber))) {
+    return res.status(403).json({ error: "You can only add students to classes where you are the assigned mentor." });
   }
 
   if (normalizedRollNumber) {
@@ -3560,6 +3743,9 @@ app.get("/api/mentor/classes/:classNumber/students", requireMentor, async (req, 
   if (!Number.isSafeInteger(classNumber) || classNumber < -2 || classNumber > 10) {
     return res.status(400).json({ error: "Choose a class from Nursery to Class 10." });
   }
+  if (!(await isTeacherMentorOfClass(req.session.user.id, classNumber))) {
+    return res.status(403).json({ error: "You can only view students for classes where you are the assigned mentor." });
+  }
 
   const today = req.query.date === undefined ? getSchoolDate() : String(req.query.date);
   if (!isValidDate(today) || today > getSchoolDate()) {
@@ -3587,9 +3773,12 @@ app.get("/api/mentor/students/:studentId/password", requireMentor, async (req, r
     return res.status(400).json({ error: "Choose a valid student." });
   }
   const student = await db.prepare(
-    `SELECT id, password_encrypted AS "passwordEncrypted"
+    `SELECT id, class_number AS "classNumber", password_encrypted AS "passwordEncrypted"
      FROM students WHERE id = ? AND school_code = ? AND is_active = 1`
   ).get(studentId, schoolCode);
+  if (student && !(await isTeacherMentorOfClass(req.session.user.id, student.classNumber))) {
+    return res.status(403).json({ error: "You can only view passwords for students in your mentor class." });
+  }
   await respondWithStudentPassword(res, student, "teacher", req.session.user.id);
 });
 
@@ -3652,6 +3841,9 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
   if (!Number.isSafeInteger(normalizedClassNumber) || normalizedClassNumber < -2 || normalizedClassNumber > 10) {
     return res.status(400).json({ error: "Select a class from Nursery to Class 10." });
   }
+  if (!(await isTeacherMentorOfClass(req.session.user.id, normalizedClassNumber))) {
+    return res.status(403).json({ error: "You can only add students to classes where you are the assigned mentor." });
+  }
 
   const existing = await db.prepare(
     `SELECT students.id, students.class_number AS "classNumber"
@@ -3661,6 +3853,10 @@ app.put("/api/mentor/students/:studentId", requireMentor, async (req, res) => {
   ).get(studentUserId, schoolCode);
   if (!existing) {
     return res.status(404).json({ error: "Student was not found." });
+  }
+  if (!(await isTeacherMentorOfClass(req.session.user.id, existing.classNumber)) ||
+      !(await isTeacherMentorOfClass(req.session.user.id, normalizedClassNumber))) {
+    return res.status(403).json({ error: "You can only edit students in classes where you are the assigned mentor." });
   }
 
   const duplicateRoll = await db.prepare(
@@ -3712,6 +3908,9 @@ app.post("/api/mentor/attendance", requireMentor, async (req, res) => {
   const normalizedClassNumber = Number(classNumber);
   if (!Number.isSafeInteger(normalizedClassNumber) || normalizedClassNumber < -2 || normalizedClassNumber > 10) {
     return res.status(400).json({ error: "Choose a class from Nursery to Class 10." });
+  }
+  if (!(await isTeacherMentorOfClass(req.session.user.id, normalizedClassNumber))) {
+    return res.status(403).json({ error: "You can only mark attendance for classes where you are the assigned mentor." });
   }
   if (!Array.isArray(records) || records.length < 1 || records.length > 500) {
     return res.status(400).json({ error: "Choose attendance for at least one student." });
@@ -3765,6 +3964,9 @@ app.get("/api/mentor/classes/:classNumber/attendance-history", requireMentor, as
   const classNumber = Number(req.params.classNumber);
   if (!Number.isSafeInteger(classNumber) || classNumber < -2 || classNumber > 10) {
     return res.status(400).json({ error: "Choose a class from Nursery to Class 10." });
+  }
+  if (!(await isTeacherMentorOfClass(req.session.user.id, classNumber))) {
+    return res.status(403).json({ error: "You can only view attendance history for classes where you are the assigned mentor." });
   }
 
   const today = getSchoolDate();
@@ -4406,6 +4608,14 @@ app.post("/api/teacher-portal/leave-requests", requireAdmin, async (req, res) =>
     `INSERT INTO leave_requests (user_id, school_code, from_date, to_date, reason, status)
      VALUES (?, ?, ?, ?, ?, 'pending_md')`
   ).run(teacher.id, schoolCode, fromDate, toDate, reason.trim());
+  syncRowInBackground(db, "LeaveRequests", [
+    Number(result.lastInsertRowid),
+    teacher.teacherId || teacher.id,
+    fromDate,
+    toDate,
+    reason.trim(),
+    "pending_md"
+  ]);
 
   res.status(201).json({
     message: "Leave request sent to the Managing Director.",
@@ -4514,6 +4724,17 @@ app.post("/api/teacher-portal/referrals", requireAdmin, async (req, res) => {
        (created_by, school_code, referred_name, student_name, mobile_number, position, area, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(teacher.id, schoolCode, name, studentName, mobileNumber, className, area, notes);
+  syncRowInBackground(db, "Referrals", [
+    Number(result.lastInsertRowid),
+    teacher.teacherId || teacher.id,
+    name,
+    studentName,
+    className,
+    mobileNumber,
+    area,
+    notes,
+    "pending"
+  ]);
 
   res.status(201).json({
     message: "Referral submitted.",

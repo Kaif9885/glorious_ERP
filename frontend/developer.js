@@ -152,6 +152,20 @@ async function loadSettingsSection() {
         <div class="dialog-actions" style="justify-content:flex-start;">
           <button class="add-button" type="submit" id="save-settings-button">Save settings</button>
         </div>
+        <hr style="border:0;border-top:1px solid #2b4237;margin:8px 0;">
+        <div>
+          <strong style="display:block;margin-bottom:6px;color:#f4b52f;">Download Excel-Ready Reports (.csv)</strong>
+          <p class="field-note" style="margin:0 0 10px;">Instant UTF-8 Excel downloads directly from PostgreSQL (supports Hindi &amp; ₹ symbols).</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <a class="edit-button" href="/api/developer/export/students" download>Students</a>
+            <a class="edit-button" href="/api/developer/export/teachers" download>Teachers</a>
+            <a class="edit-button" href="/api/developer/export/drivers" download>Drivers</a>
+            <a class="edit-button" href="/api/developer/export/fees" download>Fee Payments</a>
+            <a class="edit-button" href="/api/developer/export/expenses" download>Daily Expenses</a>
+            <a class="edit-button" href="/api/developer/export/leaves" download>Leave Requests</a>
+            <a class="edit-button" href="/api/developer/export/referrals" download>Referrals</a>
+          </div>
+        </div>
       </form>`;
     document.querySelector("#developer-settings-form").addEventListener("submit", async (event) => {
       event.preventDefault();

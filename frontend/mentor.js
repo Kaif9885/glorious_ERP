@@ -360,9 +360,12 @@ function classLabel(value) {
 }
 
 function buildStudentClassOptions(classes) {
-  const firstAssigned = classes[0] ? String(classes[0].classNumber) : "";
-  return `<option value="" disabled>${firstAssigned ? "Choose a class" : "No classes available"}</option>` + schoolClasses.map((item) => {
-    return `<option value="${item.value}" ${String(item.value) === firstAssigned ? "selected" : ""}>${item.label}</option>`;
+  if (!Array.isArray(classes) || classes.length === 0) {
+    return '<option value="" selected disabled>No mentor class assigned</option>';
+  }
+  return classes.map((item, index) => {
+    const classNum = Number(item.classNumber);
+    return `<option value="${classNum}" ${index === 0 ? "selected" : ""}>${escapeHtml(classLabel(classNum))}</option>`;
   }).join("");
 }
 
